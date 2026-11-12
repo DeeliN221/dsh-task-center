@@ -1,0 +1,20 @@
+- insert:
+    - id: dsh-task-center
+      name: dsh-task-center
+      config:
+        supervisor:
+          settingsFile: /data/dsh/supervisor/settings.json
+          statePath: /data/dsh/supervisor/notifications.json
+          deviceName: NAS
+          pollMs: 3000
+          remoteWaitMs: 60000
+          remoteIdleMs: 60000
+        cron:
+          dir: /data/dsh/cron
+        notifications:
+          enabled: true
+          routesFile: /data/dsh/cron/notify-routes.json
+          statePath: /data/dsh/cron/state/card-notify.json
+          sessionRoot: /data/dsh/sessions
+          pollMs: 3000
+          timeoutMs: 180000

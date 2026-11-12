@@ -1,0 +1,209 @@
+import { managedPushReceipt } from './managed-push.mjs';
+import Schema from '@deepseek-ai/schemastery';
+import { defineTool } from '@deepseek-ai/dsh-tools';
+import { readFile } from 'node:fs/promises';
+import { join, dirname } from 'node:path';
+import { homedir } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { createNotificationOutbox } from './notifications.mjs';
+import { createFollowUpQueue, followUpRequestId, MAX_FOLLOWUP_TEXT } from './followups.mjs';
+
+export const inject = ['taskBoard', 'typertGateway', 'systemPrompt', 'webServer'];
+export const Config = Schema.object({
+  statePath: Schema.string().description('Private persistent notification receipts.'),
+  settingsFile: Schema.string().description('Private JSON file containing notification and device settings.'),
+  deviceName: Schema.string().default('home'),
+  pollMs: Schema.number().default(3000),
+  remoteWaitMs: Schema.number().default(60000),
+  remoteIdleMs: Schema.number().default(60000),
+});
+
+const ROOT = '/plugins/dsh-supervisor';
+const ID = 'dsh-supervisor';
+const sessionIdOf = exec => exec?.agent?.session?.id ?? exec?.agent?.session?.header?.id;
+const last = array => array?.at(-1);
+const render = (_args, value) => [{type: 'text', text: JSON.stringify(value, null, 2)}];
+const textParam = description => ({type: 'string', required: true, description});
+const safeError = error => String(error?.message ?? error).replace(/Bearer\s+\S+/gi, 'Bearer [redacted]').slice(0, 500);
+
+export async function apply(ctx, config = {}) {
+  const dshRoot = process.env.DSH_HOME || join(homedir(), '.dsh');
+  const settings = {...(config.settingsFile ? JSON.parse(await readFile(config.settingsFile, 'utf8')) : {}), ...config.settingsOverrides};
+  if (config.remoteWaitMs !== undefined) settings.remoteWaitMs = config.remoteWaitMs;
+  const statePath = config.statePath || join(dshRoot, 'supervisor', 'notifications.json');
+  const disposers = [];
+  const controller = new AbortController();
+  const peer = {id: `${ID}:${randomUUID()}`, ctx, principal: {kind: 'owner'}, signal: controller.signal,
+    interactions: 'none', dispose: async () => controller.abort()};
+  let disposed = false, face, outbox, remote, followups;
+  ctx.effect(() => async () => {disposed = true; controller.abort(); await followups?.close(); for (const dispose of disposers.reverse()) await dispose?.(); await outbox?.close();}, ID);
+  let pollError = '', remoteState = [], remoteTasks = [], localSessions = [], refreshedAt = null;
+  let lastRemoteListAt = 0;
+  let refreshPromise, remoteRefreshPromise;
+  const gateway = ctx.typertGateway;
+  const invoke = (method, request, signal) => gateway.invoke({namespace: 'session', method,
+    args: method === 'list' ? {_request: request} : {request}, peer, ...(signal ? {signal} : {})});
+
+  // Stable rpcId is persisted on DSH user/message events and checked by prompt().
+  const deliverChat = async (row, {signal} = {}) => {
+    const result = await invoke('prompt', {sessionId: row.supervisorSessionId, requestId: row.id,
+      mode: 'queue', content: [{type: 'text', text: row.message}]}, signal);
+    if (result?.accepted !== true) throw new Error('DSH did not acknowledge the supervisor message');
+    return {accepted: true, receipt: row.id};
+  };
+  const deliverPush = settings.managedNotificationRoutesFile || (settings.ntfy?.url && settings.ntfy?.topic) ? async (row, {signal}) => {
+    const managed = await managedPushReceipt(row, settings.managedNotificationRoutesFile);
+    if (managed) return managed;
+    if (!settings.ntfy?.url || !settings.ntfy?.topic) return {accepted: true, skipped: true, reason: 'push-disabled'};
+    const endpoint = new URL(settings.ntfy.url);
+    if (endpoint.protocol !== 'https:' && endpoint.protocol !== 'http:') throw new Error('Unsupported notification URL');
+    const token = settings.ntfy.tokenFile ? (await readFile(settings.ntfy.tokenFile, 'utf8')).trim() : '';
+    const resultLabel = {succeeded: '已完成', failed: '失败', cancelled: '已取消'}[row.result];
+    const response = await fetch(endpoint, {method: 'POST', redirect: 'error', signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
+      headers: {'content-type': 'application/json', ...(token ? {authorization: `Bearer ${token}`} : {})},
+      body: JSON.stringify({topic: settings.ntfy.topic, title: `${config.deviceName || 'home'} · ${row.title} · ${resultLabel}`,
+        message: `${row.error || row.summary || '执行已结束，请在主管会话查看结果。'}\n任务 ${row.taskId}\n可在主管会话追加要求。`,
+        priority: row.result === 'failed' ? 4 : 3, tags: [row.result === 'succeeded' ? 'white_check_mark' : 'warning']})});
+    if (!response.ok) throw new Error(`Notification server returned HTTP ${response.status}`);
+    const receipt = await response.json();
+    return {accepted: true, receipt: receipt.id};
+  } : undefined;
+
+  if (settings.remoteMachines?.length) {
+    const module = await import('./remote.mjs');
+    remote = module.createRemoteBridge(settings);
+  }
+  function taskView(task) {
+    const execution = last(task.executions);
+    return {id: task.id, title: task.title, status: task.observationError ? 'unknown' : task.status, error: task.observationError?.message, device: task.deviceId || config.deviceName || 'home',
+      sessionId: execution?.sessionId, result: execution?.result, summary: execution?.summary?.text,
+      startedAt: execution?.startedAt, endedAt: execution?.endedAt, executions: task.executions?.length || 0};
+  }
+  function followUpFailures() {
+    return (followups?.snapshot().records || []).filter(row => row.status === 'failed').map(row => ({
+      id: `followup:${row.id}`, title: '追加要求未启动', status: 'failed', executions: [{id: row.id,
+        initiatedBy: row.initiatedBy, startedAt: row.createdAt, endedAt: row.failedAt,
+        result: 'failed', error: row.lastError, summary: {text: row.text}}],
+    }));
+  }
+  async function refreshRemote() {
+    if (!remote || disposed) return;
+    if (remoteRefreshPromise) return remoteRefreshPromise;
+    remoteRefreshPromise = (async () => {
+      const listDue = lastRemoteListAt === 0 || Date.now() - lastRemoteListAt >= Math.max(10000, config.remoteIdleMs);
+      const results = await Promise.allSettled([
+        listDue ? remote.list() : Promise.resolve(remoteState),
+        remote.tasks(),
+      ]);
+      if (disposed) return;
+      if (listDue) lastRemoteListAt = Date.now();
+      if (results[0].status === 'fulfilled') {
+        remoteState = results[0].value;
+      } else {
+        remoteState = [{device: 'remote', online: false, error: safeError(results[0].reason), sessions: []}];
+      }
+      if (results[1].status === 'fulfilled') remoteTasks = results[1].value;
+      else remoteState.push({device: 'remote-tasks', online: false, error: safeError(results[1].reason), sessions: []});
+    })().finally(() => {remoteRefreshPromise = undefined;});
+    return remoteRefreshPromise;
+  }
+  async function refresh() {
+    if (disposed) return;
+    if (refreshPromise) return refreshPromise;
+    refreshPromise = (async () => {
+      try {
+        // An offline remote device must not delay local completion delivery.
+        void refreshRemote();
+        await followups?.tick();
+        const results = await Promise.allSettled([outbox?.tick(), invoke('list', {})]);
+        if (results[0].status === 'rejected') throw results[0].reason;
+        if (results[1].status === 'fulfilled') localSessions = results[1].value?.items ?? [];
+        else { localSessions = []; pollError = `本机会话状态不可用：${safeError(results[1].reason)}`; }
+        refreshedAt = new Date().toISOString(); if (results[1].status === 'fulfilled') pollError = '';
+        face?.publish({automaticNotifications: true, pushEnabled: !!deliverPush, counts: outbox?.snapshot().counts ?? {}});
+      } catch (error) { pollError = safeError(error); }
+    })().finally(() => {refreshPromise = undefined;});
+    return refreshPromise;
+  }
+  function status() {
+    return {device: config.deviceName || 'home', automaticNotifications: !!outbox, pushEnabled: !!deliverPush,
+      refreshedAt, error: pollError, tasks: [...ctx.taskBoard.snapshot().tasks, ...remoteTasks].map(taskView),
+      sessions: localSessions.map(s => ({sessionId: s.sessionId, title: s.title || s.projections?.values?.title, running: s.running, updatedAt: s.updatedAt,
+        status: s.status, cwd: s.cwd})), devices: remoteState, notifications: outbox?.snapshot(), followups: followups?.snapshot()};
+  }
+  const toolHandlers = new Map();
+  function registerTool(name, description, parameters, execute) {
+    toolHandlers.set(name, execute);
+    return face.registerTool(defineTool({name, description, parameters, output: {schema: {type: 'json'}, render},
+      async execute(args, exec) {try {return JSON.parse(JSON.stringify(await execute(args, exec)));} catch (error) {return {ok: false, error: safeError(error)};}}}));
+  }
+  const extension = {id: ID, apiVersion: 1,
+    start(host) {
+      face = host;
+      disposers.push(registerTool('supervisor_status', '查看本机任务、已配置设备的会话状态和自动通知送达情况。未知或离线状态必须如实报告。', {}, async () => {await refresh(); return status();}));
+      disposers.push(registerTool('supervisor_follow_up', '向看板任务的原执行会话追加要求。运行中保存要求，当前执行结束后自动在原会话继续；每次追加均登记独立执行并自动回报，保留历史和权限。',
+        {taskId: textParam('看板任务ID'), text: textParam(`用户授权追加的要求，最多${MAX_FOLLOWUP_TEXT}字`)}, async ({taskId, text}, exec) => {
+          if (!text?.trim() || text.length > MAX_FOLLOWUP_TEXT) throw new Error(`追加要求应为1至${MAX_FOLLOWUP_TEXT}字`);
+          const task = face.tasks.get(taskId); if (!task) throw new Error('任务不存在');
+          const execution = task.status === 'running' ? last(task.executions) : [...(task.executions || [])].reverse().find(e => e.endedAt !== undefined && e.sessionId);
+          if (task.status !== 'running' && !execution?.sessionId) throw new Error('此任务尚无可继续的执行会话');
+          if (!face.tasks.rework) throw new Error('此看板版本未提供原会话返工');
+          const row = await followups.enqueue({id: followUpRequestId(sessionIdOf(exec), exec?.callId), taskId, text, initiatedBy: sessionIdOf(exec)});
+          await followups.tick();
+          const current = followups.snapshot().records.find(r => r.id === row.id);
+          return {ok: current.status !== 'failed', requestId: row.id, mode: current.status === 'dispatched' ? 'rework_original_session' : 'queued_after_current_execution', sessionId: execution?.sessionId, status: current.status, error: current.lastError};
+        }));
+      disposers.push(registerTool('supervisor_notification_retry', '对通知面板明确显示失败的投递重新尝试；不会重发已成功通知。',
+        {id: textParam('通知ID'), channel: {type: 'string', enum: ['chat', 'push'], required: true}}, async ({id, channel}) => {
+          await outbox.retry(id, channel); await refresh(); return {ok: true};
+        }));
+      if (remote) {
+        disposers.push(registerTool('supervisor_remote', '操作已配置个人设备上的DSH会话。先list确定设备、允许工作目录和会话ID；create在允许目录新建会话后，再用prompt派发。history只读，prompt向原会话排队，cancel中止当前轮。不可凭空猜测会话。发送超时后先查历史确认，不能盲目再次发送相同要求。',
+          {action: {type: 'string', enum: ['list', 'create', 'history', 'prompt', 'cancel'], required: true}, device: {type: 'string'},
+            sessionId: {type: 'string'}, cwd: {type: 'string'}, text: {type: 'string'}}, async (args, exec) => {
+            if (args.action === 'list') return remote.list();
+            if (!args.device) throw new Error('必须明确设备ID');
+            if (args.action === 'create') return remote.create(args.device, args.cwd, {
+              supervisorSessionId: sessionIdOf(exec), requestId: followUpRequestId(sessionIdOf(exec), exec?.callId).replace(/^follow-up-/, 'remote-create-')});
+            if (!args.sessionId) throw new Error('必须明确会话ID');
+            if (args.action === 'history') return remote.history(args.device, args.sessionId);
+            if (args.action === 'prompt') return remote.prompt(args.device, args.sessionId, args.text, {
+              supervisorSessionId: sessionIdOf(exec), requestId: followUpRequestId(sessionIdOf(exec), exec?.callId).replace(/^follow-up-/, 'remote-')});
+            return remote.cancel(args.device, args.sessionId);
+          }));
+      }
+    }, stop() {face = undefined;}};
+  disposers.push(ctx.taskBoard.registerExtension(extension));
+  followups = await createFollowUpQueue({statePath: settings.followUpStatePath || join(dirname(statePath), 'followups.json'),
+    getTask: id => face.tasks.get(id), rework: (id, text, initiator) => face.tasks.rework(id, text, initiator)});
+  outbox = await createNotificationOutbox({statePath, listTasks: () => [...ctx.taskBoard.snapshot().tasks, ...remoteTasks, ...followUpFailures()], deliverChat, deliverPush,
+    resolveSupervisor: (_task, execution) => execution.initiatedBy || settings.defaultSupervisorSessionId,
+    // Replaying an identical request is safe: the official controller checks durable source.rpcId.
+    verifyChat: async (row, {signal} = {}) => {try {return (await deliverChat(row, {signal})).accepted;} catch {return null;}}});
+  await refresh();
+  const timer = setInterval(() => {void refresh();}, Math.max(1000, config.pollMs || 3000)); timer.unref?.();
+  disposers.push(() => clearInterval(timer));
+  disposers.push(ctx.taskBoard.subscribe(() => {void refresh();}));
+  disposers.push(ctx.systemPrompt.section({name: 'plugin:supervisor', order: 98, text:
+    '已安装任务主管扩展。任务看板派发的执行默认自动跟踪，完成、失败、取消后会自动向发起会话排队回报，并按配置推送用户，无需用户注册Sentinel。用户要求你担任主管或派发任务时，用现有task_board工具分派，派发后说明将自动回报；不得轮询等待或声称必须追问。用supervisor_follow_up对任务原会话追加要求；用supervisor_status看跨设备状态，用supervisor_remote操作已配置设备。收到[任务自动回报]时只核对并报告结果，不要因此自动重派任务。主面板左侧“任务中心”显示实时任务与通知状态。'}));
+  disposers.push(ctx.webServer.register({kind: 'exact', path: `${ROOT}/state`, handler: (req, res) => {
+    if (req.method !== 'GET') {res.writeHead(405); res.end(); return;}
+    const connection = ctx.get('connection');
+    const rejection = typeof connection?.requestRejection === 'function' ? connection.requestRejection(req) : 401;
+    if (rejection) {res.writeHead(rejection); res.end(); return;}
+    res.writeHead(200, {'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store'});
+    res.end(JSON.stringify(status()));
+  }}));
+  return {status, refresh, async action(body) {
+    if (disposed) throw new Error('supervisor-closed');
+    const name = {remote: 'supervisor_remote', follow_up: 'supervisor_follow_up', notification_retry: 'supervisor_notification_retry'}[body.action];
+    const handler = toolHandlers.get(name);
+    if (!handler) throw new Error('unsupported-action-or-remote-not-configured');
+    const args = body.action === 'remote' ? body.args : body;
+    if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('args-object-required');
+    const needsInitiator = body.action === 'follow_up' || (body.action === 'remote' && ['create', 'prompt'].includes(args.action));
+    if (needsInitiator && (typeof body.supervisorSessionId !== 'string' || !/^session-[A-Za-z0-9-]+$/.test(body.supervisorSessionId) || typeof body.requestId !== 'string' || !body.requestId || body.requestId.length > 200)) throw new Error('supervisorSessionId-and-stable-requestId-required');
+    if (body.action === 'remote' && !['list', 'create', 'history', 'prompt', 'cancel'].includes(args.action)) throw new Error('unknown-remote-action');
+    return handler(args, {agent: {session: {id: body.supervisorSessionId}}, callId: body.requestId});
+  }};
+}
