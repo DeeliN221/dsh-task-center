@@ -13,6 +13,7 @@ const fixture = (size = 121) => ({device: 'nas', automaticNotifications: true, p
   refreshedAt: '2026-11-12T00:00:00Z', tasks: Array.from({length: size}, (_, i) => ({id: `t${i}`, title: 't'.repeat(1000), status: 'running', executions: 1})),
   sessions: Array.from({length: size}, (_, i) => ({sessionId: `s${i}`, title: 'local', running: false, cwd: '/private', projections: {token: 'secret'}})),
   devices: [{id: 'work', label: 'Work', online: true, observedAt: 'sample', token: 'secret', inbox: ['secret'],
+    workspaceRoots: ['/allowed/workspace', 42, null, {path: '/not-a-root'}],
     sessions: Array.from({length: size}, (_, i) => ({sessionId: `r${i}`, projections: {values: {title: 'remote'}, secret: 'secret'.repeat(10000)}, running: true}))}],
   notifications: {records: Array.from({length: size}, (_, i) => ({id: `n${i}`, title: 'notice', message: 'secret', chat: {status: 'sent', receipt: 'secret'}, push: {status: 'pending'}}))},
   followups: {records: Array.from({length: size}, (_, i) => ({id: `f${i}`, taskId: 't', text: 'x'.repeat(4000), instructions: 'secret', status: 'waiting'}))}});
@@ -34,6 +35,8 @@ test('allowlist removes native projections, inbox, credentials and payload detai
   assert.equal(summary.sections.remoteSessions[0].title, 'remote');
   assert.equal(summary.sections.remoteSessions[0].device, 'work');
   assert.equal(summary.sections.devices[0].sessionCount, 121);
+  assert.deepEqual(summary.sections.devices[0].workspaceRoots, ['/allowed/workspace']);
+  assert.ok(!encoded.includes('/not-a-root'));
 });
 
 test('every section is paged, counts preserve totals, and page bodies are bounded', () => {

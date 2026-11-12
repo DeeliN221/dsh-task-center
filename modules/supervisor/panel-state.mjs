@@ -97,7 +97,8 @@ export function panelSummary(state) {
     sessions: array(state.sessions).map(session),
     devices: devices.map(row => ({id: text(row.id || row.deviceId || row.device), label: text(row.label || row.device || row.id),
       online: typeof row.online === 'boolean' ? row.online : undefined, status: text(row.status, 64),
-      error: errorText(row.error), sessionCount: array(row.sessions || row.items).length})),
+      error: errorText(row.error), workspaceRoots: array(row.workspaceRoots).filter(root => typeof root === 'string'),
+      sessionCount: array(row.sessions || row.items).length})),
     remoteSessions: devices.flatMap(row => array(row.sessions || row.items).map(item => ({
       device: text(row.id || row.deviceId || row.device), ...session(item)}))),
     notifications: array(state.notifications?.records).slice().reverse().map(row => ({id: text(row.id), taskId: text(row.taskId),
