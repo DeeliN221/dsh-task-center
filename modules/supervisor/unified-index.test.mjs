@@ -68,6 +68,7 @@ test('actual index apply preserves legacy state and registers bounded authentica
     const response = (await call(panelRoute, '/plugins/dsh-supervisor/panel'));
     assert.equal(response.status, 200);
     const panel = JSON.parse(response.body);
+    assert.deepEqual(panel.sections.devices.items[0].workspaceRoots, ['/fake/workspace']);
     assert.equal(panel.sections.sessions.items.length, 20);
     assert.equal(panel.sections.remoteSessions.items.length, 20);
     assert.equal(panel.counts.remoteSessions, 120);
@@ -85,7 +86,7 @@ test('actual index apply preserves legacy state and registers bounded authentica
     assert.ok(!noticeDetail.body.includes('never-return'));
     assert.equal((await call(panelRoute, '/panel?section=notifications&id=missing')).status, 404);
     assert.equal((await call(panelRoute, '/panel?section=notifications&id=notice-0&page=1')).status, 400);
-    for (const forbidden of ['projection-secret', 'local-secret', 'projections', 'workspaceRoots', '/private/cwd']) assert.ok(!response.body.includes(forbidden));
+    for (const forbidden of ['projection-secret', 'local-secret', 'projections', '/private/cwd']) assert.ok(!response.body.includes(forbidden));
     assert.ok(Buffer.byteLength(response.body) < 20000);
     assert.equal((await call(panelRoute, '/panel', {headers: {'if-none-match': response.headers.etag}})).status, 304);
     for (const url of ['/panel?page=0', '/panel?limit=51', '/panel?path=/tmp', '/panel?section=unknown']) assert.equal((await call(panelRoute, url)).status, 400);
