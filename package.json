@@ -1,6 +1,6 @@
 {
   "name": "dsh-task-center",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "Unified NAS task supervisor, script scheduler and managed notification worker",
@@ -9,7 +9,12 @@
     ".": "./lib/index.mjs",
     "./client": "./client/index.js"
   },
-  "files": ["lib", "modules", "client", "cordis.patch.yml"],
+  "files": [
+    "lib",
+    "modules",
+    "client",
+    "cordis.patch.yml"
+  ],
   "scripts": {
     "test": "node --import ./modules/supervisor/test-support/register.mjs --test modules/supervisor/*.test.mjs client/src/*.test.mjs client/test/*.test.mjs"
   },
@@ -21,9 +26,13 @@
     "@deepseek-ai/dsh-tools": "0.2.2-rc.1",
     "react": "^18.2.0"
   },
-  "engines": {"node": ">=22"},
+  "engines": {
+    "node": ">=22"
+  },
   "dsh": {
-    "bundle": {"patch": "./cordis.patch.yml"},
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "inject": [
