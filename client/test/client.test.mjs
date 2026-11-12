@@ -9,11 +9,13 @@ const React=require('react');
 const {renderToStaticMarkup}=require('react-dom/server');
 const source=readFileSync(new URL('../index.js',import.meta.url),'utf8');
 function load(react=React,extras={}) {
-  let plugin;
-  const window={__ModuleLoader__:{load:entry=>{plugin=entry.factory(()=>react);}},localStorage:{getItem:()=>null,setItem(){}},crypto:{randomUUID:()=> 'request-1'}};
-  const context={window,AbortController,URLSearchParams,setTimeout,clearTimeout,console,...extras};
+  const modules=new Map();
+  const resolve=id=>id==='react'?react:id==='@deepseek-ai/dsh-client-ui-primitives'?{writeClipboard:async()=>true}:modules.get(id);
+  const window={__ModuleLoader__:{load:entry=>modules.set(entry.id,entry.factory(resolve))},localStorage:{getItem:()=>null,setItem(){}},crypto:{randomUUID:()=> 'request-1'}};
+  const context={window,AbortController,URL,URLSearchParams,queueMicrotask,setTimeout,clearTimeout,console,...extras};
   vm.runInNewContext(source,context);
-  return {plugin,api:plugin.__test,window};
+  const plugin=modules.get('dsh-task-center');
+  return {plugin,api:plugin.__test,navigation:modules.get('dsh-session-links-navigation'),window};
 }
 const observable=value=>({getSnapshot:()=>value,subscribe:()=>()=>{}});
 function context(locale='en',panel='dsh-task-center') {
@@ -39,7 +41,7 @@ test('native layout gate and all three tabs render translated labels',()=>{
     for(const tab of ['devices','cron']) {
       window.localStorage.getItem=()=>tab;
       const tabHTML=renderToStaticMarkup(React.createElement(api.Page,{ctx:context(locale)}));
-      const labels=tab==='devices'?['新建执行会话','发送任务 / 追加要求','暂停执行','查看结果','通知送达记录','追加要求记录']:['创建脚本','全部脚本','执行结果'];
+      const labels=tab==='devices'?['新建执行会话','发送要求','暂停执行','查看结果','通知送达记录','追加要求记录']:['创建脚本','全部脚本','执行结果'];
       for(const label of labels)assert.ok(tabHTML.includes(translate(locale,label)),label);
       if(locale==='en')assert.doesNotMatch(tabHTML.replace(/<style>[\s\S]*?<\/style>/g,''),/[\u4e00-\u9fff]/);
     }
@@ -55,9 +57,12 @@ test('server page controls preserve totals and locale without client slicing',()
   }
 });
 test('native locale is registered and sidebar resolves current language',()=>{
-  const {plugin}=load();const entries=[],registered=[];let active='en';
-  plugin.apply({effect:fn=>fn(),locale:{register:(...args)=>registered.push(args),getSnapshot:()=>({active})},slots:{inject:(_,fn)=>fn(),register:options=>entries.push(options)}});
-  assert.deepEqual(registered.map(x=>x[1]).sort(),['en','zh']);
+  const {plugin,navigation}=load();const entries=[],registered=[],dependencies=[];let active='en';
+  plugin.apply({plugin:value=>dependencies.push(value),effect:fn=>fn(),locale:{register:(...args)=>registered.push(args),getSnapshot:()=>({active})},slots:{inject:(_,fn)=>fn(),register:options=>entries.push(options)}});
+  assert.deepEqual(dependencies,[navigation]);
+  assert.equal(registered.length,1);assert.equal(registered[0][0],'dsh-task-center');
+  assert.deepEqual(Object.keys(registered[0][1]).sort(),['en','zh']);
+  assert.equal(registered[0][1].en['发送要求'],'Send request');
   const entry=entries.find(x=>x.id==='dsh-task-center');assert.equal(entry.label(),'Task center');active='zh';assert.equal(entry.label(),'任务中心');
   assert.ok(entries.find(x=>x.key==='dsh-task-center'));assert.ok(entries.find(x=>x.id==='dsh-task-center-continue'));
 });
@@ -78,6 +83,13 @@ test('all static Chinese UI text has English keys, plus dynamic templates',()=>{
   const original=readFileSync(new URL('../src/client.mjs',import.meta.url),'utf8');
   const strings=[...original.matchAll(/tr\('((?:\\.|[^'\\])*)'\)/g)].map(x=>x[1]);
   for(const text of strings)assert.ok(Object.hasOwn(english,text),text);
+  for(const [,template] of original.matchAll(/tr`([^`]*)`/g)) {
+    let index=0;const key=template.replace(/\$\{[^}]*\}/g,()=>`{${index++}}`);
+    assert.ok(Object.hasOwn(english,key),key);
+    const values=Array.from({length:index},(_,i)=>`value-${i}`);
+    const actual=translate('en',key,values);assert.doesNotMatch(actual,/[\u4e00-\u9fff]|\{\d+\}/);
+    for(const value of values)assert.ok(actual.includes(value),key);
+  }
   for(const [key,value] of Object.entries(english)){assert.ok(value);assert.doesNotMatch(value,/[\u4e00-\u9fff]/,key);}
   assert.equal(translate('en','第 {0} / {1} 页 · 共 {2} 条',[2,10,100]),'Page 2 of 10 · 100 records');
 });
@@ -88,4 +100,48 @@ test('migration continuation remains a prefilled draft and original cron validat
   const job=api.jobInput({id:'test',title:'Test',command:'["python3","script.py"]',cron:'0 9 * * *',timeZone:'Asia/Shanghai',timeoutSeconds:'600',cwd:'/tmp',enabled:false},false);
   assert.equal(job.command[0],'python3');assert.equal(job.enabled,false);
   assert.throws(()=>api.jobInput({id:'../bad'},false));
+});
+
+test('production badges and collapsed identifiers render translated values',()=>{
+  const {api}=load();
+  for(const locale of ['en','zh']) {
+    api.setLocale(locale);
+    for(const [value,tone,key] of [['enabled','success','已启用'],['waiting','wait','等待执行'],['timeout','danger','超时'],['dispatching','active','安排中'],['managed','neutral','系统管理']]) {
+      const html=renderToStaticMarkup(React.createElement(api.Badge,{value}));
+      assert.ok(html.includes(`data-tone="${tone}"`));assert.ok(html.includes(translate(locale,key)));
+    }
+    const html=renderToStaticMarkup(React.createElement(api.Identifiers,{items:[[translate(locale,'任务'),'task-1'],[translate(locale,'会话'),null]]}));
+    assert.match(html,/<details class="dtc-identifiers">/);assert.doesNotMatch(html,/<details[^>]* open/);
+    assert.ok(html.includes(translate(locale,'标识详情')));assert.ok(html.includes(translate(locale,'{0}：{1}',[translate(locale,'任务'),'task-1'])));
+    const form=renderToStaticMarkup(React.createElement(api.JobEditor,{onClose(){}}));
+    assert.ok(form.includes(translate(locale,'命令与参数（JSON 数组）')));
+    if(locale==='en')assert.doesNotMatch(form,/[\u4e00-\u9fff]/);
+  }
+});
+test('production deep links validate aliases, consume cookie once and sanitize copied URLs',()=>{
+  const {navigation:n}=load();const id='session-11111111-1111-1111-1111-111111111111';
+  assert.equal(n.readRoute(`https://example.test/?sessionId=${id}`).sessionId,id);
+  for(const query of [`session=bad`,`session=${id}&session=${id}`,`session=${id}&sessionId=session-22222222-2222-2222-2222-222222222222`])assert.equal(n.readRoute(`https://example.test/?${query}`).kind,'invalid');
+  const browser={document:{cookie:`dsh-session-target=${id}`}};
+  assert.equal(n.consumeTargetCookie(browser),id);assert.match(browser.document.cookie,/Max-Age=0/);
+  assert.equal(n.consumeTargetCookie({document:{cookie:`dsh-session-target=${id}; dsh-session-target=${id}`}}),undefined);
+  const url=new URL(n.sessionUrl(`https://user:pass@example.test/?sessionId=${id}&token=private&code=private&keep=yes#private`,id,true));
+  assert.equal(url.username,'');assert.equal(url.password,'');assert.equal(url.hash,'');assert.equal(url.searchParams.get('keep'),'yes');
+  assert.equal(url.searchParams.get('session'),id);for(const key of ['token','code','sessionId'])assert.equal(url.searchParams.has(key),false);
+});
+test('production router keeps startup, history, missing, archived and disposal behavior',()=>{
+  const {navigation:n}=load();const first='session-11111111-1111-1111-1111-111111111111',second='session-22222222-2222-2222-2222-222222222222';
+  let rows={phase:'ready',byId:{[first]:{id:first,retainedBy:{mainView:1}},[second]:{id:second}}};
+  let archived=[],panel=null;const subscribers=new Set(),events=new Map(),queue=[],opened=[],statuses=[],writes=[];
+  const list={getSnapshot:()=>rows,subscribe:fn=>{subscribers.add(fn);return()=>subscribers.delete(fn);}};
+  const browser={location:{href:`https://example.test/?sessionId=${second}`},document:{cookie:''},history:{state:null},addEventListener:(key,fn)=>events.set(key,fn),removeEventListener:key=>events.delete(key)};
+  for(const mode of ['replaceState','pushState'])browser.history[mode]=(_,__,url)=>{writes.push(mode);browser.location.href=String(url);};
+  const router=n.createRouter({sessions:{list},workspaces:{list:{...list,getSnapshot:()=>({phase:'ready',archivedSessionIds:archived})}},layout:{panelInfo:{...list,getSnapshot:()=>({activePanelId:panel})}},browser,schedule:fn=>queue.push(fn),uiWorkspace:{openSession:id=>{opened.push(id);panel=null;rows={...rows,byId:{[first]:{id:first},[second]:{id:second,retainedBy:{mainView:1}}}};}},showStatus:state=>{statuses.push(state);panel='session-links-status';},clearStatus:()=>statuses.push(null)});
+  const flush=()=>{while(queue.length)queue.shift()();};
+  router.start();assert.equal(statuses.at(-1),'loading');flush();assert.deepEqual(opened,[second]);assert.equal(writes.at(-1),'replaceState');
+  browser.location.href=`https://example.test/?session=${first}`;archived=[first];events.get('popstate')();flush();assert.equal(statuses.at(-1),'archived');assert.deepEqual(opened,[second]);
+  archived=[];router.retry();flush();assert.deepEqual(opened,[second,first]);
+  browser.location.href='https://example.test/?session=session-33333333-3333-3333-3333-333333333333';events.get('popstate')();flush();assert.equal(statuses.at(-1),'missing');
+  browser.location.href='https://example.test/?session=bad';events.get('popstate')();flush();assert.equal(statuses.at(-1),'invalid');
+  router.dispose();assert.equal(events.size,0);assert.equal(subscribers.size,0);
 });

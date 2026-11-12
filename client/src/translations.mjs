@@ -1,5 +1,22 @@
 // Native locale dictionaries. Chinese keys keep source text auditable.
 export const english = {
+"等待执行":"Waiting",
+"安排中":"Arranging",
+"次数用完":"Run limit reached",
+"标识详情":"Identifiers",
+"结果摘要":"Result summary",
+"详情 / 追加":"Details / follow up",
+"设备状态":"Device status",
+"已选择":"Selected",
+"派发任务":"Dispatch task",
+"回报会话":"Report session",
+"请先从侧栏打开主管会话，以接收回报。":"Open a supervisor session from the sidebar to receive reports.",
+"发送要求":"Send request",
+"命令与参数（JSON 数组）":"Command and arguments (JSON array)",
+"首项为可执行文件，后续为参数；shell 脚本请填写文件路径。":"The first item is the executable, followed by arguments. For shell scripts, enter the file path.",
+"{0} 个脚本":"{0} scripts",
+"{0}：{1}":"{0}: {1}",
+
 'AI 任务':'AI tasks','设备执行':'Device execution','定时脚本':'Scheduled scripts','执行中':'Running','已排队':'Queued','待办':'To do','待规划':'Backlog','已完成':'Completed','失败':'Failed','已取消':'Cancelled','等待恢复':'Waiting for recovery','待发送':'Pending delivery','已送达':'Delivered','已接收':'Accepted','跟踪中':'Tracking','等待本次执行结束':'Waiting for the current run','重试中':'Retrying','待确认':'Unconfirmed','未关联':'Not linked','空闲':'Idle','已暂停':'Paused','正在安排':'Arranging','已安排':'Dispatched','未知':'Unknown',
 '服务器返回了无法读取的数据':'The server returned unreadable data.','登录状态已失效或没有权限，请重新登录':'Your session expired or access was denied. Sign in again.','此功能尚未就绪，请检查任务中心插件':'This feature is unavailable. Check the task center plugin.','请求已取消或超时；执行请求可能已接收，请先刷新状态或重试同一请求':'The request was cancelled or timed out. It may have been accepted; refresh status or retry the same request.','请求超时；正在显示上次收到的数据。':'The request timed out. Showing the last received data.','分页':'Pagination','上一页':'Previous','下一页':'Next','收起':'Close','详情':'Details','当前宿主未提供看板导航，请检查布局插件':'Board navigation is unavailable. Check the layout plugin.','会话标识无效':'Invalid session ID.','当前宿主未提供会话导航':'Session navigation is unavailable.','暂无记录':'No records','正在读取…':'Loading…','操作已完成':'Operation completed','重试同一请求':'Retry the same request',
 '任务':'Task','状态':'Status','最近执行':'Latest execution','操作':'Actions','查看结果摘要':'View result summary','执行详情 / 追加要求':'Execution details / follow up','打开看板':'Open board','执行会话':'Execution session','追加要求':'Follow-up request','尚无 AI 任务。打开任务看板创建第一个任务。':'No AI tasks yet. Open the task board to create one.','在任务看板中创建任务、执行或暂停任务、追加要求，并查看执行结果与历史。':'Create, run or pause tasks, add follow-up requests, and view results and history in the task board.','打开任务看板':'Open task board','刷新概览':'Refresh overview','消息':'Message','此页没有文本消息。':'No text messages on this page.',
