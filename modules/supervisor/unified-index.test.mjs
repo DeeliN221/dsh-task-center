@@ -57,7 +57,8 @@ test('actual index apply preserves legacy state and registers bounded authentica
       await delay(10);
     }
     assert.equal(legacy.devices[0]?.online, true);
-    assert.deepEqual(Object.keys(legacy), ['device', 'automaticNotifications', 'pushEnabled', 'refreshedAt', 'error', 'tasks', 'sessions', 'devices', 'notifications', 'followups', 'localSessionsObservation']);
+    // `coordination` is the one additive key the port introduces; every legacy key keeps its place.
+    assert.deepEqual(Object.keys(legacy), ['device', 'automaticNotifications', 'pushEnabled', 'refreshedAt', 'error', 'tasks', 'sessions', 'devices', 'notifications', 'followups', 'localSessionsObservation', 'coordination']);
     assert.equal(legacy.sessions.length, 120);
     assert.equal(legacy.sessions[0].cwd, '/private/cwd');
     assert.equal(legacy.devices[0].sessions.length, 120);
