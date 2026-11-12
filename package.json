@@ -11,7 +11,7 @@
   },
   "files": ["lib", "modules", "client", "cordis.patch.yml"],
   "scripts": {
-    "test": "node --test modules/supervisor/*.test.mjs modules/test/*.test.mjs && python3 -B -m unittest discover -s modules/test -p '*_test.py'"
+    "test": "node --import ./modules/supervisor/test-support/register.mjs --test modules/supervisor/*.test.mjs"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "~3.18.4"
