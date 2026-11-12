@@ -13,7 +13,7 @@ function execute(binary, args, input, timeoutMs) {
     let output = '', size = 0, finished = false;
     const finish = (error) => { if (finished) return; finished = true; clearTimeout(timer); error ? reject(error) : resolve(output); };
     const timer = setTimeout(() => { child.kill('SIGKILL'); finish(new RemoteBridgeError('timeout', 'Remote device request timed out')); }, timeoutMs);
-    child.stdout.on('data', data => { size += data.length; if (size > 5 * 1024 * 1024) { child.kill('SIGKILL'); finish(new RemoteBridgeError('response_limit', 'Remote response is too large')); } else output += data; });
+    child.stdout.on('data', data => { size += data.length; if (size > 25 * 1024 * 1024) { child.kill('SIGKILL'); finish(new RemoteBridgeError('response_limit', 'Remote response is too large')); } else output += data; });
     child.stderr.on('data', () => {}); // Avoid returning credential-bearing SSH/proxy diagnostics.
     child.once('error', () => finish(new RemoteBridgeError('unavailable', 'SSH process could not start')));
     child.once('close', code => finish(code === 0 ? null : new RemoteBridgeError('unavailable', 'SSH connection failed')));
