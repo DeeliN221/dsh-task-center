@@ -1,4 +1,5 @@
 import { managedPushReceipt } from './managed-push.mjs';
+import {createLocalSessionSampler, createPanelHandler} from './panel-state.mjs';
 import Schema from '@deepseek-ai/schemastery';
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { readFile } from 'node:fs/promises';
@@ -14,6 +15,8 @@ export const Config = Schema.object({
   settingsFile: Schema.string().description('Private JSON file containing notification and device settings.'),
   deviceName: Schema.string().default('home'),
   pollMs: Schema.number().default(3000),
+  localListMs: Schema.number().default(15000),
+  localListTimeoutMs: Schema.number().default(12000),
   remoteWaitMs: Schema.number().default(60000),
   remoteIdleMs: Schema.number().default(60000),
 });
@@ -35,14 +38,19 @@ export async function apply(ctx, config = {}) {
   const controller = new AbortController();
   const peer = {id: `${ID}:${randomUUID()}`, ctx, principal: {kind: 'owner'}, signal: controller.signal,
     interactions: 'none', dispose: async () => controller.abort()};
-  let disposed = false, face, outbox, remote, followups;
-  ctx.effect(() => async () => {disposed = true; controller.abort(); await followups?.close(); for (const dispose of disposers.reverse()) await dispose?.(); await outbox?.close();}, ID);
-  let pollError = '', remoteState = [], remoteTasks = [], localSessions = [], refreshedAt = null;
+  let disposed = false, face, outbox, remote, followups, localSampler;
+  ctx.effect(() => async () => {disposed = true; controller.abort(); localSampler?.close(); await followups?.close(); for (const dispose of disposers.reverse()) await dispose?.(); await outbox?.close();}, ID);
+  let pollError = '', remoteState = [], remoteTasks = [], refreshedAt = null;
   let lastRemoteListAt = 0;
   let refreshPromise, remoteRefreshPromise;
   const gateway = ctx.typertGateway;
   const invoke = (method, request, signal) => gateway.invoke({namespace: 'session', method,
     args: method === 'list' ? {_request: request} : {request}, peer, ...(signal ? {signal} : {})});
+
+  const localListMs = Math.min(300000, Math.max(1000, Number(config.localListMs) || 15000));
+  const localListTimeoutMs = Math.min(30000, Math.max(1000, Number(config.localListTimeoutMs) || 12000));
+  localSampler = createLocalSessionSampler({load: signal => invoke('list', {}, signal),
+    intervalMs: localListMs, timeoutMs: localListTimeoutMs, formatError: safeError});
 
   // Stable rpcId is persisted on DSH user/message events and checked by prompt().
   const deliverChat = async (row, {signal} = {}) => {
@@ -115,21 +123,20 @@ export async function apply(ctx, config = {}) {
         // An offline remote device must not delay local completion delivery.
         void refreshRemote();
         await followups?.tick();
-        const results = await Promise.allSettled([outbox?.tick(), invoke('list', {})]);
-        if (results[0].status === 'rejected') throw results[0].reason;
-        if (results[1].status === 'fulfilled') localSessions = results[1].value?.items ?? [];
-        else { localSessions = []; pollError = `本机会话状态不可用：${safeError(results[1].reason)}`; }
-        refreshedAt = new Date().toISOString(); if (results[1].status === 'fulfilled') pollError = '';
+        await outbox?.tick();
+        refreshedAt = new Date().toISOString(); pollError = '';
         face?.publish({automaticNotifications: true, pushEnabled: !!deliverPush, counts: outbox?.snapshot().counts ?? {}});
       } catch (error) { pollError = safeError(error); }
     })().finally(() => {refreshPromise = undefined;});
     return refreshPromise;
   }
   function status() {
+    const local = localSampler.snapshot();
     return {device: config.deviceName || 'home', automaticNotifications: !!outbox, pushEnabled: !!deliverPush,
-      refreshedAt, error: pollError, tasks: [...ctx.taskBoard.snapshot().tasks, ...remoteTasks].map(taskView),
-      sessions: localSessions.map(s => ({sessionId: s.sessionId, title: s.title || s.projections?.values?.title, running: s.running, updatedAt: s.updatedAt,
-        status: s.status, cwd: s.cwd})), devices: remoteState, notifications: outbox?.snapshot(), followups: followups?.snapshot()};
+      refreshedAt, error: pollError || (local.observation.error ? `本机会话状态不可用：${local.observation.error}` : ''), tasks: [...ctx.taskBoard.snapshot().tasks, ...remoteTasks].map(taskView),
+      sessions: local.items.map(s => ({sessionId: s.sessionId, title: s.title || s.projections?.values?.title, running: s.running, updatedAt: s.updatedAt,
+        status: s.status, cwd: s.cwd})), devices: remoteState, notifications: outbox?.snapshot(), followups: followups?.snapshot(),
+      localSessionsObservation: local.observation};
   }
   const toolHandlers = new Map();
   function registerTool(name, description, parameters, execute) {
@@ -140,7 +147,7 @@ export async function apply(ctx, config = {}) {
   const extension = {id: ID, apiVersion: 1,
     start(host) {
       face = host;
-      disposers.push(registerTool('supervisor_status', '查看本机任务、已配置设备的会话状态和自动通知送达情况。未知或离线状态必须如实报告。', {}, async () => {await refresh(); return status();}));
+      disposers.push(registerTool('supervisor_status', '查看本机任务、已配置设备的会话状态和自动通知送达情况。未知或离线状态必须如实报告。', {}, async () => {await Promise.all([refresh(), localSampler.sample()]); return status();}));
       disposers.push(registerTool('supervisor_follow_up', '向看板任务的原执行会话追加要求。运行中保存要求，当前执行结束后自动在原会话继续；每次追加均登记独立执行并自动回报，保留历史和权限。',
         {taskId: textParam('看板任务ID'), text: textParam(`用户授权追加的要求，最多${MAX_FOLLOWUP_TEXT}字`)}, async ({taskId, text}, exec) => {
           if (!text?.trim() || text.length > MAX_FOLLOWUP_TEXT) throw new Error(`追加要求应为1至${MAX_FOLLOWUP_TEXT}字`);
@@ -180,9 +187,11 @@ export async function apply(ctx, config = {}) {
     resolveSupervisor: (_task, execution) => execution.initiatedBy || settings.defaultSupervisorSessionId,
     // Replaying an identical request is safe: the official controller checks durable source.rpcId.
     verifyChat: async (row, {signal} = {}) => {try {return (await deliverChat(row, {signal})).accepted;} catch {return null;}}});
+  void localSampler.sample();
   await refresh();
   const timer = setInterval(() => {void refresh();}, Math.max(1000, config.pollMs || 3000)); timer.unref?.();
-  disposers.push(() => clearInterval(timer));
+  const localTimer = setInterval(() => {void localSampler.sample();}, localListMs); localTimer.unref?.();
+  disposers.push(() => clearInterval(timer), () => clearInterval(localTimer));
   disposers.push(ctx.taskBoard.subscribe(() => {void refresh();}));
   disposers.push(ctx.systemPrompt.section({name: 'plugin:supervisor', order: 98, text:
     '已安装任务主管扩展。任务看板派发的执行默认自动跟踪，完成、失败、取消后会自动向发起会话排队回报，并按配置推送用户，无需用户注册Sentinel。用户要求你担任主管或派发任务时，用现有task_board工具分派，派发后说明将自动回报；不得轮询等待或声称必须追问。用supervisor_follow_up对任务原会话追加要求；用supervisor_status看跨设备状态，用supervisor_remote操作已配置设备。收到[任务自动回报]时只核对并报告结果，不要因此自动重派任务。主面板左侧“任务中心”显示实时任务与通知状态。'}));
@@ -194,7 +203,12 @@ export async function apply(ctx, config = {}) {
     res.writeHead(200, {'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store'});
     res.end(JSON.stringify(status()));
   }}));
-  return {status, refresh, async action(body) {
+  return {status, refresh, panelHandler: createPanelHandler({getState: status,
+    allowedDevices: (settings.remoteMachines || []).map(machine => machine.id),
+    requestRejection: req => {
+      const connection = ctx.get('connection');
+      return typeof connection?.requestRejection === 'function' ? connection.requestRejection(req) : 401;
+    }}), async action(body) {
     if (disposed) throw new Error('supervisor-closed');
     const name = {remote: 'supervisor_remote', follow_up: 'supervisor_follow_up', notification_retry: 'supervisor_notification_retry'}[body.action];
     const handler = toolHandlers.get(name);
