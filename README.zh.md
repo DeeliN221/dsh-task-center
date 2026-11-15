@@ -1,0 +1,133 @@
+# dsh-task-center（任务中心）
+
+<img src="icon.svg" width="56" height="56" alt="任务中心图标" align="right" />
+
+**`0.2.0` 合并版** DeepSeek Harness (DSH) 标准插件包：将 **任务看板**（吸收自 `@linxin666/dsh-client-ui-task-board` `0.4.15`）、**任务主管（Supervisor）**、**脚本定时调度（Cron）** 与 **托管通知（Managed Notifications）** 合并为一个仓库、一行 bundle 声明与单个客户端资产。
+
+[English](README.md)
+
+## 0.2.0 合并说明
+
+`dsh-task-center` `0.2.0` 吸收了 `@linxin666/dsh-client-ui-task-board` `0.4.15`（位于 `vendor/task-board/`），由单一插件同时提供 `taskBoard` 服务与主管、定时脚本、托管通知能力：
+
+- **唯一插件包**：`dsh-task-center`
+- **统一宿主入口**：`lib/index.mjs` 在同一次 `apply` 中挂载任务看板宿主（提供 `taskBoard` 服务）、任务主管、脚本定时调度与托管通知 worker。
+- **统一客户端资产**：`client/index.js` 在单文件内同时注册 `dsh-task-center`（含 `dsh-session-links-navigation` 会话深链与「新建会话继续」按钮）与 `@linxin666/dsh-client-ui-task-board`。
+- **单行配置声明**：`cordis.patch.yml` 仅保留 `dsh-task-center` 一行，不再单独挂载 `ui-task-board`。
+
+## 功能
+
+- **任务看板（`vendor/task-board`）**
+  - Host 权威多列看板（`backlog` / `todo` / `running` / `done` / `failed`），由 v2 账本持久化驱动。
+  - 支持子任务树（深度 `1..3` 可配）、工作区/预设/权限/模型钉住、高权限人工确认门禁、AI 解析建卡、附件上传、交接包与冻结快照、`/goal` 多轮执行与验收门禁、卡片级 cron/一次性定时以及可选空闲防休眠。
+- **任务主管（`modules/supervisor`）**
+  - 自动跟踪看板执行，并在完成、失败或取消后向发起主管会话排队回报（`[任务自动回报]`）。
+  - 支持向运行中或已结束的看板任务原会话追加要求（`supervisor_follow_up`）。
+  - 跨设备 DSH 会话管理（`supervisor_remote`）与本机会话轮询采样。
+  - 持久多任务协调（`supervisor_coordination`）：任务依赖、写范围占用、检查点、只读对账与产物验收。
+  - Web 左侧「任务中心」面板（`AI 任务` / `设备执行` / `定时脚本` 三页签），附带会话深链导航与输入框「新建会话继续」快捷按钮。
+- **脚本定时调度（`modules/cron`）**
+  - 纯 Node 实现的 5 段 cron 与一次性脚本调度器（argv 直接执行，不经 shell）。
+  - 支持按任务配置 IANA 时区、防重入锁、标准输出/错误日志捕获，以及 `/plugins/dsh-cron/state`、`/plugins/dsh-cron/action` 接口。
+- **托管通知（`modules/notifications`）**
+  - 托管通知 worker（`dsh_card_notify.py`）结合看板快照、路由配置与会话日志发送用户通知，支持送达状态查询与重试（`/plugins/dsh-task-center/notifications`）。
+
+## 安装
+
+本仓库是标准 DSH bundle（含 `dsh.bundle.patch` 与 `dsh.manifestVersion: 1`）。可在 Web **插件** 页面或命令行安装，在 `dsh.profile.bundles` 中占一行：
+
+```bash
+dsh plugin add git+ssh://git@gitea/zzl/dsh-task-center.git
+```
+
+或在 profile 的 `bundles` / `cordis.patch.yml` 中配置单行 `dsh-task-center`：
+
+```yaml
+- insert:
+    - id: dsh-task-center
+      name: dsh-task-center
+```
+
+> **从 `0.1.x` + `@linxin666/dsh-client-ui-task-board` 升级注意：**
+> 启用 `0.2.0` 前，必须从 `cordis.patch.yml` 和 `dsh.profile.bundles` 中删除单独的 `ui-task-board` / `@linxin666/dsh-client-ui-task-board` 条目；否则两个入口会重复注册 `taskBoard` 服务与客户端模块，导致启动失败。
+
+## 配置
+
+宿主配置位于 `cordis.patch.yml` 中 `dsh-task-center` 条目的 `config` 下（代码默认按 `DSH_HOME` 推导，以下为 NAS 生产站点路径配置示例）：
+
+```yaml
+- insert:
+    - id: dsh-task-center
+      name: dsh-task-center
+      config:
+        supervisor:
+          settingsFile: /data/dsh/supervisor/settings.json
+          statePath: /data/dsh/supervisor/notifications.json
+          deviceName: NAS
+          pollMs: 3000
+          remoteWaitMs: 60000
+          remoteIdleMs: 60000
+        cron:
+          dir: /data/dsh/cron
+        notifications:
+          enabled: true
+          routesFile: /data/dsh/cron/notify-routes.json
+          statePath: /data/dsh/cron/state/card-notify.json
+          sessionRoot: /data/dsh/sessions
+          pollMs: 3000
+          timeoutMs: 180000
+```
+
+| 配置段 | 字段 | 说明 |
+|---|---|---|
+| `supervisor` | `settingsFile` | 主管设备与 ntfy 推送配置文件路径 |
+| `supervisor` | `statePath` | 通知发件箱状态文件（`followups.json` 与 `coordination.json` 默认同目录） |
+| `supervisor` | `deviceName`, `pollMs`, `localListMs`, `localListTimeoutMs`, `remoteWaitMs`, `remoteIdleMs`, `probeTimeoutMs` | 本机/远端设备轮询与超时参数 |
+| `cron` | `dir`, `pollMs` | 脚本定时目录（支持 `DSH_CRON_DIR` / `$DSH_HOME/cron`）与扫描周期 |
+| `notifications` | `enabled`, `routesFile`, `statePath`, `sessionRoot`, `pollMs`, `timeoutMs`, `pythonBinary`, `dryRun` | 托管通知路由文件、状态文件、会话根目录及执行参数 |
+
+## 数据位置
+
+升级后既有磁盘数据原地保留，无需迁移（默认基于 `$DSH_HOME`，NAS 上为 `/data/dsh`）：
+
+| 模块 | 数据目录 | 核心文件 |
+|---|---|---|
+| 任务看板 | `/data/dsh/task-board/`（`$DSH_HOME/task-board/`） | `ledger-v2.json`、`ledger-v2.lock` |
+| 任务主管 | `/data/dsh/supervisor/`（`$DSH_HOME/supervisor/`） | `settings.json`、`notifications.json`、`followups.json`、`coordination.json` |
+| 脚本定时与托管通知 | `/data/dsh/cron/`（`$DSH_HOME/cron/`） | `jobs.json`、`state.json`、`runs.jsonl`、`runs/<id>-<ts>.log`、`locks/<id>.lock`、`notify-routes.json`、`state/card-notify.json` |
+
+## 工具清单
+
+合并版完整保留全部 13 个 Agent 工具，工具名与参数不变：
+
+### 任务看板工具（`task_board_*`，8 个）
+
+1. `task_board_list` — 列出并筛选看板卡片，返回看板摘要（revision、时区、子任务深度上限、会话默认权限）。
+2. `task_board_get` — 读取单张卡片的完整信息、Prompt、标签、父子链接、执行目标、定时规则、权限门状态与最近 10 次执行记录。
+3. `task_board_create` — 创建根任务或子任务（传入 `parentId`），落入 `todo` 列。
+4. `task_board_update` — 修改标题、描述、Prompt、标签与执行目标。
+5. `task_board_set_parent` — 挂载或解除父子任务关系。
+6. `task_board_run` — 立即执行或重跑已结算卡片（受高权限人工确认门禁约束）。
+7. `task_board_manage` — 移动列、归档/恢复/删除、强制结算卡住的运行中任务、重置验收异常计数，或 `record-external-outcome` 登记外部执行结论。
+8. `task_board_schedule` — 配置 5 段 cron 循环调度（可选 `maxRuns`、IANA `timeZone`）或指定时间戳 `at` 的一次性计划。
+
+### 任务主管工具（`supervisor_*`，5 个）
+
+1. `supervisor_status` — 查询本机任务、已配置远端设备会话状态、本机会话观测、协调摘要与自动通知送达状态。
+2. `supervisor_follow_up` — 向看板任务的原执行会话追加要求（运行中排队等待当前轮结束，已结束则原地续跑）。
+3. `supervisor_notification_retry` — 对明确失败的 `chat` 或 `push` 投递发起重试。
+4. `supervisor_coordination` — 登记任务、依赖、优先级与写范围占用，查询 ready 与设备建议，绑定执行、记录检查点、只读对账并验收产物文件。
+5. `supervisor_remote` — 操作已配置远端设备上的 DSH 会话（`list`、`create`、`history`、`prompt`、`cancel`；配置了 `settings.remoteMachines` 时注册）。
+
+## 回滚
+
+验证 `0.2.0` 期间请保留旧版 `@linxin666/dsh-client-ui-task-board` 与 `0.1.2` 归档包：
+
+1. 卸载当前合并包：`plugin_manager remove_bundle dsh-task-center`（或从 profile bundles 中移除 `dsh-task-center`）。
+2. 装回 `0.1.2` 版 `dsh-task-center` 归档包并恢复 `@linxin666/dsh-client-ui-task-board`（`ui-task-board`）条目。
+3. **不要**删除或改动 `/data/dsh/task-board`、`/data/dsh/supervisor`、`/data/dsh/cron` 数据目录，底层账本与状态完全兼容。
+
+## 许可与致谢
+
+- `dsh-task-center` 打包、主管、脚本定时、托管通知与统一面板代码：[MIT](LICENSE) © zzl。
+- 吸收的任务看板代码（`vendor/task-board/`，源自 `@linxin666/dsh-client-ui-task-board@0.4.15`）：Apache-2.0 许可，详见 [NOTICE.md](NOTICE.md) 与 [`vendor/task-board/LICENSE`](vendor/task-board/LICENSE)。

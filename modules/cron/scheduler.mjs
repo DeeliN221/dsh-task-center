@@ -1,4 +1,4 @@
-// dsh-cron — pure-Node scheduler for `/data/dsh/cron/jobs.json`.
+// dsh-cron — pure-Node scheduler for `$DSH_HOME/cron/jobs.json`.
 //
 // One tick every 20 s (configurable) reads the jobs file, matches each enabled
 // job against the wall clock of its own IANA zone, and spawns the command with

@@ -1,0 +1,1063 @@
+{
+  "schemaVersion": 7,
+  "revision": 1,
+  "tasks": [
+    {
+      "id": "t-001",
+      "title": "接管自动化会话并验证服务重启",
+      "description": "[REDACTED_DESCRIPTION:t-001]",
+      "prompt": "[REDACTED_PROMPT:t-001]",
+      "status": "running",
+      "createdAt": 1700000000000,
+      "updatedAt": 1700013953720,
+      "executions": [],
+      "tags": [
+        {
+          "name": "migration"
+        },
+        {
+          "name": "remote"
+        }
+      ]
+    },
+    {
+      "id": "t-002",
+      "title": "修复记忆插件悬浮球隐藏和设置页兼容性",
+      "description": "[REDACTED_DESCRIPTION:t-002]",
+      "prompt": "[REDACTED_PROMPT:t-002]",
+      "status": "done",
+      "createdAt": 1700000100022,
+      "updatedAt": 1700000578188,
+      "executions": [
+        {
+          "id": "exec-002-01",
+          "startedAt": 1700000125286,
+          "endedAt": 1700000251845,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-002-02",
+          "startedAt": 1700000521077,
+          "endedAt": 1700000578188,
+          "result": "succeeded"
+        }
+      ],
+      "reuseSession": true
+    },
+    {
+      "id": "t-003",
+      "title": "修复浮球隐藏与设置页兼容性",
+      "description": "[REDACTED_DESCRIPTION:t-003]",
+      "prompt": "[REDACTED_PROMPT:t-003]",
+      "status": "done",
+      "createdAt": 1700000167040,
+      "updatedAt": 1700021381731,
+      "executions": [
+        {
+          "id": "exec-003-01",
+          "startedAt": 1700021381731,
+          "endedAt": 1700021381731,
+          "result": "succeeded",
+          "error": "[REDACTED_ERROR]",
+          "external": true
+        }
+      ]
+    },
+    {
+      "id": "t-004",
+      "title": "追踪：演出信息动态",
+      "description": "[REDACTED_DESCRIPTION:t-004]",
+      "prompt": "[REDACTED_PROMPT:t-004]",
+      "status": "todo",
+      "createdAt": 1700002451461,
+      "updatedAt": 1700290983682,
+      "executions": [
+        {
+          "id": "exec-004-01",
+          "startedAt": 1700031622184,
+          "endedAt": 1700031813005,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-004-02",
+          "startedAt": 1700118022160,
+          "endedAt": 1700118412022,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-004-03",
+          "startedAt": 1700204422166,
+          "endedAt": 1700204515663,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-004-04",
+          "startedAt": 1700290822164,
+          "endedAt": 1700290983682,
+          "result": "succeeded"
+        }
+      ],
+      "tags": [
+        {
+          "name": "cron"
+        },
+        {
+          "name": "ops"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 4,
+        "cron": "17 2 * * *",
+        "nextRunAt": 1700377222160,
+        "lastTriggeredAt": 1700290822164
+      }
+    },
+    {
+      "id": "t-005",
+      "title": "运维：工作区与服务巡检",
+      "description": "[REDACTED_DESCRIPTION:t-005]",
+      "prompt": "[REDACTED_PROMPT:t-005]",
+      "status": "todo",
+      "createdAt": 1700002503304,
+      "updatedAt": 1700264124744,
+      "executions": [
+        {
+          "id": "exec-005-01",
+          "startedAt": 1700003362186,
+          "endedAt": 1700005591318,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-005-02",
+          "startedAt": 1700089762161,
+          "endedAt": 1700090652825,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-005-03",
+          "startedAt": 1700176162161,
+          "endedAt": 1700178032453,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-005-04",
+          "startedAt": 1700262562161,
+          "endedAt": 1700264124744,
+          "result": "succeeded"
+        }
+      ],
+      "tags": [
+        {
+          "name": "cron"
+        },
+        {
+          "name": "ops"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 4,
+        "cron": "26 18 * * *",
+        "nextRunAt": 1700348962160,
+        "lastTriggeredAt": 1700262562161
+      }
+    },
+    {
+      "id": "t-006",
+      "title": "学习：Go 工程实践（30 天）",
+      "description": "[REDACTED_DESCRIPTION:t-006]",
+      "prompt": "[REDACTED_PROMPT:t-006]",
+      "status": "todo",
+      "createdAt": 1700002507786,
+      "updatedAt": 1700021235838,
+      "executions": [],
+      "tags": [
+        {
+          "name": "cron"
+        },
+        {
+          "name": "ops"
+        }
+      ],
+      "schedule": {
+        "enabled": false,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 0,
+        "cron": "37 13 * * *",
+        "maxRuns": 22
+      }
+    },
+    {
+      "id": "t-007",
+      "title": "政策监测：出行政策动态",
+      "description": "[REDACTED_DESCRIPTION:t-007]",
+      "prompt": "[REDACTED_PROMPT:t-007]",
+      "status": "todo",
+      "createdAt": 1700002514097,
+      "updatedAt": 1700287482652,
+      "executions": [
+        {
+          "id": "exec-007-01",
+          "startedAt": 1700028022160,
+          "endedAt": 1700028283490,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-007-02",
+          "startedAt": 1700114422169,
+          "endedAt": 1700115234173,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-007-03",
+          "startedAt": 1700200822171,
+          "endedAt": 1700201079394,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-007-04",
+          "startedAt": 1700287222166,
+          "endedAt": 1700287482652,
+          "result": "succeeded"
+        }
+      ],
+      "tags": [
+        {
+          "name": "cron"
+        },
+        {
+          "name": "ops"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 4,
+        "cron": "17 1 * * *",
+        "nextRunAt": 1700373622160,
+        "lastTriggeredAt": 1700287222166
+      }
+    },
+    {
+      "id": "t-008",
+      "title": "追踪：行业商业模式调研",
+      "description": "[REDACTED_DESCRIPTION:t-008]",
+      "prompt": "[REDACTED_PROMPT:t-008]",
+      "status": "todo",
+      "createdAt": 1700002518235,
+      "updatedAt": 1700323077220,
+      "executions": [
+        {
+          "id": "exec-008-01",
+          "startedAt": 1700063422162,
+          "endedAt": 1700064425316,
+          "result": "failed",
+          "error": "[REDACTED_ERROR]"
+        },
+        {
+          "id": "exec-008-02",
+          "startedAt": 1700149822161,
+          "endedAt": 1700151134112,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-008-03",
+          "startedAt": 1700236222161,
+          "endedAt": 1700237426059,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-008-04",
+          "startedAt": 1700322622161,
+          "endedAt": 1700323077220,
+          "result": "succeeded"
+        }
+      ],
+      "tags": [
+        {
+          "name": "cron"
+        },
+        {
+          "name": "ops"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 4,
+        "cron": "7 11 * * *",
+        "nextRunAt": 1700409022160,
+        "lastTriggeredAt": 1700322622161
+      }
+    },
+    {
+      "id": "t-009",
+      "title": "复盘：每日 AI 编程",
+      "description": "[REDACTED_DESCRIPTION:t-009]",
+      "prompt": "[REDACTED_PROMPT:t-009]",
+      "status": "todo",
+      "createdAt": 1700002524485,
+      "updatedAt": 1700263794573,
+      "executions": [
+        {
+          "id": "exec-009-01",
+          "startedAt": 1700002653838,
+          "endedAt": 1700005632418,
+          "result": "failed",
+          "error": "[REDACTED_ERROR]"
+        },
+        {
+          "id": "exec-009-02",
+          "startedAt": 1700006250463,
+          "endedAt": 1700006782223,
+          "result": "failed",
+          "error": "[REDACTED_ERROR]"
+        },
+        {
+          "id": "exec-009-03",
+          "startedAt": 1700006890652,
+          "endedAt": 1700009646193,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-009-04",
+          "startedAt": 1700088202161,
+          "endedAt": 1700090879044,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-009-05",
+          "startedAt": 1700174602164,
+          "endedAt": 1700183217544,
+          "result": "failed",
+          "error": "[REDACTED_ERROR]"
+        },
+        {
+          "id": "exec-009-06",
+          "startedAt": 1700261002161,
+          "endedAt": 1700263794573,
+          "result": "succeeded"
+        }
+      ],
+      "tags": [
+        {
+          "name": "cron"
+        },
+        {
+          "name": "ops"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 3,
+        "cron": "0 18 * * *",
+        "nextRunAt": 1700347402160,
+        "lastTriggeredAt": 1700261002161
+      }
+    },
+    {
+      "id": "t-010",
+      "title": "学习：每日研究资讯",
+      "description": "[REDACTED_DESCRIPTION:t-010]",
+      "prompt": "[REDACTED_PROMPT:t-010]",
+      "status": "failed",
+      "createdAt": 1700002530052,
+      "updatedAt": 1700314071084,
+      "executions": [
+        {
+          "id": "exec-010-01",
+          "startedAt": 1700052202160,
+          "endedAt": 1700053580328,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-010-02",
+          "startedAt": 1700225002161,
+          "endedAt": 1700226338849,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-010-03",
+          "startedAt": 1700311402174,
+          "endedAt": 1700314071084,
+          "result": "failed",
+          "error": "[REDACTED_ERROR]"
+        }
+      ],
+      "tags": [
+        {
+          "name": "cron"
+        },
+        {
+          "name": "study"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 3,
+        "cron": "0 8 * * *",
+        "nextRunAt": 1700397802160,
+        "lastTriggeredAt": 1700311402174,
+        "skippedAt": 1700146084918,
+        "skippedReason": "missed"
+      }
+    },
+    {
+      "id": "t-011",
+      "title": "推荐：英语影片与资料整理",
+      "description": "[REDACTED_DESCRIPTION:t-011]",
+      "prompt": "[REDACTED_PROMPT:t-011]",
+      "status": "todo",
+      "createdAt": 1700002539580,
+      "updatedAt": 1700271834582,
+      "executions": [
+        {
+          "id": "exec-011-01",
+          "startedAt": 1700009002161,
+          "endedAt": 1700012152547,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-011-02",
+          "startedAt": 1700095402161,
+          "endedAt": 1700099098601,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-011-03",
+          "startedAt": 1700181802161,
+          "endedAt": 1700184844985,
+          "result": "failed",
+          "error": "[REDACTED_ERROR]"
+        },
+        {
+          "id": "exec-011-04",
+          "startedAt": 1700268202164,
+          "endedAt": 1700271834582,
+          "result": "succeeded"
+        }
+      ],
+      "tags": [
+        {
+          "name": "cron"
+        },
+        {
+          "name": "study"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 4,
+        "cron": "0 20 * * *",
+        "nextRunAt": 1700354602160,
+        "lastTriggeredAt": 1700268202164
+      }
+    },
+    {
+      "id": "t-012",
+      "title": "学习：架构案例长期研修（180 天）",
+      "description": "[REDACTED_DESCRIPTION:t-012]",
+      "prompt": "[REDACTED_PROMPT:t-012]",
+      "status": "todo",
+      "createdAt": 1700002546510,
+      "updatedAt": 1700310458302,
+      "executions": [
+        {
+          "id": "exec-012-01",
+          "startedAt": 1700050402186,
+          "endedAt": 1700051813398,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-012-02",
+          "startedAt": 1700136802161,
+          "endedAt": 1700138647322,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-012-03",
+          "startedAt": 1700223202161,
+          "endedAt": 1700224292090,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-012-04",
+          "startedAt": 1700309602161,
+          "endedAt": 1700310458302,
+          "result": "succeeded"
+        }
+      ],
+      "tags": [
+        {
+          "name": "cron"
+        },
+        {
+          "name": "study"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 4,
+        "cron": "30 7 * * *",
+        "maxRuns": 158,
+        "nextRunAt": 1700396002160,
+        "lastTriggeredAt": 1700309602161
+      }
+    },
+    {
+      "id": "t-013",
+      "title": "学习：数据溯源复习（周三）",
+      "description": "[REDACTED_DESCRIPTION:t-013]",
+      "prompt": "[REDACTED_PROMPT:t-013]",
+      "status": "todo",
+      "createdAt": 1700002553032,
+      "updatedAt": 1700096640182,
+      "executions": [
+        {
+          "id": "exec-013-01",
+          "startedAt": 1700095402161,
+          "endedAt": 1700096640182,
+          "result": "succeeded"
+        }
+      ],
+      "tags": [
+        {
+          "name": "cron"
+        },
+        {
+          "name": "study"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 1,
+        "cron": "0 20 * * 3",
+        "maxRuns": 5,
+        "nextRunAt": 1700700202160,
+        "lastTriggeredAt": 1700095402161
+      }
+    },
+    {
+      "id": "t-014",
+      "title": "学习：数据溯源复习（周六）",
+      "description": "[REDACTED_DESCRIPTION:t-014]",
+      "prompt": "[REDACTED_PROMPT:t-014]",
+      "status": "failed",
+      "createdAt": 1700002557637,
+      "updatedAt": 1700315247221,
+      "executions": [
+        {
+          "id": "exec-014-01",
+          "startedAt": 1700315002166,
+          "endedAt": 1700315247221,
+          "result": "failed",
+          "error": "[REDACTED_ERROR]"
+        }
+      ],
+      "tags": [
+        {
+          "name": "cron"
+        },
+        {
+          "name": "study"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 1,
+        "cron": "0 9 * * 6",
+        "maxRuns": 5,
+        "nextRunAt": 1700919802160,
+        "lastTriggeredAt": 1700315002166
+      }
+    },
+    {
+      "id": "t-015",
+      "title": "推荐：每日职位雷达",
+      "description": "[REDACTED_DESCRIPTION:t-015]",
+      "prompt": "[REDACTED_PROMPT:t-015]",
+      "status": "todo",
+      "createdAt": 1700002563365,
+      "updatedAt": 1700270924025,
+      "executions": [
+        {
+          "id": "exec-015-01",
+          "startedAt": 1700097202161,
+          "endedAt": 1700098216148,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-015-02",
+          "startedAt": 1700183602189,
+          "endedAt": 1700185261266,
+          "result": "failed",
+          "error": "[REDACTED_ERROR]"
+        },
+        {
+          "id": "exec-015-03",
+          "startedAt": 1700270002161,
+          "endedAt": 1700270924025,
+          "result": "succeeded"
+        }
+      ],
+      "tags": [
+        {
+          "name": "cron"
+        },
+        {
+          "name": "career"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 3,
+        "cron": "30 20 * * *",
+        "nextRunAt": 1700356402160,
+        "lastTriggeredAt": 1700270002161,
+        "skippedAt": 1700013000955,
+        "skippedReason": "missed"
+      }
+    },
+    {
+      "id": "t-016",
+      "title": "理财：月度复盘与资料检查",
+      "description": "[REDACTED_DESCRIPTION:t-016]",
+      "prompt": "[REDACTED_PROMPT:t-016]",
+      "status": "todo",
+      "createdAt": 1700002567929,
+      "updatedAt": 1700021236324,
+      "executions": [],
+      "tags": [
+        {
+          "name": "cron"
+        },
+        {
+          "name": "finance"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 0,
+        "cron": "0 9 1-7 * *",
+        "nextRunAt": 1701783802160
+      }
+    },
+    {
+      "id": "t-017",
+      "title": "文献全文补全守护（暂缓）",
+      "description": "[REDACTED_DESCRIPTION:t-017]",
+      "prompt": "[REDACTED_PROMPT:t-017]",
+      "status": "todo",
+      "createdAt": 1700002574015,
+      "updatedAt": 1700021236445,
+      "executions": [],
+      "tags": [
+        {
+          "name": "cron"
+        },
+        {
+          "name": "study"
+        }
+      ]
+    },
+    {
+      "id": "t-018",
+      "title": "自定义会话顶部页签，固定显示对话与编队",
+      "description": "[REDACTED_DESCRIPTION:t-018]",
+      "prompt": "[REDACTED_PROMPT:t-018]",
+      "status": "done",
+      "createdAt": 1700004603727,
+      "updatedAt": 1700004755692,
+      "executions": [
+        {
+          "id": "exec-018-01",
+          "startedAt": 1700004621325,
+          "endedAt": 1700004755692,
+          "result": "succeeded"
+        }
+      ]
+    },
+    {
+      "id": "t-019",
+      "title": "定制顶部会话页签并在原 GUI 验收",
+      "description": "[REDACTED_DESCRIPTION:t-019]",
+      "prompt": "[REDACTED_PROMPT:t-019]",
+      "status": "done",
+      "createdAt": 1700004663309,
+      "updatedAt": 1700023435713,
+      "executions": [
+        {
+          "id": "exec-019-01",
+          "startedAt": 1700023435713,
+          "endedAt": 1700023435713,
+          "result": "succeeded",
+          "error": "[REDACTED_ERROR]",
+          "external": true
+        }
+      ]
+    },
+    {
+      "id": "t-020",
+      "title": "按定时任务拆分工作区并保证每次新建会话",
+      "description": "[REDACTED_DESCRIPTION:t-020]",
+      "prompt": "[REDACTED_PROMPT:t-020]",
+      "status": "done",
+      "createdAt": 1700017581751,
+      "updatedAt": 1700024832811,
+      "executions": [
+        {
+          "id": "exec-020-01",
+          "startedAt": 1700024832811,
+          "endedAt": 1700024832811,
+          "result": "succeeded",
+          "error": "[REDACTED_ERROR]",
+          "external": true
+        }
+      ]
+    },
+    {
+      "id": "t-021",
+      "title": "精简左侧导航，仅保留任务中心",
+      "description": "[REDACTED_DESCRIPTION:t-021]",
+      "prompt": "[REDACTED_PROMPT:t-021]",
+      "status": "failed",
+      "createdAt": 1700017730618,
+      "updatedAt": 1700074241045,
+      "executions": [
+        {
+          "id": "exec-021-01",
+          "startedAt": 1700017779300,
+          "endedAt": 1700017884834,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-021-02",
+          "startedAt": 1700074240790,
+          "endedAt": 1700074241045,
+          "result": "failed",
+          "error": "[REDACTED_ERROR]"
+        }
+      ]
+    },
+    {
+      "id": "t-022",
+      "title": "修复周期更新与过期误报",
+      "description": "[REDACTED_DESCRIPTION:t-022]",
+      "prompt": "[REDACTED_PROMPT:t-022]",
+      "status": "failed",
+      "createdAt": 1700071728293,
+      "updatedAt": 1700072219754,
+      "executions": [
+        {
+          "id": "exec-022-01",
+          "startedAt": 1700071740150,
+          "endedAt": 1700072219754,
+          "result": "failed",
+          "error": "[REDACTED_ERROR]"
+        }
+      ]
+    },
+    {
+      "id": "t-023",
+      "title": "实施调度效率与稳定性方案",
+      "description": "[REDACTED_DESCRIPTION:t-023]",
+      "prompt": "[REDACTED_PROMPT:t-023]",
+      "status": "failed",
+      "createdAt": 1700098029519,
+      "updatedAt": 1700195587581,
+      "executions": [
+        {
+          "id": "exec-023-01",
+          "startedAt": 1700098045888,
+          "endedAt": 1700101525955,
+          "result": "failed",
+          "error": "[REDACTED_ERROR]"
+        },
+        {
+          "id": "exec-023-02",
+          "startedAt": 1700140508754,
+          "endedAt": 1700146087774,
+          "result": "failed",
+          "error": "[REDACTED_ERROR]"
+        },
+        {
+          "id": "exec-023-03",
+          "startedAt": 1700153680438,
+          "endedAt": 1700154992978,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-023-04",
+          "startedAt": 1700154996213,
+          "endedAt": 1700194997656,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-023-05",
+          "startedAt": 1700195006846,
+          "endedAt": 1700195260186,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-023-06",
+          "startedAt": 1700195261124,
+          "endedAt": 1700195531910,
+          "result": "succeeded"
+        },
+        {
+          "id": "exec-023-07",
+          "startedAt": 1700195577357,
+          "endedAt": 1700195587581,
+          "result": "failed",
+          "error": "[REDACTED_ERROR]"
+        }
+      ],
+      "goalRun": true
+    },
+    {
+      "id": "t-024",
+      "title": "待办：整理回归测试基线清单",
+      "description": "[SYNTHETIC_DESCRIPTION:t-024]",
+      "prompt": "[SYNTHETIC_PROMPT:t-024]",
+      "status": "backlog",
+      "createdAt": 1700323677220,
+      "updatedAt": 1700323677220,
+      "executions": [],
+      "tags": [
+        {
+          "name": "regression"
+        }
+      ]
+    },
+    {
+      "id": "t-025",
+      "title": "待办：补充子任务深度校验用例",
+      "description": "[SYNTHETIC_DESCRIPTION:t-025]",
+      "prompt": "[SYNTHETIC_PROMPT:t-025]",
+      "status": "backlog",
+      "createdAt": 1700324277220,
+      "updatedAt": 1700324277220,
+      "executions": []
+    },
+    {
+      "id": "t-026",
+      "title": "待办：归档历史季度巡检报告",
+      "description": "[SYNTHETIC_DESCRIPTION:t-026]",
+      "prompt": "[SYNTHETIC_PROMPT:t-026]",
+      "status": "backlog",
+      "createdAt": 1700324877220,
+      "updatedAt": 1700324877220,
+      "executions": []
+    },
+    {
+      "id": "t-027",
+      "title": "待办：周期备份校验（未启用）",
+      "description": "[SYNTHETIC_DESCRIPTION:t-027]",
+      "prompt": "[SYNTHETIC_PROMPT:t-027]",
+      "status": "backlog",
+      "createdAt": 1700325477220,
+      "updatedAt": 1700325477220,
+      "executions": [],
+      "schedule": {
+        "enabled": false,
+        "mode": "cron",
+        "cron": "0 3 * * 0",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 0
+      }
+    },
+    {
+      "id": "t-028",
+      "title": "计划：一次性上线前回归检查",
+      "description": "[SYNTHETIC_DESCRIPTION:t-028]",
+      "prompt": "[SYNTHETIC_PROMPT:t-028]",
+      "status": "todo",
+      "createdAt": 1700326077220,
+      "updatedAt": 1700326377220,
+      "executions": [],
+      "schedule": {
+        "enabled": true,
+        "mode": "once",
+        "at": 1700330277220,
+        "nextRunAt": 1700330277220,
+        "timeZone": "Asia/Shanghai",
+        "runCount": 0
+      }
+    },
+    {
+      "id": "t-029",
+      "parentId": "t-028",
+      "title": "子任务：核对看板列统计一致性",
+      "description": "[SYNTHETIC_DESCRIPTION:t-029]",
+      "prompt": "[SYNTHETIC_PROMPT:t-029]",
+      "status": "todo",
+      "createdAt": 1700326137220,
+      "updatedAt": 1700326137220,
+      "executions": []
+    },
+    {
+      "id": "t-030",
+      "parentId": "t-028",
+      "title": "子任务：核对调度计数与状态枚举",
+      "description": "[SYNTHETIC_DESCRIPTION:t-030]",
+      "prompt": "[SYNTHETIC_PROMPT:t-030]",
+      "status": "todo",
+      "createdAt": 1700326197220,
+      "updatedAt": 1700326197220,
+      "executions": []
+    },
+    {
+      "id": "t-031",
+      "title": "运行中：执行全量模块回归套件",
+      "description": "[SYNTHETIC_DESCRIPTION:t-031]",
+      "prompt": "[SYNTHETIC_PROMPT:t-031]",
+      "status": "running",
+      "createdAt": 1700326677220,
+      "updatedAt": 1700326797220,
+      "executions": [
+        {
+          "id": "exec-031-01",
+          "startedAt": 1700326737220
+        }
+      ]
+    },
+    {
+      "id": "t-032",
+      "title": "运行中：验证客户端双模块加载",
+      "description": "[SYNTHETIC_DESCRIPTION:t-032]",
+      "prompt": "[SYNTHETIC_PROMPT:t-032]",
+      "status": "running",
+      "createdAt": 1700326977220,
+      "updatedAt": 1700327277220,
+      "executions": [
+        {
+          "id": "exec-032-01",
+          "startedAt": 1700327037220,
+          "endedAt": 1700327097220,
+          "result": "failed",
+          "error": "[REDACTED_ERROR]"
+        },
+        {
+          "id": "exec-032-02",
+          "startedAt": 1700327217220
+        }
+      ]
+    },
+    {
+      "id": "t-033",
+      "parentId": "t-002",
+      "title": "子任务：补充悬浮球样式兼容性检查",
+      "description": "[SYNTHETIC_DESCRIPTION:t-033]",
+      "prompt": "[SYNTHETIC_PROMPT:t-033]",
+      "status": "done",
+      "createdAt": 1700327577220,
+      "updatedAt": 1700327757220,
+      "executions": [
+        {
+          "id": "exec-033-01",
+          "startedAt": 1700327637220,
+          "endedAt": 1700327757220,
+          "result": "succeeded"
+        }
+      ]
+    },
+    {
+      "id": "t-034",
+      "title": "已完成：验证取消执行状态枚举回放",
+      "description": "[SYNTHETIC_DESCRIPTION:t-034]",
+      "prompt": "[SYNTHETIC_PROMPT:t-034]",
+      "status": "done",
+      "createdAt": 1700327877220,
+      "updatedAt": 1700328177220,
+      "executions": [
+        {
+          "id": "exec-034-01",
+          "startedAt": 1700327937220,
+          "endedAt": 1700327997220,
+          "result": "cancelled"
+        },
+        {
+          "id": "exec-034-02",
+          "startedAt": 1700328057220,
+          "endedAt": 1700328177220,
+          "result": "succeeded"
+        }
+      ]
+    },
+    {
+      "id": "t-035",
+      "title": "失败：模拟网络超时重试耗尽",
+      "description": "[SYNTHETIC_DESCRIPTION:t-035]",
+      "prompt": "[SYNTHETIC_PROMPT:t-035]",
+      "status": "failed",
+      "createdAt": 1700328477220,
+      "updatedAt": 1700328597220,
+      "executions": [
+        {
+          "id": "exec-035-01",
+          "startedAt": 1700328537220,
+          "endedAt": 1700328597220,
+          "result": "failed",
+          "error": "[REDACTED_ERROR]"
+        }
+      ]
+    },
+    {
+      "id": "t-036",
+      "title": "失败：一次性定时任务触发异常",
+      "description": "[SYNTHETIC_DESCRIPTION:t-036]",
+      "prompt": "[SYNTHETIC_PROMPT:t-036]",
+      "status": "failed",
+      "createdAt": 1700328777220,
+      "updatedAt": 1700328957220,
+      "executions": [
+        {
+          "id": "exec-036-01",
+          "startedAt": 1700328837220,
+          "endedAt": 1700328957220,
+          "result": "failed",
+          "error": "[REDACTED_ERROR]"
+        }
+      ],
+      "schedule": {
+        "enabled": false,
+        "mode": "once",
+        "at": 1700328837220,
+        "endedAt": 1700328837220,
+        "endedReason": "launch-failed",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 0
+      }
+    }
+  ],
+  "scheduler": {
+    "timeZone": "Asia/Shanghai",
+    "ledgerId": "fixture-ledger-001",
+    "lastTickAt": 1700322622161
+  },
+  "recentRequests": []
+}

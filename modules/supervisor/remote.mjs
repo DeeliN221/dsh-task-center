@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { readFile, mkdir, writeFile, rename } from 'node:fs/promises';
 import { dirname, posix } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import { executionEfficiency, normalizeNativeMetrics, selectRequestEvents } from './efficiency.mjs';
 
 export class RemoteBridgeError extends Error {
   constructor(code, message) { super(message); this.name = 'RemoteBridgeError'; this.code = code; }
@@ -13,7 +14,7 @@ function execute(binary, args, input, timeoutMs) {
     let output = '', size = 0, finished = false;
     const finish = (error) => { if (finished) return; finished = true; clearTimeout(timer); error ? reject(error) : resolve(output); };
     const timer = setTimeout(() => { child.kill('SIGKILL'); finish(new RemoteBridgeError('timeout', 'Remote device request timed out')); }, timeoutMs);
-    child.stdout.on('data', data => { size += data.length; if (size > 5 * 1024 * 1024) { child.kill('SIGKILL'); finish(new RemoteBridgeError('response_limit', 'Remote response is too large')); } else output += data; });
+    child.stdout.on('data', data => { size += data.length; if (size > 25 * 1024 * 1024) { child.kill('SIGKILL'); finish(new RemoteBridgeError('response_limit', 'Remote response is too large')); } else output += data; });
     child.stderr.on('data', () => {}); // Avoid returning credential-bearing SSH/proxy diagnostics.
     child.once('error', () => finish(new RemoteBridgeError('unavailable', 'SSH process could not start')));
     child.once('close', code => finish(code === 0 ? null : new RemoteBridgeError('unavailable', 'SSH connection failed')));
@@ -135,6 +136,9 @@ export function createRemoteBridge(settings = {}, dependencies = {}) {
         page = await history(task.deviceId, task.sessionId, { maxMessages: 200, beforeSeq }); records.unshift(...page.records);
       }
       const outcome = settledRequest(records, task.requestId, task.baselineSeq);
+       const targetEvents = selectRequestEvents(records, task.requestId, task.baselineSeq);
+       task.efficiency = executionEfficiency(targetEvents, {projection: task.nativeProjection,
+         observedAt: task.nativeProjectionObservedAt, now: Date.now()});
       task.lastObservedAt = Date.now(); delete task.observationError;
       const previousStatus = task.status;
       if (outcome.startedSeq !== null) task.delivery = 'accepted';
@@ -195,7 +199,8 @@ export function createRemoteBridge(settings = {}, dependencies = {}) {
       const before = await call(device, 'status', { sessionId });
       const concurrent = priorResult(); if (concurrent) return concurrent;
       const createdAt = Date.now();
-      const task = { id: `remote:${device}:${requestId}`, title: text.trim().split('\n')[0].slice(0, 90), prompt: text, status: 'queued', deviceId: device, sessionId, supervisorSessionId: options.supervisorSessionId, requestId, createdAt, updatedAt: createdAt, baselineSeq: before.session?.projections?.asOfSeq ?? -1, delivery: 'sending', executions: [{ id: requestId, sessionId, initiatedBy: options.supervisorSessionId, startedAt: createdAt }] };
+      const native = normalizeNativeMetrics(before.session?.projections, new Date(createdAt).toISOString(), createdAt);
+       const task = { id: `remote:${device}:${requestId}`,  title: text.trim().split('\n')[0].slice(0, 90), prompt: text, status: 'queued', deviceId: device, sessionId, supervisorSessionId: options.supervisorSessionId, requestId, createdAt, updatedAt: createdAt, baselineSeq: before.session?.projections?.asOfSeq ?? -1, nativeProjection: {values: native.metrics}, nativeProjectionObservedAt: native.observedAt, delivery: 'sending', executions: [{ id: requestId, requestId, sessionId, initiatedBy: options.supervisorSessionId, startedAt: createdAt }] };
       state.tasks.push(task); await save();
       try { const result = await call(device, 'prompt', { sessionId, text, requestId, mode: options.mode || 'queue' }); task.delivery = 'accepted'; await save(); return { ...result, taskId: task.id, deviceId: device, sessionId }; }
       catch (error) { task.delivery = 'unknown'; task.status = 'blocked'; task.updatedAt = Date.now(); task.observationError = { code: error.code || 'unavailable', message: error.message }; await save(); throw error; }
