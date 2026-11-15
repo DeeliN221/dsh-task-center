@@ -9,19 +9,20 @@
     - id: dsh-task-center
       name: dsh-task-center
       config:
+        dshHome: !!js process.env.DSH_HOME || process.env.HOME + '/.dsh'
         supervisor:
-          settingsFile: /data/dsh/supervisor/settings.json
-          statePath: /data/dsh/supervisor/notifications.json
-          deviceName: NAS
+          settingsFile: !!js (process.env.DSH_HOME || process.env.HOME + '/.dsh') + '/supervisor/settings.json'
+          statePath: !!js (process.env.DSH_HOME || process.env.HOME + '/.dsh') + '/supervisor/notifications.json'
+          deviceName: !!js process.env.DSH_DEVICE_NAME || process.env.HOSTNAME || 'NAS'
           pollMs: 3000
           remoteWaitMs: 60000
           remoteIdleMs: 60000
         cron:
-          dir: /data/dsh/cron
+          dir: !!js (process.env.DSH_HOME || process.env.HOME + '/.dsh') + '/cron'
         notifications:
           enabled: true
-          routesFile: /data/dsh/cron/notify-routes.json
-          statePath: /data/dsh/cron/state/card-notify.json
-          sessionRoot: /data/dsh/sessions
+          routesFile: !!js (process.env.DSH_HOME || process.env.HOME + '/.dsh') + '/cron/notify-routes.json'
+          statePath: !!js (process.env.DSH_HOME || process.env.HOME + '/.dsh') + '/cron/state/card-notify.json'
+          sessionRoot: !!js (process.env.DSH_HOME || process.env.HOME + '/.dsh') + '/sessions'
           pollMs: 3000
           timeoutMs: 180000
