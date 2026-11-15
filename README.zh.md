@@ -2,9 +2,22 @@
 
 <img src="icon.svg" width="56" height="56" alt="任务中心图标" align="right" />
 
-**`0.2.0` 合并版** DeepSeek Harness (DSH) 标准插件包：将 **任务看板**（吸收自 `@linxin666/dsh-client-ui-task-board` `0.4.15`）、**任务主管（Supervisor）**、**脚本定时调度（Cron）** 与 **托管通知（Managed Notifications）** 合并为一个仓库、一行 bundle 声明与单个客户端资产。
+**`0.2.4` 当前版** DeepSeek Harness (DSH) 标准插件包：将 **任务看板**（吸收自 `@linxin666/dsh-client-ui-task-board` `0.4.15`）、**任务主管（Supervisor）**、**脚本定时调度（Cron）** 与 **托管通知（Managed Notifications）** 合并为一个仓库、一行 bundle 声明与单个客户端资产。
 
 [English](README.md)
+
+## 先看图
+
+<p align="center"><img src="docs/architecture.svg" alt="dsh-task-center 架构图" width="100%" /></p>
+
+架构图源文件：[``docs/architecture.puml``](docs/architecture.puml)。发布与同步路径见 [``docs/release-flow.svg``](docs/release-flow.svg)，对应 PlantUML 源文件为 [``docs/release-flow.puml``](docs/release-flow.puml)。
+
+## 0.2.4 当前变更
+
+- 移除对话输入区底部「新建会话继续」按钮及对应 dock 注入。
+- 保留 `dsh-session-links-navigation` 会话深链导航。
+
+<p align="center"><img src="docs/release-flow.svg" alt="私有 bundle 发布流程图" width="100%" /></p>
 
 ## 0.2.0 合并说明
 
@@ -12,7 +25,7 @@
 
 - **唯一插件包**：`dsh-task-center`
 - **统一宿主入口**：`lib/index.mjs` 在同一次 `apply` 中挂载任务看板宿主（提供 `taskBoard` 服务）、任务主管、脚本定时调度与托管通知 worker。
-- **统一客户端资产**：`client/index.js` 在单文件内同时注册 `dsh-task-center`（含 `dsh-session-links-navigation` 会话深链与「新建会话继续」按钮）与 `@linxin666/dsh-client-ui-task-board`。
+- **统一客户端资产**：`client/index.js` 在单文件内同时注册 `dsh-task-center`（含 `dsh-session-links-navigation` 会话深链导航）与 `@linxin666/dsh-client-ui-task-board`。
 - **单行配置声明**：`cordis.patch.yml` 仅保留 `dsh-task-center` 一行，不再单独挂载 `ui-task-board`。
 
 ## 功能
@@ -25,7 +38,7 @@
   - 支持向运行中或已结束的看板任务原会话追加要求（`supervisor_follow_up`）。
   - 跨设备 DSH 会话管理（`supervisor_remote`）与本机会话轮询采样。
   - 持久多任务协调（`supervisor_coordination`）：任务依赖、写范围占用、检查点、只读对账与产物验收。
-  - Web 左侧「任务中心」面板（`AI 任务` / `设备执行` / `定时脚本` 三页签），附带会话深链导航与输入框「新建会话继续」快捷按钮。
+  - Web 左侧「任务中心」面板（`AI 任务` / `设备执行` / `定时脚本` 三页签），附带会话深链导航；不再注入底部「新建会话继续」按钮。
 - **脚本定时调度（`modules/cron`）**
   - 纯 Node 实现的 5 段 cron 与一次性脚本调度器（argv 直接执行，不经 shell）。
   - 支持按任务配置 IANA 时区、防重入锁、标准输出/错误日志捕获，以及 `/plugins/dsh-cron/state`、`/plugins/dsh-cron/action` 接口。
@@ -49,7 +62,7 @@ dsh plugin add git+ssh://git@gitea/zzl/dsh-task-center.git
 ```
 
 > **从 `0.1.x` + `@linxin666/dsh-client-ui-task-board` 升级注意：**
-> 启用 `0.2.0` 前，必须从 `cordis.patch.yml` 和 `dsh.profile.bundles` 中删除单独的 `ui-task-board` / `@linxin666/dsh-client-ui-task-board` 条目；否则两个入口会重复注册 `taskBoard` 服务与客户端模块，导致启动失败。
+> 启用 `0.2.x` 前，必须从 `cordis.patch.yml` 和 `dsh.profile.bundles` 中删除单独的 `ui-task-board` / `@linxin666/dsh-client-ui-task-board` 条目；否则两个入口会重复注册 `taskBoard` 服务与客户端模块，导致启动失败。
 
 ## 配置
 
@@ -121,9 +134,9 @@ dsh plugin add git+ssh://git@gitea/zzl/dsh-task-center.git
 
 ## 回滚
 
-验证 `0.2.0` 期间请保留旧版 `@linxin666/dsh-client-ui-task-board` 与 `0.1.2` 归档包：
+验证 `0.2.4` 期间请保留旧版 `@linxin666/dsh-client-ui-task-board` 与 `0.1.2` 归档包：
 
-1. 卸载当前合并包：`plugin_manager remove_bundle dsh-task-center`（或从 profile bundles 中移除 `dsh-task-center`）。
+1. 卸载当前 bundle：`plugin_manager remove_bundle dsh-task-center`（或从 profile bundles 中移除 `dsh-task-center`）。
 2. 装回 `0.1.2` 版 `dsh-task-center` 归档包并恢复 `@linxin666/dsh-client-ui-task-board`（`ui-task-board`）条目。
 3. **不要**删除或改动 `/data/dsh/task-board`、`/data/dsh/supervisor`、`/data/dsh/cron` 数据目录，底层账本与状态完全兼容。
 

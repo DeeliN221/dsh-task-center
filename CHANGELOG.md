@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.4 — 2026-11-15
+
+### Changed
+
+- Remove the bottom “新建会话继续” continuation button and its `conversation.input.dock` injection.
+- Keep `dsh-session-links-navigation` session deep-link navigation.
+- Preserve the existing task-board, supervisor, cron, notification tools, routes, and on-disk data locations.
+
+### Verification
+
+- Client tests: `12/12` passed.
+- Bundle checks: `22/22` passed.
+- Private artifact: `dsh-task-center-0.2.4.tgz`.
+- SHA-256: `cbdc7a275bfa9c0b8f70a246e8f9613d24710efef1ee82334c94784647fdae94`.
+- Source tag: `v0.2.4` at commit `d6db3d5`.
 ## 0.2.3 — 2026-11-15
 
 Bundle-patch release: the shipped `cordis.patch.yml` was the last file still
@@ -53,7 +68,7 @@ Merged release: `dsh-task-center` absorbs `@linxin666/dsh-client-ui-task-board` 
   - Host-authoritative v2 ledger (`$DSH_HOME/task-board/ledger-v2.json`), multi-column Kanban board, subtasks (configurable depth 1–3), card cron/one-shot schedules, AI draft parsing, attachments, handover/freeze snapshots, `/goal` + verification gate, and optional idle-sleep inhibitor.
   - All 8 `task_board_*` agent tools (`task_board_list`, `task_board_get`, `task_board_create`, `task_board_update`, `task_board_set_parent`, `task_board_run`, `task_board_manage`, `task_board_schedule`).
   - `taskBoard` Cordis service provided directly by the `dsh-task-center` host entry.
-- Single unified browser bundle (`client/index.js`) registering both `dsh-task-center` (including `dsh-session-links-navigation` and continue-session dock) and `@linxin666/dsh-client-ui-task-board`.
+- Single unified browser bundle (`client/index.js`) registering both `dsh-task-center` (including `dsh-session-links-navigation`) and `@linxin666/dsh-client-ui-task-board`.
 - Standard DSH bundle manifest assets:
   - `icon.svg`: 24×24 monochrome `currentColor` Task Center icon.
   - `locale/zh.json` & `locale/en.json`: DSH bundle metadata (`meta`) and unified `taskCenter.*` UI localization keys.
