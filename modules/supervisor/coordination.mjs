@@ -94,7 +94,34 @@ export async function createCoordination({statePath, artifactRoots = [], deviceP
     if (!identity.isDirectory()) throw new Error('Artifact verification root must be a directory');
     return {configured, path, dev: identity.dev, ino: identity.ino};
   }));
-  async function verifyRoots() {
+  /**
+ * Re-resolve the path that an open handle still points at.
+ *
+ * Linux exposes it through /proc/self/fd; other platforms have no equivalent,
+ * so there the same identity check is answered by comparing the handle's
+ * inode/device with the current lstat() of the path. Either way the caller
+ * learns whether the opened file is still the file that now sits at `path`.
+ * @param handle - the open FileHandle.
+ * @param path - the canonical path the handle was opened from.
+ * @returns true when the handle and the path still identify one file.
+ */
+async function handleStillResolvesTo(handle, path) {
+  if (process.platform === 'linux') {
+    try {
+      return (await realpath(`/proc/self/fd/${handle.fd}`)) === path;
+    } catch {
+      return false;
+    }
+  }
+  try {
+    const [opened, current] = [await handle.stat(), await lstat(path)];
+    return opened.ino === current.ino && opened.dev === current.dev;
+  } catch {
+    return false;
+  }
+}
+
+async function verifyRoots() {
     return Promise.all(roots.map(async root => {
       const current = await realpath(root.configured), identity = await lstat(current);
       if (current !== root.path || identity.dev !== root.dev || identity.ino !== root.ino || !identity.isDirectory()) throw new Error('Artifact verification root identity changed');
@@ -348,11 +375,10 @@ export async function createCoordination({statePath, artifactRoots = [], deviceP
         const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
         try {
           const before = await handle.stat();
-          const openedPath = await realpath(`/proc/self/fd/${handle.fd}`);
-          if (openedPath !== path || before.ino !== identity.ino || before.dev !== identity.dev) throw new Error('Artifact identity changed during open');
+          if (!(await handleStillResolvesTo(handle, path)) || before.ino !== identity.ino || before.dev !== identity.dev) throw new Error('Artifact identity changed during open');
           if (!before.isFile() || before.size > 64 * 1024 * 1024) throw new Error('Artifact must be a regular file of at most 64 MiB');
           const sha256 = digest(await handle.readFile()), after = await handle.stat();
-          if (await realpath(`/proc/self/fd/${handle.fd}`) !== path || before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs || sha256 !== artifact.sha256) throw new Error('Artifact changed or failed declared SHA-256 acceptance');
+          if (!(await handleStillResolvesTo(handle, path)) || before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs || sha256 !== artifact.sha256) throw new Error('Artifact changed or failed declared SHA-256 acceptance');
           await verifyRoots();
           checks.push({path, sha256, size: after.size});
         } finally { await handle.close(); }

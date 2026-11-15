@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, rm, mkdir, symlink } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm, mkdir, realpath, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -27,7 +27,10 @@ function fakeRunner(handler) {
 }
 
 async function tempState(t) {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-remote-test-'));
+  // Canonicalize: macOS tmpdir() returns /var/folders/... while the real
+  // path is /private/var/folders/..., so an uncanonicalized root makes
+  // every cwd comparison in this file platform-dependent.
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-remote-test-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   return join(root, 'remote.json');
 }

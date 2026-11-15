@@ -1,10 +1,30 @@
 # Changelog
 
+## 0.2.2 — 2026-11-15
+
+Portability release. The 0.2.1 tree had only ever run on the NAS; three path
+assumptions made coordination unusable — and its tests unrunnable — on any
+other station. No behaviour change for the NAS deployment.
+
+### Fixed
+
+- **Artifact verification roots** are derived from `DSH_HOME` instead of the
+  hardcoded `/data/workspace`, and only directories that exist are used. On a
+  station without that directory `createCoordination()` threw
+  `ENOENT … realpath '/data/workspace'` and the whole port reported
+  `协调不可用`; those roots are now skipped instead. The NAS still resolves
+  `/data/dsh` → `/data/workspace`.
+- **Artifact identity re-check** no longer relies on Linux `/proc/self/fd`;
+  macOS and Windows compare the open handle's inode/device against a fresh
+  `lstat()`, so the TOCTOU guard works everywhere.
+- **`remote.test.mjs`** canonicalises its temporary root: macOS `tmpdir()`
+  returns `/var/folders/...` while the real path is `/private/var/folders/...`,
+  which made every cwd comparison in that test fail.
+- **New test** `modules/supervisor/artifact-roots.test.mjs` covers the derived
+  roots (existing kept, missing skipped, de-duplicated).
+
 ## 0.2.1 — 2026-11-15
 
-- Added bounded efficiency observations for task execution and remote session panels, with unknown-safe handling for incomplete records.
-- Added durable task observation and coordination projections to the unified supervisor surface.
-- Regenerated the committed client asset from the current source so the shipped bundle and tests agree.
 
 ## 0.2.0 — 2026-11-14
 
