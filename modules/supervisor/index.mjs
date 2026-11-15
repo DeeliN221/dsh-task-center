@@ -1,5 +1,5 @@
 import { managedPushReceipt } from './managed-push.mjs';
-import {createLocalSessionSampler, createPanelHandler} from './panel-state.mjs';
+import {createLocalSessionSampler, createPanelHandler, panelSessions} from './panel-state.mjs';
 import {createCoordination} from './coordination.mjs';
 import {createCoordinationHost, projectDevices, summarizeCoordination} from './coordination-host.mjs';
 import Schema from '@deepseek-ai/schemastery';
@@ -212,7 +212,7 @@ export async function apply(ctx, config = {}) {
     const local = localSampler.snapshot();
     return {device: config.deviceName || 'home', automaticNotifications: !!outbox, pushEnabled: !!deliverPush,
       refreshedAt, error: pollError || (local.observation.error ? `本机会话状态不可用：${local.observation.error}` : ''), tasks: [...ctx.taskBoard.snapshot().tasks, ...remoteTasks].map(taskView),
-      sessions: local.items.map(s => ({sessionId: s.sessionId, title: s.title || s.projections?.values?.title, running: s.running, updatedAt: s.updatedAt,
+      sessions: panelSessions(local.items).map(s => ({sessionId: s.sessionId, title: s.title || s.projections?.values?.title, running: s.running, updatedAt: s.updatedAt,
         status: s.status, cwd: s.cwd})), devices: remoteState, notifications: outbox?.snapshot(), followups: followups?.snapshot(),
       localSessionsObservation: local.observation, coordination: coordinationState};
   }

@@ -70,6 +70,18 @@ const session = row => ({sessionId: text(row.sessionId || row.id), title: text(r
   updatedAt: time(row.updatedAt), startedAt: time(row.startedAt), endedAt: time(row.endedAt)});
 const times = row => ({createdAt: time(row.createdAt), startedAt: time(row.startedAt), endedAt: time(row.endedAt)});
 
+/**
+ * Sessions a panel table may list. The host's own conversation list hides
+ * subagent children (`origin === 'subagent'`, at any depth) and the blank
+ * "new session" placeholder before it renders, so a table fed straight from
+ * `session/list` has to apply the same rule — otherwise every delegated child
+ * becomes its own row and one dispatch reads as a burst of new conversations.
+ * An item that cannot be classified is dropped rather than guessed visible.
+ */
+export const panelSessions = items => array(items).filter(row => row !== null && typeof row === 'object'
+  && row.origin !== 'subagent' && (typeof row.parentSessionId !== 'string' || row.parentSessionId === '')
+  && row.blank !== true);
+
 /** Strict query schema: no filesystem paths or arbitrary section names. */
 export function parsePanelQuery(url) {
   const params = new URL(url, 'http://supervisor.invalid').searchParams;
