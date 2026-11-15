@@ -4,6 +4,7 @@ import {createCoordination} from './coordination.mjs';
 import {createCoordinationHost, projectDevices, summarizeCoordination} from './coordination-host.mjs';
 import Schema from '@deepseek-ai/schemastery';
 import { defineTool } from '@deepseek-ai/dsh-tools';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
@@ -11,6 +12,30 @@ import { randomUUID } from 'node:crypto';
 import { createNotificationOutbox } from './notifications.mjs';
 import { createFollowUpQueue, followUpRequestId, MAX_FOLLOWUP_TEXT } from './followups.mjs';
 import { renderTaskView } from './task-observation.mjs';
+
+/**
+ * Local roots that can verify artifact bytes when the station configures none.
+ *
+ * The NAS layout keeps the workspace beside DSH_HOME (`/data/workspace` for
+ * `/data/dsh`); other stations keep it inside the home or run straight from the
+ * session workspace. Only existing directories are returned: a missing root can
+ * never hold an artifact, and passing one to the coordination port made the
+ * whole feature unavailable on every station that is not the NAS.
+ * @param env - environment used to resolve DSH_HOME (test seam).
+ * @returns existing root directories, most specific first.
+ */
+export function defaultArtifactRoots(env = process.env) {
+  const configured = typeof env.DSH_HOME === 'string' ? env.DSH_HOME.trim() : '';
+  const home = configured || join(homedir(), '.dsh');
+  const candidates = [join(dirname(home), 'workspace'), join(home, 'workspace'), process.cwd()];
+  return [...new Set(candidates)].filter(root => {
+    try {
+      return existsSync(root);
+    } catch {
+      return false;
+    }
+  });
+}
 
 export const inject = ['taskBoard', 'typertGateway', 'systemPrompt', 'webServer'];
 export const Config = Schema.object({
@@ -116,7 +141,7 @@ export async function apply(ctx, config = {}) {
       coordination = await createCoordination({statePath: coordinationMeta.statePath,
         // Only host-configurable local roots can verify bytes; remote devices need an on-device check.
         artifactRoots: Array.isArray(coordinationSettings.artifactRoots) && coordinationSettings.artifactRoots.length
-          ? coordinationSettings.artifactRoots : ['/data/workspace'],
+          ? coordinationSettings.artifactRoots : defaultArtifactRoots(),
         remote: coordinationHost.adapter,
         // Samples come from this host's own observations, never from a tool caller.
         deviceProvider: () => projectDevices({localDevice: deviceName, localOnline: !!refreshedAt && !pollError,
