@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.3 — 2026-11-15
+
+Bundle-patch release: the shipped `cordis.patch.yml` was the last file still
+pinning NAS paths, so installing the bundle anywhere else recreated
+`/data/dsh/{cron,supervisor,sessions}` and failed when it could not.
+
+### Changed
+
+- Every path in the bundle patch is derived at load time from `DSH_HOME`
+  (falling back to `$HOME/.dsh`): supervisor settings/state, cron directory,
+  notification routes/state, and the session root.
+- `deviceName` follows `DSH_DEVICE_NAME`, else the host name, else `NAS`, so a
+  second station no longer reports itself as the NAS.
+- Library code (`lib/`, `modules/`) stays free of absolute DSH paths; the
+  bundle patch is now the only place that maps environment to paths, which
+  `pnpm run verify` checks (`code.no-hardcoded-dsh-home`).
+
 ## 0.2.2 — 2026-11-15
 
 Portability release. The 0.2.1 tree had only ever run on the NAS; three path
