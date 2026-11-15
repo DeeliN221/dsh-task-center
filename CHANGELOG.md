@@ -14,7 +14,7 @@
 - Bundle checks: `22/22` passed.
 - Private artifact: `dsh-task-center-0.2.4.tgz`.
 - SHA-256: `cbdc7a275bfa9c0b8f70a246e8f9613d24710efef1ee82334c94784647fdae94`.
-- Source tag: `v0.2.4` at commit `07299f1`.
+- Source tag: `v0.2.4` at commit `22d11cf`.
 ## 0.2.3 — 2026-11-15
 
 Bundle-patch release: the shipped `cordis.patch.yml` was the last file still
