@@ -697,11 +697,28 @@ window.__ModuleLoader__.load({
         h('h2',null,tr('任务与结果')),h(SourceState,{source:taskSource}),h(TaskRows,{tasks,ctx,onFollow:setFollow,onRemoteTask:task=>{chooseDevice(task.device);setSessionId(task.sessionId||'');setResult(task.summary||'');setValidation(tr('已选择该任务的执行会话，可在上方追加要求、暂停执行或查看结果。'));}}),
         h(Pager,{source:taskSource}),h(LocalSessions,{ctx}),h(NotificationStatus),h(FollowupStatus));
     }
+    /**
+     * Session ids the host's own conversation list never shows: subagent
+     * children (`origin === 'subagent'`, at any depth) and the blank
+     * "new session" placeholder. `session/list` carries all of them, so a table
+     * fed from it lists one extra row per delegated child unless it applies the
+     * same visibility rule. Read from the native session store because the panel
+     * payload deliberately carries no projections.
+     */
+    function hiddenSessionIds(ctx) {
+      const byId=ctx?.sessions?.list?.getSnapshot?.()?.byId||{};
+      const hidden=new Set();
+      for(const [id,row] of Object.entries(byId)){
+        if(row?.origin==='subagent'||(typeof row?.parentSessionId==='string'&&row.parentSessionId!=='')||row?.blank===true) hidden.add(id);
+      }
+      return hidden;
+    }
     function LocalSessions({ctx}) {
       const [open,setOpen]=React.useState(false);
       const source=useSection('sessions',undefined,open);
       const observation=source.data?.localSessionsObservation;
-      return h('details',{onToggle:e=>{if(e.target===e.currentTarget)setOpen(e.currentTarget.open);}},h('summary',null,tr('本机会话')),open?h('div',null,h(SourceState,{source}),observation?h(Notice,{error:!!observation.error},`${observation.stale?tr('会话数据已过期；当前状态待确认。'):tr('最近采样：')} ${stamp(observation.observedAt)} · ${observation.source||'—'} ${message(observation.error||'')}`):null,h(Table,{head:[tr('会话'),tr('状态'),tr('操作')],rows:list(source.value?.items).map(row=>[row.title||row.sessionId,status(observation?.stale?'unknown':row.running?'running':row.status),h(Button,{onClick:()=>openSession(ctx,row.sessionId||row.id).catch(()=>{})},tr('执行会话'))])}),h(Pager,{source})):null);
+      const hidden=hiddenSessionIds(ctx);
+      return h('details',{onToggle:e=>{if(e.target===e.currentTarget)setOpen(e.currentTarget.open);}},h('summary',null,tr('本机会话')),open?h('div',null,h(SourceState,{source}),observation?h(Notice,{error:!!observation.error},`${observation.stale?tr('会话数据已过期；当前状态待确认。'):tr('最近采样：')} ${stamp(observation.observedAt)} · ${observation.source||'—'} ${message(observation.error||'')}`):null,h(Table,{head:[tr('会话'),tr('状态'),tr('操作')],rows:list(source.value?.items).filter(row=>!hidden.has(row.sessionId||row.id)).map(row=>[row.title||row.sessionId,status(observation?.stale?'unknown':row.running?'running':row.status),h(Button,{onClick:()=>openSession(ctx,row.sessionId||row.id).catch(()=>{})},tr('执行会话'))])}),h(Pager,{source})):null);
     }
     function FollowupStatus() {
       const [open,setOpen]=React.useState(false);
