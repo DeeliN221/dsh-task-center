@@ -76,7 +76,7 @@ test('native locale is registered and sidebar resolves current language',()=>{
   assert.deepEqual(Object.keys(registered[0][1]).sort(),['en','zh']);
   assert.equal(registered[0][1].en['发送要求'],'Send request');
   const entry=entries.find(x=>x.id==='dsh-task-center');assert.equal(entry.label(),'Task center');active='zh';assert.equal(entry.label(),'任务中心');
-  assert.ok(entries.find(x=>x.key==='dsh-task-center'));assert.ok(entries.find(x=>x.id==='dsh-task-center-continue'));
+  assert.ok(entries.find(x=>x.key==='dsh-task-center'));
 });
 test('actual useResource gates requests by selection, document.hidden, and demand',async()=>{
   const effects=[],calls=[],listeners=new Map();let selected=false;
@@ -105,11 +105,9 @@ test('all static Chinese UI text has English keys, plus dynamic templates',()=>{
   for(const [key,value] of Object.entries(english)){assert.ok(value);assert.doesNotMatch(value,/[\u4e00-\u9fff]/,key);}
   assert.equal(translate('en','第 {0} / {1} 页 · 共 {2} 条',[2,10,100]),'Page 2 of 10 · 100 records');
 });
-test('migration continuation remains a prefilled draft and original cron validation works',()=>{
-  const {api}=load();const id='session-14b127ca-6af3-5b22-996d-3d112c9cbec0';
-  assert.match(api.continuationPrompt('codex',id),new RegExp(`请先阅读 codex ${id} 会话内容`));
-  assert.match(source,/whenDraftExists:\s*['\"]append['\"]/);
-  const job=api.jobInput({id:'test',title:'Test',command:'["python3","script.py"]',cron:'0 9 * * *',timeZone:'Asia/Shanghai',timeoutSeconds:'600',cwd:'/tmp',enabled:false},false);
+test('cron validation remains strict after removing the continuation dock',()=>{
+  const {api}=load();
+  const job=api.jobInput({id:'test',title:'Test',command:'[\"python3\",\"script.py\"]',cron:'0 9 * * *',timeZone:'Asia/Shanghai',timeoutSeconds:'600',cwd:'/tmp',enabled:false},false);
   assert.equal(job.command[0],'python3');assert.equal(job.enabled,false);
   assert.throws(()=>api.jobInput({id:'../bad'},false));
 });
@@ -158,7 +156,7 @@ test('production router keeps startup, history, missing, archived and disposal b
   router.dispose();assert.equal(events.size,0);assert.equal(subscribers.size,0);
 });
 
-test('one asset registers three modules and mounts the board on the panel fiber',()=>{
+test('one asset registers two modules and mounts the board on the panel fiber',()=>{
   const {plugin,board,boardCalls,factories}=load();
   assert.deepEqual([...factories.keys()],['dsh-session-links-navigation','dsh-task-center',BOARD_MODULE]);
   assert.deepEqual([...plugin.inject],[...new Set(['slots','locale','layout',...BOARD_INJECT])]);
@@ -166,7 +164,7 @@ test('one asset registers three modules and mounts the board on the panel fiber'
   const entries=[],ctx={plugin(){},effect:fn=>fn(),locale:{register(){}},slots:{inject:(_,fn)=>fn(),register:options=>entries.push(options)}};
   plugin.apply(ctx);
   assert.equal(boardCalls.length,1);assert.equal(boardCalls[0],ctx);
-  assert.equal(entries.length,3);assert.ok(board.inject.length>0);
+  assert.equal(entries.length,2);assert.ok(board.inject.length>0);
 });
 
 test('a broken board never takes the panel down and warns only once',()=>{
@@ -177,7 +175,7 @@ test('a broken board never takes the panel down and warns only once',()=>{
     assert.doesNotThrow(()=>plugin.apply(ctx));
     plugin.apply(ctx);
     assert.equal(warnings.length,1,String(board));
-    assert.equal(entries.length,6,String(board));
+    assert.equal(entries.length,4,String(board));
     assert.match(String(warnings[0][0]),/task board UI registration failed/);
   }
 });

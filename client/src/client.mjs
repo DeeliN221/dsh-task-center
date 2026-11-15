@@ -645,18 +645,6 @@ window.__ModuleLoader__.load({
       for(const title of [row?.title,row?.displayTitle,row?.projections?.values?.title]){const match=typeof title==='string'&&/(?:^|[^a-z0-9])(hermes|codex)(?=$|[^a-z0-9])/i.exec(title);if(match)return match[1].toLowerCase();}
       return undefined;
     }
-    function continuationPrompt(source,sessionId) { return source ? `请先阅读 ${source} ${sessionId} 会话内容，历史原文在 /data/workspace/hermes-history/${source}/${sessionId}.md，请读取该文件后继续对话。` : `请通过会话查询工具读取 DSH 会话 ${sessionId} 的上下文、用户要求与已有结果，在保留原任务范围和约束的前提下继续对话。`; }
-    function ContinueButton({ctx,sessionId,session}) {
-      const locale=useObservable(service(ctx,'locale'));activeLocale=locale.active||'en';
-      const [note,setNote]=React.useState('');
-      const [busy,setBusy]=React.useState(false);
-      const locked=React.useRef(false);
-      const source=SESSION_ID.test(sessionId||'')?sourceOf(ctx,sessionId):undefined;
-      if(session?.blank||!SESSION_ID.test(sessionId||''))return null;
-      const ui=service(ctx,'uiWorkspace');
-      const onClick=async()=>{if(locked.current)return;locked.current=true;setBusy(true);try{await ui.startSession(undefined,{prompt:continuationPrompt(source,sessionId),whenDraftExists:'append'});setNote(tr('已新建会话并预填续聊指令（未发送）。'));}catch(e){setNote(tr`新建会话失败：${message(e)}`);}finally{locked.current=false;setBusy(false);}};
-      return h('div',{className:'dtc-dock','data-dsh-continue-session':'1'},h('style',null,CSS),h('button',{type:'button',disabled:busy||!ui?.startSession,onClick,title:tr('新建会话并预填续聊指令，不会自动发送'),'data-dsh-continue-session-button':'1'},tr('新建会话继续')),note?h('small',{role:'status'},note):null);
-    }
     class Boundary extends React.Component {
       constructor(props){super(props);this.state={error:''};}
       static getDerivedStateFromError(error){return{error:message(error)};}
@@ -678,7 +666,6 @@ window.__ModuleLoader__.load({
       ctx.effect?.(()=>service(ctx,'locale')?.register?.(PANEL,dictionaries));
       ctx.slots.inject('main',()=>ctx.slots.register({name:'main',key:PANEL,inject:()=>({ctx})},Page));
       ctx.slots.inject('sidebar.panellist',()=>ctx.slots.register({name:'sidebar.panellist',id:PANEL,order:8,label:()=>translate(service(ctx,'locale')?.getSnapshot?.()?.active||'en','任务中心')},Icon));
-      ctx.slots.inject('conversation.input.dock',()=>ctx.slots.register({name:'conversation.input.dock',id:'dsh-task-center-continue',order:30,inject:()=>({ctx})},ContinueButton));
       // Mount the absorbed board after this panel's own seats are registered. A
       // failure here must never take the task center down, so it is reported once.
       try {
@@ -694,6 +681,6 @@ window.__ModuleLoader__.load({
     }
     return {name:PANEL,inject:INJECT,apply,
       // Pure adapters exported for the local no-network contract smoke test.
-      __test:{statusTone,Badge,Identifiers,CSS,tr,setLocale:value=>{activeLocale=value;},panelURL,detailURL,useResource,Pager,RecordDetail,request,jobInput,jobDraft,currentSession,openBoard,openSession,sourceOf,continuationPrompt,historyText,Page,AiPage,DevicesPage,CronPage,JobEditor,ContinueButton}};
+      __test:{statusTone,Badge,Identifiers,CSS,tr,setLocale:value=>{activeLocale=value;},panelURL,detailURL,useResource,Pager,RecordDetail,request,jobInput,jobDraft,currentSession,openBoard,openSession,sourceOf,historyText,Page,AiPage,DevicesPage,CronPage,JobEditor}};
   }
 });
