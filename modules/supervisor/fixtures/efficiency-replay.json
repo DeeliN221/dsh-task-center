@@ -1,0 +1,21 @@
+{
+  "projection": {
+    "kind": "sequenced",
+    "asOfSeq": 12,
+    "values": {
+      "subagentTiming": {"activeMs": 4200},
+      "tokenUsage": {"input": 120, "output": 80},
+      "sessionStats": {"turns": 1}
+    }
+  },
+  "observedAt": "2026-11-14T12:00:10.000Z",
+  "events": [
+    {"seq": 1, "time": "2026-11-14T12:00:00.000Z", "type": "user/message", "data": {"source": {"rpcId": "fixture-1"}}},
+    {"seq": 2, "time": "2026-11-14T12:00:02.000Z", "type": "tool/start", "data": {"name": "read"}},
+    {"seq": 3, "time": "2026-11-14T12:00:05.000Z", "type": "tool/end", "data": {"name": "read"}},
+    {"seq": 4, "time": "2026-11-14T12:00:06.000Z", "type": "external/wait-start", "data": {"kind": "approval"}},
+    {"seq": 5, "time": "2026-11-14T12:00:09.000Z", "type": "external/wait-end", "data": {"kind": "approval", "durationMs": 3000}},
+    {"seq": 6, "time": "2026-11-14T12:00:10.000Z", "type": "assistant/message", "data": {"message": {"content": [{"type": "text", "text": "阶段产物已写入 artifact.json"}]}}},
+    {"seq": 7, "time": "2026-11-14T12:00:11.000Z", "type": "turn/end", "data": {"reason": {"kind": "completed"}}}
+  ]
+}

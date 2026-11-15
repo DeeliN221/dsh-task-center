@@ -1,0 +1,20 @@
+{
+  "totalTasks": 36,
+  "byStatus": {
+    "backlog": 4,
+    "todo": 15,
+    "running": 3,
+    "done": 7,
+    "failed": 7
+  },
+  "scheduledTasks": 16,
+  "enabledSchedules": 13,
+  "subtaskPairs": 3,
+  "totalExecutions": 62,
+  "executionsByResult": {
+    "succeeded": 43,
+    "failed": 16,
+    "cancelled": 1,
+    "open": 2
+  }
+}

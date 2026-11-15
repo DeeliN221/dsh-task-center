@@ -1,3 +1,10 @@
+# dsh-task-center bundle patch: one row for the whole task centre — the absorbed
+# task-board host (this package provides `taskBoard`), the supervisor, the script
+# scheduler and the managed notification worker.
+#
+# Every path below defaults to the same location derived from `DSH_HOME`; they
+# are spelled out here as this station's explicit config only. `dshHome` moves
+# all of them at once (the board ledger always follows `DSH_HOME`).
 - insert:
     - id: dsh-task-center
       name: dsh-task-center

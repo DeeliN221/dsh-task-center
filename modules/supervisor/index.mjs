@@ -1,4 +1,7 @@
 import { managedPushReceipt } from './managed-push.mjs';
+import {createLocalSessionSampler, createPanelHandler} from './panel-state.mjs';
+import {createCoordination} from './coordination.mjs';
+import {createCoordinationHost, projectDevices, summarizeCoordination} from './coordination-host.mjs';
 import Schema from '@deepseek-ai/schemastery';
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { readFile } from 'node:fs/promises';
@@ -7,6 +10,7 @@ import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { createNotificationOutbox } from './notifications.mjs';
 import { createFollowUpQueue, followUpRequestId, MAX_FOLLOWUP_TEXT } from './followups.mjs';
+import { renderTaskView } from './task-observation.mjs';
 
 export const inject = ['taskBoard', 'typertGateway', 'systemPrompt', 'webServer'];
 export const Config = Schema.object({
@@ -14,11 +18,14 @@ export const Config = Schema.object({
   settingsFile: Schema.string().description('Private JSON file containing notification and device settings.'),
   deviceName: Schema.string().default('home'),
   pollMs: Schema.number().default(3000),
+  localListMs: Schema.number().default(15000),
+  localListTimeoutMs: Schema.number().default(12000),
   remoteWaitMs: Schema.number().default(60000),
   remoteIdleMs: Schema.number().default(60000),
 });
 
 const ROOT = '/plugins/dsh-supervisor';
+const COORDINATION_ACTIONS = ['register', 'snapshot', 'recommend', 'bind', 'checkpoint', 'reconcile', 'reviewArtifacts', 'accept', 'batch', 'reserveWrites', 'releaseWrites'];
 const ID = 'dsh-supervisor';
 const sessionIdOf = exec => exec?.agent?.session?.id ?? exec?.agent?.session?.header?.id;
 const last = array => array?.at(-1);
@@ -26,23 +33,41 @@ const render = (_args, value) => [{type: 'text', text: JSON.stringify(value, nul
 const textParam = description => ({type: 'string', required: true, description});
 const safeError = error => String(error?.message ?? error).replace(/Bearer\s+\S+/gi, 'Bearer [redacted]').slice(0, 500);
 
+/** Read the optional settings file: an absent one is a fresh install, not a boot failure. */
+async function readSettings(file) {
+  if (!file) return {};
+  try {
+    return JSON.parse(await readFile(file, 'utf8'));
+  } catch (error) {
+    // The board host now lives in this same apply, so a missing settings file
+    // must not take the whole plugin down; a malformed one still fails loudly.
+    if (error?.code === 'ENOENT') return {};
+    throw error;
+  }
+}
+
 export async function apply(ctx, config = {}) {
   const dshRoot = process.env.DSH_HOME || join(homedir(), '.dsh');
-  const settings = {...(config.settingsFile ? JSON.parse(await readFile(config.settingsFile, 'utf8')) : {}), ...config.settingsOverrides};
+  const settings = {...await readSettings(config.settingsFile), ...config.settingsOverrides};
   if (config.remoteWaitMs !== undefined) settings.remoteWaitMs = config.remoteWaitMs;
   const statePath = config.statePath || join(dshRoot, 'supervisor', 'notifications.json');
   const disposers = [];
   const controller = new AbortController();
   const peer = {id: `${ID}:${randomUUID()}`, ctx, principal: {kind: 'owner'}, signal: controller.signal,
     interactions: 'none', dispose: async () => controller.abort()};
-  let disposed = false, face, outbox, remote, followups;
-  ctx.effect(() => async () => {disposed = true; controller.abort(); await followups?.close(); for (const dispose of disposers.reverse()) await dispose?.(); await outbox?.close();}, ID);
-  let pollError = '', remoteState = [], remoteTasks = [], localSessions = [], refreshedAt = null;
+  let disposed = false, face, outbox, remote, followups, localSampler, coordination;
+  ctx.effect(() => async () => {disposed = true; controller.abort(); localSampler?.close(); await followups?.close(); await coordination?.close(); for (const dispose of disposers.reverse()) await dispose?.(); await outbox?.close();}, ID);
+  let pollError = '', remoteState = [], remoteTasks = [], refreshedAt = null;
   let lastRemoteListAt = 0;
   let refreshPromise, remoteRefreshPromise;
   const gateway = ctx.typertGateway;
   const invoke = (method, request, signal) => gateway.invoke({namespace: 'session', method,
     args: method === 'list' ? {_request: request} : {request}, peer, ...(signal ? {signal} : {})});
+
+  const localListMs = Math.min(300000, Math.max(1000, Number(config.localListMs) || 15000));
+  const localListTimeoutMs = Math.min(30000, Math.max(1000, Number(config.localListTimeoutMs) || 12000));
+  localSampler = createLocalSessionSampler({load: signal => invoke('list', {}, signal),
+    intervalMs: localListMs, timeoutMs: localListTimeoutMs, formatError: safeError});
 
   // Stable rpcId is persisted on DSH user/message events and checked by prompt().
   const deliverChat = async (row, {signal} = {}) => {
@@ -73,11 +98,43 @@ export async function apply(ctx, config = {}) {
     const module = await import('./remote.mjs');
     remote = module.createRemoteBridge(settings);
   }
+  const deviceName = config.deviceName || 'home';
+  const coordinationSettings = settings.coordination && typeof settings.coordination === 'object' ? settings.coordination : {};
+  const coordinationMeta = {statePath: coordinationSettings.statePath || join(dirname(statePath), 'coordination.json')};
+  const coordinationHost = createCoordinationHost({ctx, invoke, deviceName, remote});
+  // Portable local sample: coordination must not depend on one refresh shape.
+  const localSample = () => {
+    try {
+      const sample = localSampler?.snapshot?.();
+      if (sample) return {items: Array.isArray(sample.items) ? sample.items : [], observedAt: sample.observation?.observedAt ?? null};
+    } catch { /* An unreadable sample stays empty; it never blocks coordination. */ }
+    return {items: [], observedAt: null};
+  };
+  let coordinationState = summarizeCoordination(null, {...coordinationMeta, enabled: false, error: '协调未启用'});
+  if (coordinationSettings.enabled !== false) {
+    try {
+      coordination = await createCoordination({statePath: coordinationMeta.statePath,
+        // Only host-configurable local roots can verify bytes; remote devices need an on-device check.
+        artifactRoots: Array.isArray(coordinationSettings.artifactRoots) && coordinationSettings.artifactRoots.length
+          ? coordinationSettings.artifactRoots : ['/data/workspace'],
+        remote: coordinationHost.adapter,
+        // Samples come from this host's own observations, never from a tool caller.
+        deviceProvider: () => projectDevices({localDevice: deviceName, localOnline: !!refreshedAt && !pollError,
+          localObservedAt: refreshedAt ? Date.parse(refreshedAt) : null, localSessions: localSample().items,
+          remoteState, capabilities: coordinationSettings.deviceCapabilities}),
+        artifactVerifier: args => coordinationHost.artifactVerifier(args),
+        fenceExecution: args => coordinationHost.fenceExecution(args)});
+      coordinationState = summarizeCoordination(await coordination.snapshot(), coordinationMeta);
+    } catch (error) {
+      coordination = null;
+      coordinationState = summarizeCoordination(null, {...coordinationMeta, error: safeError(error)});
+    }
+  }
   function taskView(task) {
-    const execution = last(task.executions);
-    return {id: task.id, title: task.title, status: task.observationError ? 'unknown' : task.status, error: task.observationError?.message, device: task.deviceId || config.deviceName || 'home',
-      sessionId: execution?.sessionId, result: execution?.result, summary: execution?.summary?.text,
-      startedAt: execution?.startedAt, endedAt: execution?.endedAt, executions: task.executions?.length || 0};
+    // Coordination's public summary intentionally omits raw checkpoints; the
+    // efficiency adapter therefore keeps checkpoint unknown until an explicit
+    // read mapping is available from the coordinator.
+    return renderTaskView(task, null, config.deviceName || 'home');
   }
   function followUpFailures() {
     return (followups?.snapshot().records || []).filter(row => row.status === 'failed').map(row => ({
@@ -115,21 +172,24 @@ export async function apply(ctx, config = {}) {
         // An offline remote device must not delay local completion delivery.
         void refreshRemote();
         await followups?.tick();
-        const results = await Promise.allSettled([outbox?.tick(), invoke('list', {})]);
-        if (results[0].status === 'rejected') throw results[0].reason;
-        if (results[1].status === 'fulfilled') localSessions = results[1].value?.items ?? [];
-        else { localSessions = []; pollError = `本机会话状态不可用：${safeError(results[1].reason)}`; }
-        refreshedAt = new Date().toISOString(); if (results[1].status === 'fulfilled') pollError = '';
+        await outbox?.tick();
+        if (coordination) {
+          try { coordinationState = summarizeCoordination(await coordination.snapshot(), coordinationMeta); }
+          catch (error) { coordinationState = summarizeCoordination(null, {...coordinationMeta, error: safeError(error)}); }
+        }
+        refreshedAt = new Date().toISOString(); pollError = '';
         face?.publish({automaticNotifications: true, pushEnabled: !!deliverPush, counts: outbox?.snapshot().counts ?? {}});
       } catch (error) { pollError = safeError(error); }
     })().finally(() => {refreshPromise = undefined;});
     return refreshPromise;
   }
   function status() {
+    const local = localSampler.snapshot();
     return {device: config.deviceName || 'home', automaticNotifications: !!outbox, pushEnabled: !!deliverPush,
-      refreshedAt, error: pollError, tasks: [...ctx.taskBoard.snapshot().tasks, ...remoteTasks].map(taskView),
-      sessions: localSessions.map(s => ({sessionId: s.sessionId, title: s.title || s.projections?.values?.title, running: s.running, updatedAt: s.updatedAt,
-        status: s.status, cwd: s.cwd})), devices: remoteState, notifications: outbox?.snapshot(), followups: followups?.snapshot()};
+      refreshedAt, error: pollError || (local.observation.error ? `本机会话状态不可用：${local.observation.error}` : ''), tasks: [...ctx.taskBoard.snapshot().tasks, ...remoteTasks].map(taskView),
+      sessions: local.items.map(s => ({sessionId: s.sessionId, title: s.title || s.projections?.values?.title, running: s.running, updatedAt: s.updatedAt,
+        status: s.status, cwd: s.cwd})), devices: remoteState, notifications: outbox?.snapshot(), followups: followups?.snapshot(),
+      localSessionsObservation: local.observation, coordination: coordinationState};
   }
   const toolHandlers = new Map();
   function registerTool(name, description, parameters, execute) {
@@ -140,7 +200,7 @@ export async function apply(ctx, config = {}) {
   const extension = {id: ID, apiVersion: 1,
     start(host) {
       face = host;
-      disposers.push(registerTool('supervisor_status', '查看本机任务、已配置设备的会话状态和自动通知送达情况。未知或离线状态必须如实报告。', {}, async () => {await refresh(); return status();}));
+      disposers.push(registerTool('supervisor_status', '查看本机任务、已配置设备的会话状态和自动通知送达情况。未知或离线状态必须如实报告。', {}, async () => {await Promise.all([refresh(), localSampler.sample()]); return status();}));
       disposers.push(registerTool('supervisor_follow_up', '向看板任务的原执行会话追加要求。运行中保存要求，当前执行结束后自动在原会话继续；每次追加均登记独立执行并自动回报，保留历史和权限。',
         {taskId: textParam('看板任务ID'), text: textParam(`用户授权追加的要求，最多${MAX_FOLLOWUP_TEXT}字`)}, async ({taskId, text}, exec) => {
           if (!text?.trim() || text.length > MAX_FOLLOWUP_TEXT) throw new Error(`追加要求应为1至${MAX_FOLLOWUP_TEXT}字`);
@@ -156,6 +216,52 @@ export async function apply(ctx, config = {}) {
       disposers.push(registerTool('supervisor_notification_retry', '对通知面板明确显示失败的投递重新尝试；不会重发已成功通知。',
         {id: textParam('通知ID'), channel: {type: 'string', enum: ['chat', 'push'], required: true}}, async ({id, channel}) => {
           await outbox.retry(id, channel); await refresh(); return {ok: true};
+        }));
+      disposers.push(registerTool('supervisor_coordination', '持久协调登记任务、依赖、优先级与写范围，查询ready与设备建议，关联已有执行、记录检查点、只读对账并验收实际文件。不派发、取消或重试执行，也不自动释放写占用；执行结束只到待验收。变更仅限登记任务的原主管会话。',
+        {action: {type: 'string', enum: COORDINATION_ACTIONS, required: true}, taskId: {type: 'string'},
+          input: {type: 'string', description: 'JSON：register={id,title,dependencies,priority,capabilities,allowedDevices,authorizedModels,writeScopes:[{resource,path}],artifacts:[{path,sha256或criterion}]}；bind={device,sessionId,requestId,executionId}，本机看板执行要求requestId与executionId同为该执行ID；checkpoint={cursor,summary,artifacts}；reviewArtifacts={artifacts:[{path,sha256}],evidence}；batch=[操作]。'}},
+        async ({action, taskId, input}, exec) => {
+          if (!coordination) throw new Error(`协调不可用：${coordinationState?.error || 'unknown'}`);
+          const owner = sessionIdOf(exec);
+          if (!owner) throw new Error('必须提供主管会话身份');
+          if (!COORDINATION_ACTIONS.includes(action)) throw new Error('未知协调动作');
+          const parse = () => {
+            if (input === undefined || input === '') return {};
+            try { return JSON.parse(input); } catch { throw new Error('input应为JSON'); }
+          };
+          let result;
+          if (action === 'snapshot') result = await coordination.snapshot();
+          else if (action === 'register') {
+            const spec = parse();
+            if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw new Error('register需要JSON对象');
+            result = await coordination.register({...spec, ownerSessionId: owner});
+          } else if (action === 'batch') {
+            const operations = parse();
+            if (!Array.isArray(operations) || !operations.length || operations.length > 64) throw new Error('批量需要1至64个显式操作');
+            const known = new Map((await coordination.snapshot()).tasks.map(task => [task.id, task]));
+            const prepared = operations.map(operation => {
+              if (operation?.action === 'register') {
+                const spec = {...operation.spec, ownerSessionId: owner};
+                if (known.has(spec.id) && known.get(spec.id).ownerSessionId !== owner) throw new Error('只有登记该任务的主管会话可以改动它');
+                known.set(spec.id, spec);
+                return {...operation, spec};
+              }
+              if (!['bind', 'reserveWrites', 'checkpoint'].includes(operation?.action) || known.get(operation.id)?.ownerSessionId !== owner) throw new Error('批量中的每个操作都要求已登记且属于本会话的任务');
+              return operation;
+            });
+            for (const operation of prepared) if (operation.action === 'bind') await coordinationHost.verifyBinding(operation.execution);
+            result = await coordination.batch(prepared);
+          } else {
+            const task = (await coordination.snapshot()).tasks.find(row => row.id === taskId);
+            if (!task) throw new Error('未知协调任务ID');
+            if (action !== 'recommend' && task.ownerSessionId !== owner) throw new Error('只有登记该任务的主管会话可以改动它');
+            const payload = ['bind', 'checkpoint', 'reviewArtifacts'].includes(action) ? parse() : undefined;
+            if (action === 'reviewArtifacts') payload.reviewerSessionId = owner;
+            if (action === 'bind') { await coordinationHost.verifyBinding(payload); result = await coordination.bind(taskId, payload); }
+            else result = payload === undefined ? await coordination[action](taskId) : await coordination[action](taskId, payload);
+          }
+          coordinationState = summarizeCoordination(await coordination.snapshot(), coordinationMeta);
+          return result;
         }));
       if (remote) {
         disposers.push(registerTool('supervisor_remote', '操作已配置个人设备上的DSH会话。先list确定设备、允许工作目录和会话ID；create在允许目录新建会话后，再用prompt派发。history只读，prompt向原会话排队，cancel中止当前轮。不可凭空猜测会话。发送超时后先查历史确认，不能盲目再次发送相同要求。',
@@ -180,12 +286,14 @@ export async function apply(ctx, config = {}) {
     resolveSupervisor: (_task, execution) => execution.initiatedBy || settings.defaultSupervisorSessionId,
     // Replaying an identical request is safe: the official controller checks durable source.rpcId.
     verifyChat: async (row, {signal} = {}) => {try {return (await deliverChat(row, {signal})).accepted;} catch {return null;}}});
+  void localSampler.sample();
   await refresh();
   const timer = setInterval(() => {void refresh();}, Math.max(1000, config.pollMs || 3000)); timer.unref?.();
-  disposers.push(() => clearInterval(timer));
+  const localTimer = setInterval(() => {void localSampler.sample();}, localListMs); localTimer.unref?.();
+  disposers.push(() => clearInterval(timer), () => clearInterval(localTimer));
   disposers.push(ctx.taskBoard.subscribe(() => {void refresh();}));
   disposers.push(ctx.systemPrompt.section({name: 'plugin:supervisor', order: 98, text:
-    '已安装任务主管扩展。任务看板派发的执行默认自动跟踪，完成、失败、取消后会自动向发起会话排队回报，并按配置推送用户，无需用户注册Sentinel。用户要求你担任主管或派发任务时，用现有task_board工具分派，派发后说明将自动回报；不得轮询等待或声称必须追问。用supervisor_follow_up对任务原会话追加要求；用supervisor_status看跨设备状态，用supervisor_remote操作已配置设备。收到[任务自动回报]时只核对并报告结果，不要因此自动重派任务。主面板左侧“任务中心”显示实时任务与通知状态。'}));
+    '已安装任务主管扩展。任务看板派发的执行默认自动跟踪，完成、失败、取消后会自动向发起会话排队回报，并按配置推送用户，无需用户注册Sentinel。用户要求你担任主管或派发任务时，用现有task_board工具分派，派发后说明将自动回报；不得轮询等待或声称必须追问。用supervisor_follow_up对任务原会话追加要求；用supervisor_status看跨设备状态，用supervisor_remote操作已配置设备；跨任务依赖、写范围与产物验收用supervisor_coordination登记，它不派发执行。收到[任务自动回报]时只核对并报告结果，不要因此自动重派任务。主面板左侧“任务中心”显示实时任务与通知状态。'}));
   disposers.push(ctx.webServer.register({kind: 'exact', path: `${ROOT}/state`, handler: (req, res) => {
     if (req.method !== 'GET') {res.writeHead(405); res.end(); return;}
     const connection = ctx.get('connection');
@@ -194,16 +302,22 @@ export async function apply(ctx, config = {}) {
     res.writeHead(200, {'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store'});
     res.end(JSON.stringify(status()));
   }}));
-  return {status, refresh, async action(body) {
+  return {status, refresh, panelHandler: createPanelHandler({getState: status,
+    allowedDevices: (settings.remoteMachines || []).map(machine => machine.id),
+    requestRejection: req => {
+      const connection = ctx.get('connection');
+      return typeof connection?.requestRejection === 'function' ? connection.requestRejection(req) : 401;
+    }}), async action(body) {
     if (disposed) throw new Error('supervisor-closed');
-    const name = {remote: 'supervisor_remote', follow_up: 'supervisor_follow_up', notification_retry: 'supervisor_notification_retry'}[body.action];
+    const name = {remote: 'supervisor_remote', follow_up: 'supervisor_follow_up', notification_retry: 'supervisor_notification_retry', coordination: 'supervisor_coordination'}[body.action];
     const handler = toolHandlers.get(name);
     if (!handler) throw new Error('unsupported-action-or-remote-not-configured');
-    const args = body.action === 'remote' ? body.args : body;
+    const args = ['remote', 'coordination'].includes(body.action) ? body.args : body;
     if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('args-object-required');
-    const needsInitiator = body.action === 'follow_up' || (body.action === 'remote' && ['create', 'prompt'].includes(args.action));
+    const needsInitiator = body.action === 'follow_up' || body.action === 'coordination' || (body.action === 'remote' && ['create', 'prompt'].includes(args.action));
     if (needsInitiator && (typeof body.supervisorSessionId !== 'string' || !/^session-[A-Za-z0-9-]+$/.test(body.supervisorSessionId) || typeof body.requestId !== 'string' || !body.requestId || body.requestId.length > 200)) throw new Error('supervisorSessionId-and-stable-requestId-required');
     if (body.action === 'remote' && !['list', 'create', 'history', 'prompt', 'cancel'].includes(args.action)) throw new Error('unknown-remote-action');
+    if (body.action === 'coordination' && !COORDINATION_ACTIONS.includes(args.action)) throw new Error('unknown-coordination-action');
     return handler(args, {agent: {session: {id: body.supervisorSessionId}}, callId: body.requestId});
   }};
 }

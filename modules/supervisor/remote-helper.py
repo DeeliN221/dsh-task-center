@@ -49,8 +49,8 @@ def run(request):
         body = {'type': 'client-request', 'rpcId': str(uuid.uuid4()), 'method': method, 'payload': {'args': args}}
         call = urllib.request.Request(origin + '/api/' + method, data=json.dumps(body).encode(), headers={'Content-Type': 'application/json'})
         with client.open(call, timeout=timeout) as response:
-            raw = response.read(4 * 1024 * 1024 + 1)
-            if len(raw) > 4 * 1024 * 1024:
+            raw = response.read(24 * 1024 * 1024 + 1)
+            if len(raw) > 24 * 1024 * 1024:
                 raise BridgeError('response_limit', 'Remote response exceeds the configured size limit')
             result = json.loads(raw)['result']
         if not result.get('ok'):
@@ -73,7 +73,7 @@ def run(request):
             raise BridgeError('workspace_not_allowed', 'Workspace must be an existing directory inside the allowlist')
         return str(path)
 
-    all_items = rpc('session/list', {'_request': {}})['items']
+    all_items = rpc('session/list', {'_request': {}}, timeout=45)['items']
     items = [item for item in all_items if permitted(item)]
     for item in items:
         title = item.get('projections', {}).get('values', {}).get('title')
