@@ -2,17 +2,31 @@
 
 <img src="icon.svg" width="56" height="56" alt="Task Center plugin icon" align="right" />
 
-Unified **Task Center** bundle (`0.2.0`) for DeepSeek Harness (DSH), combining the **Task Board** (absorbed from `@linxin666/dsh-client-ui-task-board` `0.4.15`), **Task Supervisor**, **Script Cron Scheduler**, and **Managed Notifications** into a single repository, a single bundle patch, and a single client asset.
+Unified **Task Center** bundle (`0.2.4`) for DeepSeek Harness (DSH), combining the **Task Board** (absorbed from `@linxin666/dsh-client-ui-task-board` `0.4.15`), **Task Supervisor**, **Script Cron Scheduler**, and **Managed Notifications** into a single repository, a single bundle patch, and a single client asset.
 
 [中文说明](README.zh.md)
 
-## Release 0.2.0 (Merged Edition)
+## Visual map
+
+<p align="center"><img src="docs/architecture.svg" alt="dsh-task-center architecture" width="100%" /></p>
+
+The source for this diagram is [`docs/architecture.puml`](docs/architecture.puml). The private release path is shown in [`docs/release-flow.svg`](docs/release-flow.svg), with PlantUML source in [`docs/release-flow.puml`](docs/release-flow.puml).
+
+## Release line
+
+### 0.2.4
+
+The current release removes the bottom “新建会话继续” continuation action from the conversation input dock. The session deep-link navigation remains available.
+
+<p align="center"><img src="docs/release-flow.svg" alt="private bundle release flow" width="100%" /></p>
+
+### 0.2.0 (Merged Edition)
 
 `dsh-task-center` `0.2.0` absorbs `@linxin666/dsh-client-ui-task-board` `0.4.15` (vendored under `vendor/task-board/`) so one plugin provides both the `taskBoard` service and all supervisor, cron, and notification capabilities:
 
 - **One npm / DSH bundle**: `dsh-task-center`
 - **One host entry**: `lib/index.mjs` mounts the absorbed Task Board host (`taskBoard` service), Supervisor, Cron scheduler, and Managed Notification worker in a single `apply`.
-- **One client bundle**: `client/index.js` registers both `dsh-task-center` (including `dsh-session-links-navigation` and continue-session dock) and `@linxin666/dsh-client-ui-task-board`.
+- **One client bundle**: `client/index.js` registers both `dsh-task-center` (including `dsh-session-links-navigation`) and `@linxin666/dsh-client-ui-task-board`.
 - **One patch row**: `cordis.patch.yml` declares only `dsh-task-center` (`ui-task-board` is no longer mounted separately).
 
 ## Features
@@ -25,7 +39,7 @@ Unified **Task Center** bundle (`0.2.0`) for DeepSeek Harness (DSH), combining t
   - Original-session follow-up queue (`supervisor_follow_up`) for running or completed board tasks.
   - Cross-device DSH session management (`supervisor_remote`) and local session sampling.
   - Persistent multi-task coordination (`supervisor_coordination`): task dependencies, write-scope reservations, checkpoints, read-only reconciliation, and artifact acceptance.
-  - Web UI panel (`/plugins/dsh-task-center/panel`) with AI Tasks, Device Execution, and Scheduled Scripts tabs, plus session deep-link navigation (`dsh-session-links-navigation`) and a "Continue in a new session" input dock action.
+  - Web UI panel (`/plugins/dsh-task-center/panel`) with AI Tasks, Device Execution, and Scheduled Scripts tabs, plus session deep-link navigation (`dsh-session-links-navigation`).
 - **Script Cron Scheduler (`modules/cron`)**
   - Pure-Node 5-field cron and one-shot script scheduler (`argv` execution, no shell).
   - Per-job IANA time zones, overlap lockfiles, stdout/stderr log capture, and HTTP control endpoints (`/plugins/dsh-cron/state`, `/plugins/dsh-cron/action`).
@@ -49,7 +63,7 @@ Or add the single bundle line in your profile `bundles` configuration / `cordis.
 ```
 
 > **Upgrading from `0.1.x` + `@linxin666/dsh-client-ui-task-board`:**
-> Remove any standalone `ui-task-board` / `@linxin666/dsh-client-ui-task-board` entry from `cordis.patch.yml` and `dsh.profile.bundles` before enabling `0.2.0`. Keeping both rows causes duplicate `taskBoard` service registration and client module collisions at startup.
+> Remove any standalone `ui-task-board` / `@linxin666/dsh-client-ui-task-board` entry from `cordis.patch.yml` and `dsh.profile.bundles` before enabling `0.2.x`. Keeping both rows causes duplicate `taskBoard` service registration and client module collisions at startup.
 
 ## Configuration
 
@@ -121,9 +135,9 @@ All 13 agent tools preserve their exact names and parameter schemas:
 
 ## Rollback
 
-Keep the previous `0.1.2` archive and `@linxin666/dsh-client-ui-task-board` package available until `0.2.0` is verified:
+Keep the previous `0.2.3` or `0.1.2` archive and `@linxin666/dsh-client-ui-task-board` package available until `0.2.0` is verified:
 
-1. Remove the `0.2.0` bundle: `plugin_manager remove_bundle dsh-task-center` (or remove `dsh-task-center` from `dsh.profile.bundles`).
+1. Remove the current `0.2.4` bundle: `plugin_manager remove_bundle dsh-task-center` (or remove `dsh-task-center` from `dsh.profile.bundles`).
 2. Restore the `0.1.2` `dsh-task-center` archive and the separate `@linxin666/dsh-client-ui-task-board` (`ui-task-board`) profile entry.
 3. **Do not** delete or modify `/data/dsh/task-board`, `/data/dsh/supervisor`, or `/data/dsh/cron` — all on-disk ledgers remain compatible.
 
