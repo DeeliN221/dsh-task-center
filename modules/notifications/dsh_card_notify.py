@@ -18,7 +18,7 @@ It reads the DSH task board state through the authenticated loopback API, never
 runs an LLM and never asks the content prompts to send notifications themselves
 (the daily-content common rules stay untouched).
 
-Modes are configured in /data/dsh/cron/notify-routes.json:
+Modes are configured in `$DSH_CRON_DIR/notify-routes.json` (or `$DSH_HOME/cron/notify-routes.json`):
   brief    success goes to brief-zzl, failures/recovery to system
   ops      success silent, failures/recovery to system
   disabled paused/deferred cards: ignored
@@ -44,14 +44,24 @@ import urllib.request
 from email.header import Header
 from pathlib import Path
 
-DEFAULT_DIR = Path('/data/dsh/cron')
+def default_dsh_home() -> Path:
+    configured = os.environ.get('DSH_HOME', '').strip()
+    return Path(configured) if configured else Path.home() / '.dsh'
+
+
+def default_cron_dir() -> Path:
+    configured = os.environ.get('DSH_CRON_DIR', '').strip()
+    return Path(configured) if configured else default_dsh_home() / 'cron'
+
+
+DEFAULT_DIR = default_cron_dir()
 DEFAULT_ROUTES = DEFAULT_DIR / 'notify-routes.json'
 DEFAULT_STATE = DEFAULT_DIR / 'state' / 'card-notify.json'
 SILENT_MARKERS = {'[SILENT]', 'NO_REPLY', 'NO REPLY'}
 FAILURE_TITLE_PREFIX = '异常 · '
 RECOVERY_TITLE_PREFIX = '已恢复 · '
 MESSAGE_BYTE_CAP = 3800
-SESSION_ROOT = Path('/data/dsh/sessions')
+SESSION_ROOT = Path(os.environ.get('DSH_SESSION_ROOT', str(default_dsh_home() / 'sessions')))
 PENDING_FAIL_AFTER_S = 1_800
 DEFAULT_WEB_URL = 'https://dsh.nas.xbugs.site/'
 SESSION_ID_RE = re.compile(
