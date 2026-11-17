@@ -43,22 +43,44 @@ test('built unified module uses exact paged panel routes and preserves native AP
   assert.match(source,/\/api\/task-board\/state/);assert.match(source,/\/plugins\/dsh-cron\/state/);
   for(const operation of ['follow_up','notification_retry','create','prompt','cancel','history','update','run','enable','disable'])assert.match(source,new RegExp(`['\"]${operation}['\"]`),operation);
 });
-test('native layout gate and all three tabs render translated labels',()=>{
-  const {api,window}=load();
+test('single scroll puts the task list first and demotes devices, scripts and records',()=>{
+  const {api}=load();
   for(const locale of ['en','zh-CN']) {
     const html=renderToStaticMarkup(React.createElement(api.Page,{ctx:context(locale)}));
-    assert.ok(html.includes(translate(locale,'任务中心')));assert.ok(html.includes(translate(locale,'定时脚本')));assert.ok(html.includes(translate(locale,'设备执行')));
+    assert.ok(html.includes(translate(locale,'任务中心')));
     assert.ok(html.includes(translate(locale,'打开任务看板')));
     assert.match(html,/data-dsh-task-center="1"/);
-    for(const tab of ['devices','cron']) {
-      window.localStorage.getItem=()=>tab;
-      const tabHTML=renderToStaticMarkup(React.createElement(api.Page,{ctx:context(locale)}));
-      const labels=tab==='devices'?['新建执行会话','发送要求','暂停执行','查看结果','通知送达记录','追加要求记录']:['创建脚本','全部脚本','执行结果'];
-      for(const label of labels)assert.ok(tabHTML.includes(translate(locale,label)),label);
-      if(locale==='en')assert.doesNotMatch(tabHTML.replace(/<style>[\s\S]*?<\/style>/g,''),/[\u4e00-\u9fff]/);
-    }
-    window.localStorage.getItem=()=>null;
+    assert.doesNotMatch(html,/role="tablist"/);
+    const heading='<h2>'+translate(locale,'任务')+'</h2>';
+    const order=[heading,translate(locale,'设备与会话'),translate(locale,'定时脚本'),translate(locale,'通知与记录')].map(text=>html.indexOf(text));
+    for(const index of order)assert.ok(index>=0,JSON.stringify(order));
+    for(let i=1;i<order.length;i++)assert.ok(order[i-1]<order[i],'section order');
+    // Demoted sections mount lazily: closed <details> render no polling UI.
+    for(const label of ['新建执行会话','创建脚本','通知送达记录'])assert.ok(!html.includes(translate(locale,label)),label);
+    assert.ok(html.includes(translate(locale,'暂无任务')));
+    if(locale==='en')assert.doesNotMatch(html.replace(/<style>[\s\S]*?<\/style>/g,''),/[\u4e00-\u9fff]/);
   }
+});
+test('a card is one row: title, status, elapsed, one-line result, session and a dispatch handle',()=>{
+  const {api}=load();
+  api.setLocale('zh');
+  const session='session-11111111-1111-1111-1111-111111111111';
+  const task={id:'t-1',title:'重构面板',status:'running',model:'codex/gpt-6.1-sol',permission:'high',
+    executions:[{id:'e-1',startedAt:Date.now()-125000,endedAt:Date.now()-5000,sessionId:session,result:'succeeded',summary:{text:'第一行结论\n第二行应被折叠'}}]};
+  const html=renderToStaticMarkup(React.createElement(api.TaskRow,{task,ctx:context('zh')}));
+  assert.ok(html.includes('重构面板'));
+  assert.ok(html.includes('data-status="running"'));
+  assert.ok(html.includes('2m'),'elapsed');            // 120s
+  assert.ok(html.includes('第一行结论 第二行应被折叠'),'one line');
+  assert.ok(!html.includes('dtc-task-body'),'collapsed by default');
+  assert.match(html,/🔗/);
+  assert.ok(html.includes('追加'),'running cards offer follow-up');
+  assert.equal(api.durationText(0,125000),'2m5s');
+  assert.equal(api.oneLine('a  b\nc',8),'a b c');
+  assert.equal(api.oneLine('abcdefgh',4),'abc…');
+  assert.equal(api.verificationOf({verification:{contract:{enabled:true},applicability:'goal-disabled',attempts:[]}}).label,'验收未启用');
+  assert.equal(api.verificationOf({verification:{contract:{enabled:true},attempts:[{ok:true}]}}).tone,'success');
+  assert.equal(api.verificationOf({}),null);
 });
 test('server page controls preserve totals and locale without client slicing',()=>{
   const {api}=load();
