@@ -20,7 +20,7 @@ const english = {
 "{0} 个脚本":"{0} scripts",
 "{0}：{1}":"{0}: {1}",
 "{0} 个任务":"{0} tasks","{0} 前":"{0} ago",
-'任务详情':'Task details','描述':'Description','重跑':'Run again','未记录结论':'No result recorded','执行':'Run','追加':'Follow up','模型':'Model','权限':'Permission','推理强度':'Reasoning effort','工作区':'Workspace','标签':'Tags','执行记录':'Executions','结论':'Result','验收':'Verification','验收未启用':'Verification off','验收通过':'Verified','验收未通过':'Not verified','已归档任务只读':'Archived tasks are read-only','已提交执行请求':'Run requested','显示已归档':'Show archived','隐藏已归档':'Hide archived','暂无任务':'No tasks yet','设备与会话':'Devices and sessions','通知与记录':'Notifications and records',
+'任务详情':'Task details','最后回答':'Last reply','描述':'Description','重跑':'Run again','未记录结论':'No result recorded','执行':'Run','追加':'Follow up','模型':'Model','权限':'Permission','推理强度':'Reasoning effort','工作区':'Workspace','标签':'Tags','执行记录':'Executions','结论':'Result','验收':'Verification','验收未启用':'Verification off','验收通过':'Verified','验收未通过':'Not verified','已归档任务只读':'Archived tasks are read-only','已提交执行请求':'Run requested','显示已归档':'Show archived','隐藏已归档':'Hide archived','暂无任务':'No tasks yet','设备与会话':'Devices and sessions','通知与记录':'Notifications and records',
 
 'AI 任务':'AI tasks','设备执行':'Device execution','定时脚本':'Scheduled scripts','执行中':'Running','已排队':'Queued','待办':'To do','待规划':'Backlog','已完成':'Completed','失败':'Failed','已取消':'Cancelled','等待恢复':'Waiting for recovery','待发送':'Pending delivery','已送达':'Delivered','已接收':'Accepted','跟踪中':'Tracking','等待本次执行结束':'Waiting for the current run','重试中':'Retrying','待确认':'Unconfirmed','未关联':'Not linked','空闲':'Idle','已暂停':'Paused','正在安排':'Arranging','已安排':'Dispatched','未知':'Unknown',
 '服务器返回了无法读取的数据':'The server returned unreadable data.','登录状态已失效或没有权限，请重新登录':'Your session expired or access was denied. Sign in again.','此功能尚未就绪，请检查任务中心插件':'This feature is unavailable. Check the task center plugin.','请求已取消或超时；执行请求可能已接收，请先刷新状态或重试同一请求':'The request was cancelled or timed out. It may have been accepted; refresh status or retry the same request.','请求超时；正在显示上次收到的数据。':'The request timed out. Showing the last received data.','分页':'Pagination','上一页':'Previous','下一页':'Next','收起':'Close','详情':'Details','当前宿主未提供看板导航，请检查布局插件':'Board navigation is unavailable. Check the layout plugin.','会话标识无效':'Invalid session ID.','当前宿主未提供会话导航':'Session navigation is unavailable.','暂无记录':'No records','正在读取…':'Loading…','操作已完成':'Operation completed','重试同一请求':'Retry the same request',
@@ -513,20 +513,16 @@ window.__ModuleLoader__.load({
       .dtc-task[data-tone=danger]{background:color-mix(in srgb,var(--tc-danger) 7%,var(--tc-card));border-left-color:var(--tc-danger)}
       .dtc-task[data-tone=success]{border-left-color:color-mix(in srgb,var(--tc-success) 55%,var(--tc-border))}
       .dtc-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-      .dtc-icon,.dtc-handle{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;min-height:28px;padding:0;border-radius:6px}
-      .dtc-icon{color:var(--tc-muted);border-color:transparent}
-      .dtc-handle{color:var(--tc-active);border-color:color-mix(in srgb,var(--tc-active) 32%,var(--tc-border))}
-      .dtc-handle:hover:not(:disabled){background:color-mix(in srgb,var(--tc-active) 12%,transparent)}
+      .dtc-icon{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;min-height:28px;padding:0;border-radius:6px;color:var(--tc-muted);border-color:transparent}
       .dtc-icon:hover{color:var(--tc-fg)}
       .dtc-task[data-open=true]{border-color:color-mix(in srgb,var(--tc-active) 45%,var(--tc-border))}
       .dtc-task-line{display:flex;gap:8px;align-items:center;padding:7px 10px;min-width:0}
       .dtc-task-line button{min-height:26px;padding:2px 8px;flex:none;white-space:nowrap}
       .dtc-task-line .dtc-caret{flex:none;width:22px;min-height:22px;padding:0;border-color:transparent;color:var(--tc-muted)}
       .dtc-task-title{font-weight:600;flex:1 1 auto;min-width:5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .dtc-task-line .dtc-task-meta{flex:0 0 auto}
       .dtc-task-line .dtc-badge{flex:none}
-      .dtc-task-meta{flex:none;color:var(--tc-muted);font-size:12px;font-variant-numeric:tabular-nums}
-      .dtc-task-say{flex:0 1 45%;min-width:4em;color:var(--tc-muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .dtc-reply h3{margin:0 0 6px;font-size:13px;color:var(--tc-muted);font-weight:600}
+      .dtc-reply-text{white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.6;border-left:2px solid var(--tc-border);padding-left:10px;max-height:42vh;overflow:auto}
       .dtc-task-body{border-top:1px solid var(--tc-border);padding:10px;display:flex;flex-direction:column;gap:8px}
       .dtc-chips{display:flex;gap:6px;flex-wrap:wrap}
       .dtc-chip{font-size:12px;color:var(--tc-muted);border:1px solid var(--tc-border);border-radius:5px;padding:1px 6px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
@@ -653,22 +649,6 @@ window.__ModuleLoader__.load({
       };
       return h('svg',{width:size,height:size,viewBox:'0 0 24 24',fill:name==='run'?'currentColor':'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d:paths[name]||paths.run}));
     }
-    function durationText(from,to) {
-      if (!Number.isFinite(from)) return '';
-      const end = Number.isFinite(to) ? to : Date.now();
-      const ms = Math.max(0, end - from);
-      if (ms < 1000) return '<1s';
-      const seconds = Math.round(ms / 1000);
-      if (seconds < 60) return seconds + 's';
-      const minutes = Math.floor(seconds / 60), restSeconds = seconds % 60;
-      if (minutes < 60) return restSeconds ? minutes + 'm' + restSeconds + 's' : minutes + 'm';
-      const hours = Math.floor(minutes / 60), restMinutes = minutes % 60;
-      return restMinutes ? hours + 'h' + restMinutes + 'm' : hours + 'h';
-    }
-    function ageText(value) {
-      if (!Number.isFinite(value)) return '';
-      return durationText(value, Date.now());
-    }
     function oneLine(value,limit=140) {
       const line = text(value).replace(/\s+/g,' ').trim();
       return line.length > limit ? line.slice(0, limit - 1) + '…' : line;
@@ -696,18 +676,9 @@ window.__ModuleLoader__.load({
       const sessionId = execution?.sessionId || task.sessionId;
       const running = task.status === 'running';
       const archived = task.archivedAt != null;
-      const summary = oneLine(taskSummary(task,execution).replace(/\*\*/g,''));
-      const elapsed = running
-        ? durationText(execution?.startedAt ?? task.startedAt, undefined)
-        : (ageText(execution?.endedAt ?? task.endedAt ?? task.updatedAt) ? tr`${ageText(execution?.endedAt ?? task.endedAt ?? task.updatedAt)} 前` : '');
+      const reply = text(taskSummary(task,execution)).trim();
       const verification = verificationOf(execution);
       const navigate = fn => async () => { try { await fn(); setNote(''); } catch(error) { setNote(message(error)); } };
-      const dispatch = async () => {
-        setNote('');
-        if (archived) return setNote(tr('已归档任务只读'));
-        if (running) return setFollow(true);
-        await action.run({requestId:uuid(),action:{kind:'run',taskId:task.id}},'/api/task-board/action',tr('已提交执行请求'));
-      };
       const sendFollow = async event => {
         event.preventDefault();setNote('');
         const owner = currentSession(ctx);
@@ -725,18 +696,15 @@ window.__ModuleLoader__.load({
         task.schedule?.at && [tr('计划'),stamp(task.schedule.at)],
         list(task.tags).length && [tr('标签'),list(task.tags).slice(0,3).map(tag=>typeof tag==='string'?tag:tag?.name||tag?.label||'').filter(Boolean).join(' ')],
       ].filter(Boolean);
-      const handle = running?tr('追加'):(task.status==='done'||task.status==='failed')?tr('重跑'):tr('执行');
       return h('li',{className:'dtc-task','data-open':open?'true':'false','data-status':task.status||'','data-tone':statusTone(task.status),title:status(task.status)},
         h('div',{className:'dtc-task-line'},
           h('button',{type:'button',className:'dtc-caret','aria-expanded':open,'aria-label':tr('任务详情'),onClick:()=>setOpen(value=>!value)},open?'▾':'▸'),
           h('span',{className:'dtc-task-title',title:task.title||task.id},task.title||task.id),
           h('span',{className:'dtc-sr'},status(task.status)),
-          elapsed?h('span',{className:'dtc-task-meta'},elapsed):null,
-          h('span',{className:'dtc-task-say',title:summary||undefined},summary||tr('未记录结论')),
-          sessionId?h('button',{type:'button',className:'dtc-icon','aria-label':tr('执行会话'),title:tr('执行会话'),onClick:navigate(()=>openSession(ctx,sessionId))},Glyph('link')):null,
-          h('button',{type:'button',className:'dtc-handle',disabled:action.busy||archived,'aria-label':handle,title:handle,onClick:dispatch},Glyph(running?'follow':(task.status==='done'||task.status==='failed')?'rerun':'run'))),
+          sessionId?h('button',{type:'button',className:'dtc-icon','aria-label':tr('执行会话'),title:tr('执行会话'),onClick:navigate(()=>openSession(ctx,sessionId))},Glyph('link')):null),
         open?h('div',{className:'dtc-task-body'},
           h(Notice,{error:true},note),h(ActionState,{action}),
+          reply?h('div',{className:'dtc-reply'},h('h3',null,tr('最后回答')),h('div',{className:'dtc-reply-text'},reply)):null,
           chips.length?h('div',{className:'dtc-chips'},...chips.map(([label,value])=>h('span',{key:label,className:'dtc-chip'},tr`${label}：${value}`))):null,
           verification?h('div',{className:'dtc-chips'},h('span',{className:'dtc-chip'},verification.label)):null,
           task.description?(text(task.description).length>200
@@ -750,7 +718,6 @@ window.__ModuleLoader__.load({
           executions.length?h('div',null,h('h3',null,tr('执行记录')),h('div',{className:'dtc-execs'},...executions.slice(-5).reverse().map(row=>h('div',{key:row.id,className:'dtc-exec'},
             h('span',{className:'dtc-muted'},stamp(row.startedAt)),
             h(Badge,{value:row.timedOut?'timeout':row.result||row.ownResult||'unknown'}),
-            h('span',{className:'dtc-muted'},durationText(row.startedAt,row.endedAt)),
             row.sessionId?h('button',{type:'button','aria-label':tr('执行会话'),onClick:navigate(()=>openSession(ctx,row.sessionId))},'🔗'):null,
             row.summary?.text?h('details',null,h('summary',null,tr('结论')),h('pre',null,text(row.summary.text))):null,
             row.error?h('span',{className:'dtc-error'},oneLine(row.error,80)):null)))):null,
@@ -963,7 +930,7 @@ window.__ModuleLoader__.load({
     }
     return {name:PANEL,inject:INJECT,apply,
       // Pure adapters exported for the local no-network contract smoke test.
-      __test:{statusTone,Badge,Identifiers,CSS,tr,setLocale:value=>{activeLocale=value;},panelURL,detailURL,useResource,Pager,RecordDetail,request,jobInput,jobDraft,currentSession,openBoard,openSession,sourceOf,historyText,Page,TasksSection,TaskRow,durationText,oneLine,verificationOf,Collapsible,DevicesPage,CronPage,JobEditor}};
+      __test:{statusTone,Badge,Identifiers,CSS,tr,setLocale:value=>{activeLocale=value;},panelURL,detailURL,useResource,Pager,RecordDetail,request,jobInput,jobDraft,currentSession,openBoard,openSession,sourceOf,historyText,Page,TasksSection,TaskRow,oneLine,verificationOf,Collapsible,DevicesPage,CronPage,JobEditor}};
   }
 });
 

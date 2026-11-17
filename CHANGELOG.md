@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.6 — 2026-11-17
+
+Follow-up to 0.2.5 after the first look at the running panel.
+
+### Changed
+
+- **The collapsed row is the title, the status tint and the session link.** The
+  elapsed / "N ago" figure, the one-line result and the row handle are gone.
+- **The last reply is shown in full once the card is expanded**, with its line
+  breaks intact and a bounded scroll, instead of being squeezed into the row.
+- **No manual run button.** A card is triggered by its schedule or by the agent
+  that created it; the panel is a monitor. Running or re-running a card stays in
+  the board UI, where the permission gate is confirmed.
+
+### Verification
+
+- Client tests: `23/23` passed.
+- Bundle checks: `22/22` passed.
+- Private artifact: `dsh-task-center-0.2.6.tgz`.
+
 ## 0.2.5 — 2026-11-17
 
 Client-only release: the task center panel is reorganized around one row per
