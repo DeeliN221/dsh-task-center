@@ -73,8 +73,13 @@ test('a card is one row: title, status, elapsed, one-line result, session and a 
   assert.ok(html.includes('2m'),'elapsed');            // 120s
   assert.ok(html.includes('第一行结论 第二行应被折叠'),'one line');
   assert.ok(!html.includes('dtc-task-body'),'collapsed by default');
-  assert.match(html,/🔗/);
-  assert.ok(html.includes('追加'),'running cards offer follow-up');
+  // Status is carried by the row tint, not by visible text.
+  assert.ok(html.includes('data-tone="active"'));
+  assert.match(html,/<span class="dtc-sr">执行中<\/span>/);
+  assert.ok(!/<span class="dtc-badge"[^>]*>执行中<\/span>/.test(html),'no status badge text');
+  // Session and handle are icons; the verb lives in the tooltip and aria-label.
+  assert.match(html,/<button type="button" class="dtc-icon" aria-label="执行会话"/);
+  assert.match(html,/<button type="button" class="dtc-handle"[^>]*aria-label="追加"/);
   assert.equal(api.durationText(0,125000),'2m5s');
   assert.equal(api.oneLine('a  b\nc',8),'a b c');
   assert.equal(api.oneLine('abcdefgh',4),'abc…');
