@@ -61,31 +61,40 @@ test('single scroll puts the task list first and demotes devices, scripts and re
     if(locale==='en')assert.doesNotMatch(html.replace(/<style>[\s\S]*?<\/style>/g,''),/[\u4e00-\u9fff]/);
   }
 });
-test('a card is one row: title, status, elapsed, one-line result, session and a dispatch handle',()=>{
+test('a collapsed card is a title, a status tint and a session link — nothing else',()=>{
   const {api}=load();
   api.setLocale('zh');
   const session='session-11111111-1111-1111-1111-111111111111';
   const task={id:'t-1',title:'重构面板',status:'running',model:'codex/gpt-6.1-sol',permission:'high',
-    executions:[{id:'e-1',startedAt:Date.now()-125000,endedAt:Date.now()-5000,sessionId:session,result:'succeeded',summary:{text:'第一行结论\n第二行应被折叠'}}]};
+    executions:[{id:'e-1',startedAt:Date.now()-125000,endedAt:Date.now()-5000,sessionId:session,result:'succeeded',summary:{text:'第一行结论\n第二行正文'}}]};
   const html=renderToStaticMarkup(React.createElement(api.TaskRow,{task,ctx:context('zh')}));
   assert.ok(html.includes('重构面板'));
   assert.ok(html.includes('data-status="running"'));
-  assert.ok(html.includes('2m'),'elapsed');            // 120s
-  assert.ok(html.includes('第一行结论 第二行应被折叠'),'one line');
-  assert.ok(!html.includes('dtc-task-body'),'collapsed by default');
-  // Status is carried by the row tint, not by visible text.
-  assert.ok(html.includes('data-tone="active"'));
+  assert.ok(html.includes('data-tone="active"'),'status tint');
   assert.match(html,/<span class="dtc-sr">执行中<\/span>/);
   assert.ok(!/<span class="dtc-badge"[^>]*>执行中<\/span>/.test(html),'no status badge text');
-  // Session and handle are icons; the verb lives in the tooltip and aria-label.
   assert.match(html,/<button type="button" class="dtc-icon" aria-label="执行会话"/);
-  assert.match(html,/<button type="button" class="dtc-handle"[^>]*aria-label="追加"/);
-  assert.equal(api.durationText(0,125000),'2m5s');
+  // No elapsed time, no one-line summary, no dispatch handle while collapsed.
+  assert.doesNotMatch(html,/dtc-task-meta|dtc-task-say/);
+  assert.doesNotMatch(html,/\d+[smh]\b/,'no duration');
+  assert.doesNotMatch(html,/dtc-handle/,'no run button');
+  assert.ok(!html.includes('第一行结论'),'reply stays out of the collapsed row');
+  assert.ok(!html.includes('dtc-task-body'),'collapsed by default');
   assert.equal(api.oneLine('a  b\nc',8),'a b c');
   assert.equal(api.oneLine('abcdefgh',4),'abc…');
   assert.equal(api.verificationOf({verification:{contract:{enabled:true},applicability:'goal-disabled',attempts:[]}}).label,'验收未启用');
   assert.equal(api.verificationOf({verification:{contract:{enabled:true},attempts:[{ok:true}]}}).tone,'success');
   assert.equal(api.verificationOf({}),null);
+});
+test('expanding a card shows the whole last reply, not a one-line summary',()=>{
+  const {api}=load();
+  api.setLocale('zh');
+  const task={id:'t-2',title:'重构面板',status:'done',
+    executions:[{id:'e-2',startedAt:1,endedAt:2,result:'succeeded',summary:{text:'第一行结论\n第二行正文'}}]};
+  const html=renderToStaticMarkup(React.createElement(api.TaskRow,{task,ctx:context('zh'),defaultOpen:true}));
+  assert.ok(html.includes('最后回答'));
+  assert.match(html,/第一行结论\n第二行正文/,'full reply, line breaks kept');
+  assert.ok(html.includes('打开看板'));
 });
 test('server page controls preserve totals and locale without client slicing',()=>{
   const {api}=load();
