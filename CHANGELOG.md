@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.2.5 — 2026-11-17
+
+Client-only release: the task center panel is reorganized around one row per
+card, after the information architecture of Agent Deck (one line per task, the
+body opening in place, one handle per row).
+
+### Changed
+
+- **One row per card.** Title, status, elapsed (running) or age (settled), a
+  one-line result, the session deep link and one handle share a single line.
+  The four-column table (task / status / latest execution / actions) is gone.
+- **Status is a tint, not a label.** The row carries a left stripe and a
+  background tint by status tone; the status name is exposed as the row tooltip
+  and as screen-reader text only. Completed cards stay untinted.
+- **Icons instead of verbs.** The session link and the row handle are icon
+  buttons whose verb (执行 / 重跑 / 追加 / 执行会话) appears on hover. The handle
+  runs a settled card, opens the follow-up form on a running card, and stays
+  disabled on an archived one. The high-permission gate still refuses on the
+  server and the refusal renders inside the row.
+- **The card body opens in place**: execution target chips (model, permission,
+  reasoning effort, workspace, schedule, tags), verification state, description
+  (folded above 200 characters), the last five executions with their own session
+  links, and the follow-up form.
+- **No tab strip.** The task list is the only primary surface; devices, scripts
+  and notifications/records are closed sections below it that mount lazily, so a
+  collapsed section issues no polling request.
+
+### Verification
+
+- Client tests: `22/22` passed.
+- Bundle checks: `22/22` passed.
+- Private artifact: `dsh-task-center-0.2.5.tgz`.
+
 ## 0.2.4 — 2026-11-15
 
 ### Changed

@@ -391,7 +391,17 @@ window.__ModuleLoader__.load({
       .dtc *{box-sizing:border-box}.dtc button{max-width:100%;overflow-wrap:anywhere}.dtc .dtc-actions,.dtc .dtc-row{min-width:0}.dtc select{max-width:100%}.dtc pre{max-width:100%}.dtc h1{font-size:20px;margin:0}.dtc h2{font-size:16px;margin:0}.dtc h3{font-size:14px;margin:0}.dtc p{margin:8px 0}.dtc-head,.dtc-row,.dtc-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.dtc-head{justify-content:space-between;margin-bottom:12px}.dtc-muted{color:var(--tc-muted);font-size:12px}.dtc button,.dtc input,.dtc textarea,.dtc select{font:inherit;color:inherit}.dtc button{min-height:36px;padding:6px 10px;background:transparent;border:1px solid var(--tc-border);border-radius:6px;cursor:pointer}.dtc button:hover:not(:disabled){background:color-mix(in srgb,currentColor 7%,transparent)}.dtc button:disabled{opacity:.45;cursor:not-allowed}.dtc button[aria-pressed=true]{color:var(--tc-active);border-color:currentColor;background:color-mix(in srgb,var(--tc-active) 9%,transparent)}.dtc .dtc-primary{background:var(--dsw-alias-interactive-primary,Highlight);color:var(--dsw-alias-label-on-primary,HighlightText);border-color:transparent;font-weight:600}.dtc :focus-visible{outline:2px solid var(--tc-active);outline-offset:2px}.dtc-tabs{display:flex;gap:4px;border-bottom:1px solid var(--tc-border);padding-bottom:10px;margin-bottom:16px}.dtc-tabs button{border-color:transparent}.dtc-tabs button[aria-selected=true]{color:var(--tc-active);border-color:color-mix(in srgb,var(--tc-active) 40%,transparent);background:color-mix(in srgb,var(--tc-active) 10%,transparent);font-weight:650}.dtc-card{border:1px solid var(--tc-border);border-radius:8px;padding:14px;margin:0 0 12px;background:var(--tc-card);min-width:0}.dtc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px}.dtc-grid>.dtc-card{margin-bottom:0}.dtc-grid:has(>.dtc-card){margin-bottom:12px}.dtc-card .dtc-grid{margin:12px 0}.dtc-field{display:flex;flex-direction:column;gap:4px;min-width:0}.dtc-field>span{font-size:12px;color:var(--tc-muted)}.dtc-field input,.dtc-field textarea,.dtc-field select,.dtc-head>select{width:100%;padding:8px 10px;background:var(--tc-bg);border:1px solid var(--tc-border);border-radius:6px;min-height:38px}.dtc-head>select{width:auto;max-width:100%}.dtc-field textarea{min-height:96px;resize:vertical}.dtc-wide{grid-column:1/-1}.dtc-note{color:var(--tc-success);padding:8px 10px;border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-left:3px solid currentColor;border-radius:6px;background:color-mix(in srgb,currentColor 5%,transparent);overflow-wrap:anywhere;margin:10px 0}.dtc-error{color:var(--tc-danger)}.dtc-badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:550;padding:2px 8px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:5px;background:color-mix(in srgb,currentColor 9%,transparent);white-space:nowrap;color:var(--tc-neutral)}.dtc-badge[data-tone=success]{color:var(--tc-success)}.dtc-badge[data-tone=active]{color:var(--tc-active)}.dtc-badge[data-tone=wait]{color:var(--tc-wait)}.dtc-badge[data-tone=danger]{color:var(--tc-danger)}.dtc-table-wrap{overflow-x:auto;margin-bottom:16px}.dtc table{width:100%;border-collapse:collapse}.dtc th,.dtc td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--tc-border);vertical-align:top;overflow-wrap:anywhere}.dtc th{font-size:12px;color:var(--tc-muted);font-weight:500}.dtc td:first-child{min-width:120px}.dtc td .dtc-actions{gap:6px}.dtc td button{min-height:32px;font-size:12px;padding:5px 8px}.dtc pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;font-size:12px;padding:10px;border-radius:6px;background:color-mix(in srgb,currentColor 5%,transparent)}.dtc details{margin:8px 0}.dtc summary{cursor:pointer;font-size:12px;color:var(--tc-muted)}.dtc summary:hover{color:var(--tc-fg)}.dtc-empty{padding:24px;text-align:center;color:var(--tc-muted)}.dtc-identifiers{font-size:12px;overflow-wrap:anywhere}.dtc-dock{display:flex;flex-direction:column;align-items:center;gap:4px;padding:0 12px 6px}.dtc-dock button{font:inherit;font-size:13px;padding:4px 14px;border-radius:6px;color:var(--dsw-alias-label-secondary,inherit);background:transparent;border:1px solid var(--dsw-alias-border-l2,currentColor);cursor:pointer}.dtc-dock small{color:var(--dsw-alias-label-secondary,inherit)}
       .dtc-section{margin-top:18px}
       .dtc-tasks{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
-      .dtc-task{border:1px solid var(--tc-border);border-radius:8px;background:var(--tc-card);min-width:0}
+      .dtc-task{border:1px solid var(--tc-border);border-left:3px solid var(--tc-border);border-radius:8px;background:var(--tc-card);min-width:0}
+      .dtc-task[data-tone=active]{background:color-mix(in srgb,var(--tc-active) 6%,var(--tc-card));border-left-color:var(--tc-active)}
+      .dtc-task[data-tone=wait]{background:color-mix(in srgb,var(--tc-wait) 5%,var(--tc-card));border-left-color:var(--tc-wait)}
+      .dtc-task[data-tone=danger]{background:color-mix(in srgb,var(--tc-danger) 7%,var(--tc-card));border-left-color:var(--tc-danger)}
+      .dtc-task[data-tone=success]{border-left-color:color-mix(in srgb,var(--tc-success) 55%,var(--tc-border))}
+      .dtc-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+      .dtc-icon,.dtc-handle{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;min-height:28px;padding:0;border-radius:6px}
+      .dtc-icon{color:var(--tc-muted);border-color:transparent}
+      .dtc-handle{color:var(--tc-active);border-color:color-mix(in srgb,var(--tc-active) 32%,var(--tc-border))}
+      .dtc-handle:hover:not(:disabled){background:color-mix(in srgb,var(--tc-active) 12%,transparent)}
+      .dtc-icon:hover{color:var(--tc-fg)}
       .dtc-task[data-open=true]{border-color:color-mix(in srgb,var(--tc-active) 45%,var(--tc-border))}
       .dtc-task-line{display:flex;gap:8px;align-items:center;padding:7px 10px;min-width:0}
       .dtc-task-line button{min-height:26px;padding:2px 8px;flex:none;white-space:nowrap}
@@ -518,6 +528,15 @@ window.__ModuleLoader__.load({
       return {...state,run,retryLast:()=>state.retry&&run(state.retry.body,state.retry.path,state.retry.success)};
     }
     function ActionState({action}) { return h(React.Fragment,null,h(Notice,{error:true},action.error),h(Notice,null,action.note),action.retry?h(Button,{disabled:action.busy,onClick:action.retryLast},tr('重试同一请求')):null); }
+    function Glyph(name,size=16) {
+      const paths = {
+        run:'M7 4.5l12 7.5-12 7.5z',
+        rerun:'M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5',
+        follow:'M4 5h16v10H9l-5 4z',
+        link:'M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1',
+      };
+      return h('svg',{width:size,height:size,viewBox:'0 0 24 24',fill:name==='run'?'currentColor':'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d:paths[name]||paths.run}));
+    }
     function durationText(from,to) {
       if (!Number.isFinite(from)) return '';
       const end = Number.isFinite(to) ? to : Date.now();
@@ -590,15 +609,16 @@ window.__ModuleLoader__.load({
         task.schedule?.at && [tr('计划'),stamp(task.schedule.at)],
         list(task.tags).length && [tr('标签'),list(task.tags).slice(0,3).map(tag=>typeof tag==='string'?tag:tag?.name||tag?.label||'').filter(Boolean).join(' ')],
       ].filter(Boolean);
-      return h('li',{className:'dtc-task','data-open':open?'true':'false','data-status':task.status||''},
+      const handle = running?tr('追加'):(task.status==='done'||task.status==='failed')?tr('重跑'):tr('执行');
+      return h('li',{className:'dtc-task','data-open':open?'true':'false','data-status':task.status||'','data-tone':statusTone(task.status),title:status(task.status)},
         h('div',{className:'dtc-task-line'},
           h('button',{type:'button',className:'dtc-caret','aria-expanded':open,'aria-label':tr('任务详情'),onClick:()=>setOpen(value=>!value)},open?'▾':'▸'),
           h('span',{className:'dtc-task-title',title:task.title||task.id},task.title||task.id),
-          h(Badge,{value:task.status}),
+          h('span',{className:'dtc-sr'},status(task.status)),
           elapsed?h('span',{className:'dtc-task-meta'},elapsed):null,
           h('span',{className:'dtc-task-say',title:summary||undefined},summary||tr('未记录结论')),
-          sessionId?h('button',{type:'button','aria-label':tr('执行会话'),title:tr('执行会话'),onClick:navigate(()=>openSession(ctx,sessionId))},'🔗'):null,
-          h(Button,{primary:!running,disabled:action.busy||archived,onClick:dispatch},running?tr('追加'):(task.status==='done'||task.status==='failed')?tr('重跑'):tr('执行'))),
+          sessionId?h('button',{type:'button',className:'dtc-icon','aria-label':tr('执行会话'),title:tr('执行会话'),onClick:navigate(()=>openSession(ctx,sessionId))},Glyph('link')):null,
+          h('button',{type:'button',className:'dtc-handle',disabled:action.busy||archived,'aria-label':handle,title:handle,onClick:dispatch},Glyph(running?'follow':(task.status==='done'||task.status==='failed')?'rerun':'run'))),
         open?h('div',{className:'dtc-task-body'},
           h(Notice,{error:true},note),h(ActionState,{action}),
           chips.length?h('div',{className:'dtc-chips'},...chips.map(([label,value])=>h('span',{key:label,className:'dtc-chip'},tr`${label}：${value}`))):null,
