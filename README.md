@@ -39,7 +39,7 @@ The current release removes the bottom “新建会话继续” continuation act
   - Original-session follow-up queue (`supervisor_follow_up`) for running or completed board tasks.
   - Cross-device DSH session management (`supervisor_remote`) and local session sampling.
   - Persistent multi-task coordination (`supervisor_coordination`): task dependencies, write-scope reservations, checkpoints, read-only reconciliation, and artifact acceptance.
-  - Web UI panel (`/plugins/dsh-task-center/panel`) with AI Tasks, Device Execution, and Scheduled Scripts tabs, plus session deep-link navigation (`dsh-session-links-navigation`).
+  - Web UI panel (`/plugins/dsh-task-center/panel`): one row per card (title, status tint, session deep link) that expands in place to the full last reply, execution target, recent runs and follow-up; devices, scheduled scripts and notification records sit in collapsed sections below and poll only when opened, plus session deep-link navigation (`dsh-session-links-navigation`).
 - **Script Cron Scheduler (`modules/cron`)**
   - Pure-Node 5-field cron and one-shot script scheduler (`argv` execution, no shell).
   - Per-job IANA time zones, overlap lockfiles, stdout/stderr log capture, and HTTP control endpoints (`/plugins/dsh-cron/state`, `/plugins/dsh-cron/action`).
