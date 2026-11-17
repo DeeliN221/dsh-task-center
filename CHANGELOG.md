@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.7 — 2026-11-17
+
+First release cut from the linear history: the panel work below lands on top of
+`origin/master` (`19506ce`, host-side notification paths derived from
+`DSH_HOME`) instead of the earlier release branch, so the bundle no longer
+carries a divergent base.
+
+### Changed
+
+- Panel and README describe the single-scroll layout: one row per card, the body
+  opening in place, devices / scripts / records as collapsed sections.
+- No client change beyond `0.2.6`; the host-side notification path fix from
+  `master` is included, and takes effect on the next restart of the host.
+
+### Verification
+
+- Client tests: `23/23` passed.
+- Bundle checks: `22/22` passed.
+- Private artifact: `dsh-task-center-0.2.7.tgz`.
+
 ## 0.2.6 — 2026-11-17
 
 Follow-up to 0.2.5 after the first look at the running panel.
