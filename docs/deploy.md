@@ -59,26 +59,33 @@ cp -a /data/dsh/plugins/dsh-task-center         /data/dsh/plugins/dsh-task-cente
 - profile bundle 列表同时含 `@linxin666/dsh-client-ui-task-board` 与 `dsh-task-center`；
 - 回滚归档目录：`/data/dsh/plugins/dsh-task-center-gui-0.1.2-213968be8456`（`release.json` 标注 `version: 0.1.2`）。
 
-## 4. 安装
+## 4. 安装与更新（固定位置）
 
-原则：**装到新目录，不覆盖旧目录**；旧目录 `=/data/dsh/plugins/dsh-task-center` 保持 0.1.2 内容不动。
+原则：**插件只有一个位置** `/data/dsh/plugins/dsh-task-center`，它同时就是 git 检出目录。更新是让这个目录前进，不新建版本目录、不动 profile 的 `node_modules`。
 
 ```sh
-NEW=/data/dsh/plugins/dsh-task-center-0.2.0-$(sha256sum /data/dsh/plugins/dist/dsh-task-center-0.2.0.tgz | cut -c1-8)
-mkdir -p "$NEW"
-tar -xzf /data/dsh/plugins/dist/dsh-task-center-0.2.0.tgz -C "$NEW" --strip-components=1
-ln -s /app/profile-template/node_modules/.pnpm/node_modules "$NEW/node_modules"   # 与 0.1.2 安装目录同一依赖来源
+# 在宿主进程内执行
+cd /data/dsh/plugins/dsh-task-center
+git fetch origin && git reset --hard origin/master
+ln -sfn /data/dsh/vendor/dsh-task-center-deps/node_modules node_modules
 ```
 
-绑定新包（二选一）：
+**两个入口必须同时指向这个目录**，否则启动时会被改回去：
 
-- 插件管理（优先）：由插件管理写入依赖并从 tgz 安装，`plugin_manager install_bundle` 的 `target` 取第 2 步打印的 `file:` 串（`file:/data/dsh/plugins/dist/dsh-task-center-<version>.tgz`）；
-- 目录 + link（沿用 0.1.2 的安装习惯）：按上面命令解包到 `$NEW` 后，手工编辑 `/data/dsh/profiles/web/package.json`：
-  - `dependencies["dsh-task-center"]` 改为 `"link:/data/dsh/plugins/dsh-task-center-<new>"`；
-  - `dsh.profile.bundles` 保留 `dsh-task-center`，**移除** `@linxin666/dsh-client-ui-task-board` 行（否则两个面板与两个 `taskBoard` 提供者同时存在）；
-  - `dependencies` 里 `@linxin666/dsh-client-ui-task-board` **不要删**，回滚要用。
+| 文件 | 键 | 值 |
+|---|---|---|
+| `/data/dsh/plugin-links.json` | `dsh-task-center` | `/data/dsh/plugins/dsh-task-center` |
+| `/data/dsh/profiles/web/package.json` | `dependencies["dsh-task-center"]` | `link:/data/dsh/plugins/dsh-task-center` |
 
-`/data/dsh/profiles/web/cordis.patch.yml` 的 `- id: dsh-task-center` 配置段（`supervisor.*`、`cron.*`、`notifications.*`）保持原样：0.1.2 与 0.2.x 的配置键一致。
+`/app/service/run.py` 的 `ensure_plugin_links()` 每次启动都会按 `plugin-links.json` 重建 `/app/profile-template/node_modules` 的符号链接，所以**改 profile 自己的 `node_modules` 无效**，必须改上表两个文件；改错了重启后会自动退回旧目标。
+
+依赖来自 `/data/dsh/vendor/dsh-task-center-deps/node_modules`（含 `@deepseek-ai/dsh-llm`、`dsh-session`、`dsh-tools` 等宿主包）。依赖不全时启动日志会报 `failed to import: ERR_MODULE_NOT_FOUND`，面板随即 404，而其余路由仍返回 403——看到这个组合先查 `node_modules`。
+
+`dsh.profile.bundles` 保留 `dsh-task-center`，**移除** `@linxin666/dsh-client-ui-task-board`（否则两个面板与两个 `taskBoard` 提供者同时存在）；`dependencies` 里 `@linxin666/dsh-client-ui-task-board` **不要删**，回滚要用。
+
+`/data/dsh/profiles/web/cordis.patch.yml` 的 `- id: dsh-task-center` 配置段（`supervisor.*`、`cron.*`、`notifications.*`）随版本保持原样：配置键在 0.1.2 与 0.2.x 之间一致。
+
+回滚：`git reset --hard v0.2.6`（或任一 tag）后重启；`plugin-links.json` 与 `profiles/web/package.json` 都有 `.bak` 备份，不需要改回版本目录。
 
 ## 5. 生效方式
 
