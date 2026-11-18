@@ -96,6 +96,21 @@ test('expanding a card shows the whole last reply, not a one-line summary',()=>{
   assert.match(html,/第一行结论\n第二行正文/,'full reply, line breaks kept');
   assert.ok(html.includes('打开看板'));
 });
+test('the reply body renders markdown instead of raw source',()=>{
+  const {api}=load();
+  api.setLocale('zh');
+  const reply='## 结论\n\n- 第一项 **粗体**\n- 第二项 [外链](https://example.test/a) 与 [本地](/data/x.md)\n\n> 引用\n\n`code` 保持行内';
+  const task={id:'t-3',title:'md',status:'done',executions:[{id:'e-3',startedAt:1,endedAt:2,result:'succeeded',summary:{text:reply}}]};
+  const html=renderToStaticMarkup(React.createElement(api.TaskRow,{task,ctx:context('zh'),defaultOpen:true}));
+  assert.match(html,/<h4>结论<\/h4>/);
+  assert.match(html,/<ul><li>第一项 <strong>粗体<\/strong><\/li>/);
+  assert.match(html,/<a href="https:\/\/example\.test\/a" target="_blank"/);
+  assert.ok(!html.includes('href="/data/x.md"'),'local paths stay text');
+  assert.match(html,/<blockquote>引用<\/blockquote>/);
+  assert.match(html,/<code>code<\/code>/);
+  const replyBlock=html.slice(html.indexOf('dtc-reply-text'),html.indexOf('dtc-actions'));
+  assert.ok(!replyBlock.includes('## 结论'),'no raw heading markers in the reply');
+});
 test('server page controls preserve totals and locale without client slicing',()=>{
   const {api}=load();
   for(const locale of ['en','zh']) {

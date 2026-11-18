@@ -12773,11 +12773,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
 							})
 						]
 					}),
-					!archiveView && knownTags.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					!archiveView && knownTags.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("details", {
 						className: board_module_css_default.tagFilter,
 						"data-dsh-part": "tag-filter",
 						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("summary", {
 								className: board_module_css_default.tagFilterLabel,
 								children: t("board.tagFilter")
 							}),
