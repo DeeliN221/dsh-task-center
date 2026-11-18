@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.2.8 — 2026-11-18
+
+### Changed
+
+- **Task cards render markdown.** The last reply and the card description go
+  through a small in-house renderer (headings, lists, quotes, fenced and inline
+  code, emphasis, horizontal rules). Web links open in a new tab; a local path
+  such as `/data/workspace/state/x.md` stays plain text so a click cannot
+  navigate the app away. No HTML is injected — the renderer builds React nodes.
+- **The board's tag bar folds.** It is a `<details>` now: closed it shows one
+  「按标签筛选」 control, open it lays the chips out for multi-select. The chips,
+  their tone and the toggle behaviour are unchanged.
+
+### Vendor note
+
+- One deliberate patch to `vendor/task-board/lib/client.js` (`div`→`details`,
+  `span`→`summary`); documented in `MERGE-SPEC.md` so an upstream merge can
+  reapply it. Styling lives in `client/src/client.mjs` (`BOARD_CSS`).
+
+### Verification
+
+- Client tests: `24/24` passed.
+- Bundle checks: `22/22` passed.
+- Private artifact: `dsh-task-center-0.2.8.tgz`.
+
 ## 0.2.7 — 2026-11-17
 
 First release cut from the linear history: the panel work below lands on top of

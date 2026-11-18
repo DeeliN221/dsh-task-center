@@ -22,6 +22,17 @@
 5. `node >= 22`，DSH `0.2.2-rc.1`；不新增运行时依赖（`marked` 已随 vendor 提供）。
 6. 不做无关重构；每处改动都要能指回本规格的某一条。
 
+## 本地补丁（vendor）
+
+`vendor/task-board/lib/client.js` 原则上保持上游逐字，唯一例外是标签栏折叠：
+
+| 位置 | 上游 | 本地 |
+|---|---|---|
+| 标签栏容器 | `jsxs("div", {"data-dsh-part":"tag-filter"})` | `jsxs("details", …)` |
+| 标签栏标题 | `jsx("span", {className: tagFilterLabel})` | `jsx("summary", …)` |
+
+配套样式由 `client/src/client.mjs` 的 `BOARD_CSS` 注入（`details[data-dsh-part="tag-filter"]`），不写在 vendor 里。合并上游新版本时，这两处改动需要重新施加；除此之外 vendor 必须逐字一致，`scripts/verify-bundle.mjs` 的 `vendor.board-entry` 检查覆盖入口导出。
+
 ## 工作流与写范围
 
 | 流 | 目录 | 产出 |

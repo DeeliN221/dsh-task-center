@@ -522,6 +522,16 @@ window.__ModuleLoader__.load({
       .dtc-task-title{font-weight:600;flex:1 1 auto;min-width:5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .dtc-task-line .dtc-badge{flex:none}
       .dtc-reply h3{margin:0 0 6px;font-size:13px;color:var(--tc-muted);font-weight:600}
+      .dtc-reply-text p{margin:0 0 .6em}
+      .dtc-reply-text h3,.dtc-reply-text h4,.dtc-reply-text h5{margin:.7em 0 .35em;font-size:13px;font-weight:600}
+      .dtc-reply-text ul,.dtc-reply-text ol{margin:.2em 0 .7em;padding-left:1.5em}
+      .dtc-reply-text li{margin:.15em 0}
+      .dtc-reply-text code{font-family:var(--dsw-font-monospace,ui-monospace,Menlo,monospace);font-size:12px;background:color-mix(in srgb,currentColor 8%,transparent);border-radius:4px;padding:1px 4px}
+      .dtc-reply-text pre{background:color-mix(in srgb,currentColor 6%,transparent);border-radius:6px;padding:8px 10px;overflow:auto;margin:.4em 0 .7em}
+      .dtc-reply-text pre code{background:none;padding:0}
+      .dtc-reply-text blockquote{margin:.4em 0;padding-left:10px;border-left:2px solid var(--tc-border);color:var(--tc-muted)}
+      .dtc-reply-text a{color:var(--tc-active)}
+      .dtc-reply-text hr{border:0;border-top:1px solid var(--tc-border);margin:.8em 0}
       .dtc-reply-text{white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.6;border-left:2px solid var(--tc-border);padding-left:10px;max-height:42vh;overflow:auto}
       .dtc-task-body{border-top:1px solid var(--tc-border);padding:10px;display:flex;flex-direction:column;gap:8px}
       .dtc-chips{display:flex;gap:6px;flex-wrap:wrap}
@@ -640,6 +650,73 @@ window.__ModuleLoader__.load({
       return {...state,run,retryLast:()=>state.retry&&run(state.retry.body,state.retry.path,state.retry.success)};
     }
     function ActionState({action}) { return h(React.Fragment,null,h(Notice,{error:true},action.error),h(Notice,null,action.note),action.retry?h(Button,{disabled:action.busy,onClick:action.retryLast},tr('重试同一请求')):null); }
+    function inlineMarkdown(source,keyBase) {
+      const nodes = [];
+      const pattern = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(\[[^\]]+\]\([^)]+\))/;
+      let rest = String(source ?? '');
+      let index = 0;
+      while (rest) {
+        const match = pattern.exec(rest);
+        if (!match) { nodes.push(rest); break; }
+        if (match.index > 0) nodes.push(rest.slice(0, match.index));
+        const token = match[0];
+        const key = keyBase + '-' + (index++);
+        if (token.startsWith('`')) nodes.push(h('code', {key}, token.slice(1, -1)));
+        else if (token.startsWith('**')) nodes.push(h('strong', {key}, token.slice(2, -2)));
+        else if (token.startsWith('*')) nodes.push(h('em', {key}, token.slice(1, -1)));
+        else {
+          const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
+          const label = link ? link[1] : token, href = link ? link[2] : '';
+          // Only real web links become anchors; a local path stays text so a click cannot navigate the app away.
+          nodes.push(/^https?:\/\//i.test(href)
+            ? h('a', {key, href, target: '_blank', rel: 'noreferrer noopener'}, label)
+            : h('code', {key}, label));
+        }
+        rest = rest.slice(match.index + token.length);
+      }
+      return nodes;
+    }
+    /** Small markdown subset for agent replies: headings, lists, quotes, code, rules, inline emphasis. */
+    function Markdown({text:source}) {
+      const lines = text(source).split('\n');
+      const blocks = [];
+      let paragraph = [], items = null, quoted = [], fence = null, key = 0;
+      const flushParagraph = () => { if (paragraph.length) { blocks.push(h('p', {key: 'p' + (key++)}, inlineMarkdown(paragraph.join(' '), 'p' + key))); paragraph = []; } };
+      const flushItems = () => {
+        if (!items) return;
+        const tag = items.ordered ? 'ol' : 'ul';
+        blocks.push(h(tag, {key: 'l' + (key++)}, ...items.rows.map((row, index) => h('li', {key: index}, inlineMarkdown(row, 'l' + key + '-' + index)))));
+        items = null;
+      };
+      const flushQuote = () => { if (quoted.length) { blocks.push(h('blockquote', {key: 'q' + (key++)}, inlineMarkdown(quoted.join(' '), 'q' + key))); quoted = []; } };
+      for (const line of lines) {
+        if (fence) {
+          if (/^\s*```/.test(line)) { blocks.push(h('pre', {key: 'c' + (key++)}, h('code', null, fence.join('\n')))); fence = null; }
+          else fence.push(line);
+          continue;
+        }
+        if (/^\s*```/.test(line)) { flushParagraph(); flushItems(); flushQuote(); fence = []; continue; }
+        if (!line.trim()) { flushParagraph(); flushItems(); flushQuote(); continue; }
+        const heading = /^(#{1,4})\s+(.*)$/.exec(line);
+        if (heading) { flushParagraph(); flushItems(); flushQuote(); blocks.push(h('h' + Math.min(heading[1].length + 2, 6), {key: 'h' + (key++)}, inlineMarkdown(heading[2], 'h' + key))); continue; }
+        if (/^\s*([-*_])\1{2,}\s*$/.test(line)) { flushParagraph(); flushItems(); flushQuote(); blocks.push(h('hr', {key: 'r' + (key++)})); continue; }
+        const bullet = /^\s*[-*+]\s+(.*)$/.exec(line);
+        const numbered = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+        if (bullet || numbered) {
+          flushParagraph(); flushQuote();
+          const ordered = !!numbered;
+          if (!items || items.ordered !== ordered) { flushItems(); items = {ordered, rows: []}; }
+          items.rows.push((bullet || numbered)[1]);
+          continue;
+        }
+        const quote = /^\s*>\s?(.*)$/.exec(line);
+        if (quote) { flushParagraph(); flushItems(); quoted.push(quote[1]); continue; }
+        flushItems(); flushQuote(); paragraph.push(line.trim());
+      }
+      flushParagraph(); flushItems(); flushQuote();
+      if (fence) blocks.push(h('pre', {key: 'c' + (key++)}, h('code', null, fence.join('\n'))));
+      return h(React.Fragment, null, ...blocks);
+    }
     function Glyph(name,size=16) {
       const paths = {
         run:'M7 4.5l12 7.5-12 7.5z',
@@ -704,12 +781,12 @@ window.__ModuleLoader__.load({
           sessionId?h('button',{type:'button',className:'dtc-icon','aria-label':tr('执行会话'),title:tr('执行会话'),onClick:navigate(()=>openSession(ctx,sessionId))},Glyph('link')):null),
         open?h('div',{className:'dtc-task-body'},
           h(Notice,{error:true},note),h(ActionState,{action}),
-          reply?h('div',{className:'dtc-reply'},h('h3',null,tr('最后回答')),h('div',{className:'dtc-reply-text'},reply)):null,
+          reply?h('div',{className:'dtc-reply'},h('h3',null,tr('最后回答')),h('div',{className:'dtc-reply-text'},h(Markdown,{text:reply}))):null,
           chips.length?h('div',{className:'dtc-chips'},...chips.map(([label,value])=>h('span',{key:label,className:'dtc-chip'},tr`${label}：${value}`))):null,
           verification?h('div',{className:'dtc-chips'},h('span',{className:'dtc-chip'},verification.label)):null,
           task.description?(text(task.description).length>200
-            ?h('details',null,h('summary',null,tr('描述')),h('p',null,text(task.description)))
-            :h('p',null,text(task.description))):null,
+            ?h('details',null,h('summary',null,tr('描述')),h('div',{className:'dtc-reply-text'},h(Markdown,{text:task.description})))
+            :h('div',{className:'dtc-reply-text'},h(Markdown,{text:task.description}))):null,
           h('div',{className:'dtc-actions'},
             h(Button,{onClick:navigate(()=>openBoard(ctx))},tr('打开看板')),
             sessionId?h(Button,{onClick:navigate(()=>openSession(ctx,sessionId))},tr('执行会话')):null,
@@ -910,8 +987,28 @@ window.__ModuleLoader__.load({
           h(Collapsible,{title:tr('通知与记录')},h(Boundary,null,h(NotificationStatus),h(FollowupStatus),h(LocalSessions,{ctx}))))));
     }
     function Icon({size=18}) { return h('svg',{'data-dsh-panel-entry':PANEL,width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.6,'aria-hidden':true},h('rect',{x:3,y:3,width:18,height:18,rx:4}),h('path',{d:'m7 8 1.5 1.5L11 7M13 8h4M7 14h3M13 14h4M7 18h10'})); }
+    // The board's tag bar is a <details> after the vendored patch; this keeps it one line until opened.
+    const BOARD_CSS = [
+      'details[data-dsh-part="tag-filter"]{display:inline-flex;align-items:center;gap:6px;flex-wrap:nowrap;max-width:100%}',
+      'details[data-dsh-part="tag-filter"]>summary{cursor:pointer;list-style:none;white-space:nowrap;user-select:none;padding:2px 8px;border:1px solid var(--dsw-alias-border-l2,color-mix(in srgb,currentColor 20%,transparent));border-radius:6px;font-size:12px}',
+      'details[data-dsh-part="tag-filter"]>summary::-webkit-details-marker{display:none}',
+      'details[data-dsh-part="tag-filter"]>summary::after{content:"▾";margin-left:6px;font-size:10px;opacity:.65}',
+      'details[data-dsh-part="tag-filter"]:not([open])>*:not(summary){display:none!important}',
+      'details[data-dsh-part="tag-filter"][open]{flex-wrap:wrap;row-gap:6px}',
+      'details[data-dsh-part="tag-filter"][open]>summary{background:color-mix(in srgb,currentColor 8%,transparent)}',
+    ].join('\n');
+    function ensureBoardStyle() {
+      if (typeof document === 'undefined' || !document.head) return undefined;
+      if (document.getElementById('dsh-task-center-board-style')) return undefined;
+      const style = document.createElement('style');
+      style.id = 'dsh-task-center-board-style';
+      style.textContent = BOARD_CSS;
+      document.head.appendChild(style);
+      return () => style.remove();
+    }
     function apply(ctx) {
       ctx.plugin(require('dsh-session-links-navigation'));
+      ctx.effect?.(()=>ensureBoardStyle(), 'task-center: board tag filter');
       ctx.effect?.(()=>service(ctx,'locale')?.register?.(PANEL,dictionaries));
       ctx.slots.inject('main',()=>ctx.slots.register({name:'main',key:PANEL,inject:()=>({ctx})},Page));
       ctx.slots.inject('sidebar.panellist',()=>ctx.slots.register({name:'sidebar.panellist',id:PANEL,order:8,label:()=>translate(service(ctx,'locale')?.getSnapshot?.()?.active||'en','任务中心')},Icon));
@@ -13711,11 +13808,11 @@ Please report this to https://github.com/markedjs/marked.`, e) {
 							})
 						]
 					}),
-					!archiveView && knownTags.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					!archiveView && knownTags.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("details", {
 						className: board_module_css_default.tagFilter,
 						"data-dsh-part": "tag-filter",
 						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("summary", {
 								className: board_module_css_default.tagFilterLabel,
 								children: t("board.tagFilter")
 							}),
