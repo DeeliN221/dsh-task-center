@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.2.9 — 2026-11-18
+
+### Added
+
+- **File preview from a task card.** A path in the last reply or the description
+  that points at a text file (`/data/workspace/state/report.md`) is now a
+  button; clicking it opens a side sheet with the rendered markdown, or the raw
+  text for anything else. `Esc`, the backdrop and 关闭 all dismiss it.
+- `GET /plugins/dsh-task-center/file?path=…` backs the sheet: it resolves the
+  path through symlinks, requires it to land inside `$DSH_HOME/../workspace`
+  (or `DSH_WORKSPACE`), refuses directories, files over 2 MiB and anything with
+  a NUL byte in the first 4 KiB. Same trusted-origin guard as the other routes.
+
+### Changed
+
+- **The board has four columns.** 待规划 is no longer rendered; the ledger still
+  accepts `backlog` so existing data and tools keep working.
+
+### Verification
+
+- Client tests: `26/26` passed; preview unit tests: `2/2`.
+- Bundle checks: `22/22` passed.
+- Private artifact: `dsh-task-center-0.2.9.tgz`.
+
 ## 0.2.8 — 2026-11-18
 
 ### Changed

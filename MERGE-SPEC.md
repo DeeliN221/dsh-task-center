@@ -30,6 +30,7 @@
 |---|---|---|
 | 标签栏容器 | `jsxs("div", {"data-dsh-part":"tag-filter"})` | `jsxs("details", …)` |
 | 标签栏标题 | `jsx("span", {className: tagFilterLabel})` | `jsx("summary", …)` |
+| 看板列 | `COLUMNS` 五列（含 backlog） | `COLUMNS` 四列（backlog 保留在账本枚举里，只是不展示） |
 
 配套样式由 `client/src/client.mjs` 的 `BOARD_CSS` 注入（`details[data-dsh-part="tag-filter"]`），不写在 vendor 里。合并上游新版本时，这两处改动需要重新施加；除此之外 vendor 必须逐字一致，`scripts/verify-bundle.mjs` 的 `vendor.board-entry` 检查覆盖入口导出。
 

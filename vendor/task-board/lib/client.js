@@ -371,12 +371,8 @@ window.__ModuleLoader__.load({
 		function isTaskPermission(value) {
 			return typeof value === "string" && TASK_PERMISSIONS.includes(value);
 		}
-		/** The five kanban columns, in display order. */
+		/** The four kanban columns, in display order. Backlog stays in the ledger enum but is not shown. */
 		const COLUMNS = [
-			{
-				status: "backlog",
-				label: "待规划"
-			},
 			{
 				status: "todo",
 				label: "待办"

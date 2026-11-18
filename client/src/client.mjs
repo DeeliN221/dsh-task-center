@@ -416,6 +416,13 @@ window.__ModuleLoader__.load({
       .dtc-reply-text blockquote{margin:.4em 0;padding-left:10px;border-left:2px solid var(--tc-border);color:var(--tc-muted)}
       .dtc-reply-text a{color:var(--tc-active)}
       .dtc-reply-text hr{border:0;border-top:1px solid var(--tc-border);margin:.8em 0}
+      .dtc-file{font:inherit;font-size:12px;padding:0 4px;border:1px solid var(--tc-border);border-radius:4px;background:color-mix(in srgb,currentColor 6%,transparent);color:var(--tc-active);cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:baseline}
+      .dtc-file:hover{background:color-mix(in srgb,var(--tc-active) 12%,transparent)}
+      .dtc-preview-backdrop{position:fixed;inset:0;z-index:80;background:color-mix(in srgb,#000 42%,transparent);display:flex;justify-content:flex-end}
+      .dtc-preview{width:min(760px,92vw);height:100%;overflow:auto;background:var(--tc-bg);border-left:1px solid var(--tc-border);padding:14px 16px;display:flex;flex-direction:column;gap:10px;box-shadow:-8px 0 28px color-mix(in srgb,#000 22%,transparent)}
+      .dtc-preview-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+      .dtc-preview-path{font-size:12px;color:var(--tc-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .dtc-preview-code{margin:0;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;background:color-mix(in srgb,currentColor 5%,transparent);border-radius:6px;padding:10px}
       .dtc-reply-text{white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.6;border-left:2px solid var(--tc-border);padding-left:10px;max-height:42vh;overflow:auto}
       .dtc-task-body{border-top:1px solid var(--tc-border);padding:10px;display:flex;flex-direction:column;gap:8px}
       .dtc-chips{display:flex;gap:6px;flex-wrap:wrap}
@@ -534,15 +541,59 @@ window.__ModuleLoader__.load({
       return {...state,run,retryLast:()=>state.retry&&run(state.retry.body,state.retry.path,state.retry.success)};
     }
     function ActionState({action}) { return h(React.Fragment,null,h(Notice,{error:true},action.error),h(Notice,null,action.note),action.retry?h(Button,{disabled:action.busy,onClick:action.retryLast},tr('重试同一请求')):null); }
-    function inlineMarkdown(source,keyBase) {
+    const PreviewContext = React.createContext(null);
+    const PREVIEWABLE = /\.(?:md|markdown|txt|json|jsonl|log|ya?ml|toml|ini|csv|tsv|py|js|mjs|cjs|ts|tsx|jsx|sh|css|html|puml|mmd)$/i;
+    const ABSOLUTE_PATH = /(^|\s)(\/[^\s`<>()（）\[\]]+)/g;
+    /** Split plain text into strings and clickable file paths. */
+    function pathNodes(value,keyBase,onOpenFile) {
+      if (!onOpenFile) return [value];
+      const parts = [], text = String(value ?? '');
+      let last = 0, match;
+      ABSOLUTE_PATH.lastIndex = 0;
+      while ((match = ABSOLUTE_PATH.exec(text)) !== null) {
+        const start = match.index + match[1].length;
+        if (start > last) parts.push(text.slice(last, start));
+        const candidate = match[2];
+        if (PREVIEWABLE.test(candidate)) parts.push(h('button',{key:keyBase+'-f'+(parts.length),type:'button',className:'dtc-file',onClick:()=>onOpenFile(candidate),title:tr('文件预览')},candidate.replace(/^.*\//,'')));
+        else parts.push(candidate);
+        last = start + candidate.length;
+      }
+      if (last < text.length) parts.push(text.slice(last));
+      return parts;
+    }
+    function PreviewPanel({path,onClose}) {
+      const [state,setState] = React.useState({loading:true});
+      React.useEffect(()=>{
+        let cancelled=false;
+        setState({loading:true});
+        request('/plugins/dsh-task-center/file?'+new URLSearchParams({path}),{timeout:20000})
+          .then(data=>{if(!cancelled)setState({data});})
+          .catch(error=>{if(!cancelled)setState({error:message(error)});});
+        return ()=>{cancelled=true;};
+      },[path]);
+      React.useEffect(()=>{
+        const onKey=event=>{if(event.key==='Escape')onClose();};
+        window.addEventListener('keydown',onKey);
+        return ()=>window.removeEventListener('keydown',onKey);
+      },[onClose]);
+      const data=state.data;
+      const isMarkdown=/\.(md|markdown)$/i.test(data?.path||path);
+      return h('div',{className:'dtc-preview-backdrop',onClick:onClose},
+        h('section',{className:'dtc-preview',role:'dialog','aria-modal':'true','aria-label':tr('文件预览'),onClick:event=>event.stopPropagation()},
+          h('header',{className:'dtc-preview-head'},h('span',{className:'dtc-preview-path',title:path},data?.path||path),h(Button,{onClick:onClose},tr('关闭'))),
+          h(Notice,{error:true},state.error),
+          state.loading?h('p',{role:'status'},tr('正在读取…')):null,
+          data?(isMarkdown?h('div',{className:'dtc-reply-text'},h(Markdown,{text:data.text})):h('pre',{className:'dtc-preview-code'},data.text)):null));
+    }
+    function inlineMarkdown(source,keyBase,onOpenFile) {
       const nodes = [];
       const pattern = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(\[[^\]]+\]\([^)]+\))/;
       let rest = String(source ?? '');
       let index = 0;
       while (rest) {
         const match = pattern.exec(rest);
-        if (!match) { nodes.push(rest); break; }
-        if (match.index > 0) nodes.push(rest.slice(0, match.index));
+        if (!match) { nodes.push(...pathNodes(rest, keyBase + '-tail', onOpenFile)); break; }
+        if (match.index > 0) nodes.push(...pathNodes(rest.slice(0, match.index), keyBase + '-pre' + index, onOpenFile));
         const token = match[0];
         const key = keyBase + '-' + (index++);
         if (token.startsWith('`')) nodes.push(h('code', {key}, token.slice(1, -1)));
@@ -552,9 +603,9 @@ window.__ModuleLoader__.load({
           const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
           const label = link ? link[1] : token, href = link ? link[2] : '';
           // Only real web links become anchors; a local path stays text so a click cannot navigate the app away.
-          nodes.push(/^https?:\/\//i.test(href)
-            ? h('a', {key, href, target: '_blank', rel: 'noreferrer noopener'}, label)
-            : h('code', {key}, label));
+          if (/^https?:\/\//i.test(href)) nodes.push(h('a', {key, href, target: '_blank', rel: 'noreferrer noopener'}, label));
+          else if (onOpenFile && href.startsWith('/') && PREVIEWABLE.test(href)) nodes.push(h('button', {key, type: 'button', className: 'dtc-file', onClick: () => onOpenFile(href), title: tr('文件预览')}, label));
+          else nodes.push(h('code', {key}, label));
         }
         rest = rest.slice(match.index + token.length);
       }
@@ -562,17 +613,19 @@ window.__ModuleLoader__.load({
     }
     /** Small markdown subset for agent replies: headings, lists, quotes, code, rules, inline emphasis. */
     function Markdown({text:source}) {
+      const onOpenFile = React.useContext(PreviewContext);
+      const inline = (value, key) => inlineMarkdown(value, key, onOpenFile);
       const lines = text(source).split('\n');
       const blocks = [];
       let paragraph = [], items = null, quoted = [], fence = null, key = 0;
-      const flushParagraph = () => { if (paragraph.length) { blocks.push(h('p', {key: 'p' + (key++)}, inlineMarkdown(paragraph.join(' '), 'p' + key))); paragraph = []; } };
+      const flushParagraph = () => { if (paragraph.length) { blocks.push(h('p', {key: 'p' + (key++)}, inline(paragraph.join(' '), 'p' + key))); paragraph = []; } };
       const flushItems = () => {
         if (!items) return;
         const tag = items.ordered ? 'ol' : 'ul';
-        blocks.push(h(tag, {key: 'l' + (key++)}, ...items.rows.map((row, index) => h('li', {key: index}, inlineMarkdown(row, 'l' + key + '-' + index)))));
+        blocks.push(h(tag, {key: 'l' + (key++)}, ...items.rows.map((row, index) => h('li', {key: index}, inline(row, 'l' + key + '-' + index)))));
         items = null;
       };
-      const flushQuote = () => { if (quoted.length) { blocks.push(h('blockquote', {key: 'q' + (key++)}, inlineMarkdown(quoted.join(' '), 'q' + key))); quoted = []; } };
+      const flushQuote = () => { if (quoted.length) { blocks.push(h('blockquote', {key: 'q' + (key++)}, inline(quoted.join(' '), 'q' + key))); quoted = []; } };
       for (const line of lines) {
         if (fence) {
           if (/^\s*```/.test(line)) { blocks.push(h('pre', {key: 'c' + (key++)}, h('code', null, fence.join('\n')))); fence = null; }
@@ -582,7 +635,7 @@ window.__ModuleLoader__.load({
         if (/^\s*```/.test(line)) { flushParagraph(); flushItems(); flushQuote(); fence = []; continue; }
         if (!line.trim()) { flushParagraph(); flushItems(); flushQuote(); continue; }
         const heading = /^(#{1,4})\s+(.*)$/.exec(line);
-        if (heading) { flushParagraph(); flushItems(); flushQuote(); blocks.push(h('h' + Math.min(heading[1].length + 2, 6), {key: 'h' + (key++)}, inlineMarkdown(heading[2], 'h' + key))); continue; }
+        if (heading) { flushParagraph(); flushItems(); flushQuote(); blocks.push(h('h' + Math.min(heading[1].length + 2, 6), {key: 'h' + (key++)}, inline(heading[2], 'h' + key))); continue; }
         if (/^\s*([-*_])\1{2,}\s*$/.test(line)) { flushParagraph(); flushItems(); flushQuote(); blocks.push(h('hr', {key: 'r' + (key++)})); continue; }
         const bullet = /^\s*[-*+]\s+(.*)$/.exec(line);
         const numbered = /^\s*\d+[.)]\s+(.*)$/.exec(line);
@@ -859,16 +912,18 @@ window.__ModuleLoader__.load({
       const locale=useObservable(service(ctx,'locale'));
       activeLocale=locale.active||'en';
       const [error,setError]=React.useState('');
+      const [preview,setPreview]=React.useState(null);
       const back=()=>{try{service(ctx,'layout')?.selectPanel(null);}catch(e){setError(message(e));}};
       const board=()=>{try{openBoard(ctx);}catch(e){setError(message(e));}};
-      return h(Active.Provider,{value:selection.activePanelId===PANEL},h('main',{className:'dtc','data-dsh-task-center':'1'},h('style',null,CSS),
+      return h(Active.Provider,{value:selection.activePanelId===PANEL},h(PreviewContext.Provider,{value:setPreview},h('main',{className:'dtc','data-dsh-task-center':'1'},h('style',null,CSS),
         h('header',{className:'dtc-head'},h('h1',null,tr('任务中心')),h('div',{className:'dtc-actions'},h(Button,{onClick:board},tr('打开任务看板')),h(Button,{onClick:back},tr('返回对话')))),
         h(Notice,{error:true},error),
         h(Boundary,null,h(TasksSection,{ctx})),
         h('div',{className:'dtc-stack'},
           h(Collapsible,{title:tr('设备与会话')},h(Boundary,null,h(DevicesPage,{ctx}))),
           h(Collapsible,{title:tr('定时脚本')},h(Boundary,null,h(CronPage))),
-          h(Collapsible,{title:tr('通知与记录')},h(Boundary,null,h(NotificationStatus),h(FollowupStatus),h(LocalSessions,{ctx}))))));
+          h(Collapsible,{title:tr('通知与记录')},h(Boundary,null,h(NotificationStatus),h(FollowupStatus),h(LocalSessions,{ctx})))),
+        preview?h(PreviewPanel,{path:preview,onClose:()=>setPreview(null)}):null)));
     }
     function Icon({size=18}) { return h('svg',{'data-dsh-panel-entry':PANEL,width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.6,'aria-hidden':true},h('rect',{x:3,y:3,width:18,height:18,rx:4}),h('path',{d:'m7 8 1.5 1.5L11 7M13 8h4M7 14h3M13 14h4M7 18h10'})); }
     // The board's tag bar is a <details> after the vendored patch; this keeps it one line until opened.
