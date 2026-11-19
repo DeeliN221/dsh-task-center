@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.10 — 2026-11-19
+
+- Add the task board as an optional conversation right-sidebar tab, reusing the existing board and refreshing when shown.
+
 ## 0.2.9 — 2026-11-18
 
 ### Added

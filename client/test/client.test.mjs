@@ -211,7 +211,11 @@ test('one asset registers two modules and mounts the board on the panel fiber',(
   const {plugin,board,boardCalls,factories}=load();
   assert.deepEqual([...factories.keys()],['dsh-session-links-navigation','dsh-task-center',BOARD_MODULE]);
   assert.deepEqual([...plugin.inject],[...new Set(['slots','locale','layout',...BOARD_INJECT])]);
-  for(const service of BOARD_INJECT)assert.ok(plugin.inject.includes(service),service);
+  assert.ok(!plugin.inject.includes('sidebarRightTabs'));
+  assert.ok(!plugin.inject.includes('sidebarRight'));
+  assert.match(source,/sidebarRightTabs/);
+  assert.match(source,/sidebar\.right\.pane\.tab/);
+  assert.match(source,/task-board:sidebar-right/);
   const entries=[],ctx={plugin(){},effect:fn=>fn(),locale:{register(){}},slots:{inject:(_,fn)=>fn(),register:options=>entries.push(options)}};
   plugin.apply(ctx);
   assert.equal(boardCalls.length,1);assert.equal(boardCalls[0],ctx);

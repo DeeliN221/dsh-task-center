@@ -8,6 +8,7 @@
 /** zh dictionary (key-set source of truth). */
 export const zh = {
   'entry.label': '任务看板',
+  'entry.description': '在当前会话右侧打开完整任务看板。',
   'board.title': '任务看板',
   'board.close': '返回会话',
   'board.new': '新建任务',
@@ -515,6 +516,7 @@ export const zh = {
 /** en dictionary, complete against the zh key set. */
 export const en: Record<keyof typeof zh, string> = {
   'entry.label': 'Task Board',
+  'entry.description': 'Open the complete task board beside this session.',
   'board.title': 'Task Board',
   'board.close': 'Back to chat',
   'board.new': 'New Task',

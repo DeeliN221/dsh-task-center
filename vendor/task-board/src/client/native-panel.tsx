@@ -16,7 +16,7 @@
  *
  * @module @linxin666/dsh-client-ui-task-board/client
  */
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import type { ReactNode } from 'react'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
@@ -75,6 +75,26 @@ export function TaskBoardPanelIcon({ size }: { size: number; active: boolean }):
  * @param props - the framework main-slot share plus this entry's injected face.
  * @returns the board page.
  */
+export const TASK_BOARD_TAB_ID = `${TASK_BOARD_PANEL_ID}:sidebar-right`
+export const TASK_BOARD_TAB_KIND = 'task-board'
+
+/**
+ * The same board page rendered inside a Session-scoped right-sidebar tab.
+ * `useTabInfo` comes from the public keyed slot contract; it keeps hidden
+ * Session bodies cheap while preserving the controller and tab state.
+ */
+export function TaskBoardSidebarPanel({ controller, useTabInfo, renderSlot }: {
+  controller: BoardController
+  useTabInfo?: () => { tab: { visible: boolean } }
+  renderSlot?: SlotRenderBinding
+}): ReactNode {
+  const info = useTabInfo?.()
+  const visible = info?.tab.visible ?? true
+  useEffect(() => { if (visible) controller.refreshHostState() }, [controller, visible])
+  if (!visible) return null
+  return <TaskBoardPanel controller={controller} renderSlot={renderSlot} />
+}
+
 export function TaskBoardPanel({ controller, renderSlot }: {
   controller: BoardController
   /** Child-slot renderer the registration declares (detail + card decoration). */
@@ -106,6 +126,46 @@ interface PanelFace {
  * @param controller - the board controller the page and the row drive.
  * @returns disposer releasing both registrations.
  */
+export function registerTaskBoardSidebarPanel(ctx: ClientContext, controller: BoardController): () => void {
+  const optionalInject = (ctx as ClientContext & {
+    inject?: (services: string[], callback: (inner: ClientContext) => (() => void) | void) => { dispose?: () => void }
+  }).inject
+  if (optionalInject === undefined) return () => {}
+  const scope = optionalInject.call(ctx, ['sidebarRightTabs'], inner => {
+    const tabs = (inner as ClientContext & { get(name: string): unknown }).get('sidebarRightTabs') as {
+      register(definition: Record<string, unknown>): () => void
+    } | undefined
+    if (tabs === undefined) return undefined
+    const releaseType = tabs.register({
+      id: TASK_BOARD_TAB_ID,
+      kind: TASK_BOARD_TAB_KIND,
+      keepMounted: true,
+      title: () => t('board.title'),
+      guide: [{
+        id: TASK_BOARD_TAB_ID,
+        order: 25,
+        title: () => t('entry.label'),
+        description: () => t('entry.description'),
+        icon: TaskBoardPanelIcon,
+      }],
+    })
+    const releaseBody = ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
+      name: 'sidebar.right.pane.tab',
+      key: TASK_BOARD_TAB_ID,
+      children: {
+        'task-board.detail.section': { kind: 'list', scope: 'root' },
+        'task-board.card.decoration': { kind: 'list', scope: 'root' },
+      },
+      inject: () => ({ controller }),
+    }, TaskBoardSidebarPanel as never))
+    return () => {
+      releaseBody?.()
+      releaseType?.()
+    }
+  })
+  return () => { scope?.dispose?.() }
+}
+
 export function registerTaskBoardPanel(ctx: ClientContext, controller: BoardController): () => void {
   const slots = ctx.slots as {
     inject(key: string, callback: () => () => void): () => void
