@@ -3717,6 +3717,7 @@ window.__ModuleLoader__.load({
 		/** zh dictionary (key-set source of truth). */
 		const zh = {
 			"entry.label": "任务看板",
+			"entry.description": "在当前会话右侧打开完整任务看板。",
 			"board.title": "任务看板",
 			"board.close": "返回会话",
 			"board.new": "新建任务",
@@ -4218,6 +4219,7 @@ window.__ModuleLoader__.load({
 		/** en dictionary, complete against the zh key set. */
 		const en = {
 			"entry.label": "Task Board",
+			"entry.description": "Open the complete task board beside this session.",
 			"board.title": "Task Board",
 			"board.close": "Back to chat",
 			"board.new": "New Task",
@@ -13007,6 +13009,34 @@ Please report this to https://github.com/markedjs/marked.`, e) {
 				})
 			});
 		}
+		const TASK_BOARD_TAB_ID = "task-board:sidebar-right";
+		const TASK_BOARD_TAB_KIND = "task-board";
+		function TaskBoardSidebarPanel({ controller, useTabInfo, renderSlot }) {
+			const info = useTabInfo?.();
+			const visible = info?.tab.visible ?? true;
+			(0, react.useEffect)(() => { if (visible) controller.refreshHostState(); }, [controller, visible]);
+			if (!visible) return null;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TaskBoardPanel, { controller, renderSlot });
+		}
+		function registerTaskBoardSidebarPanel(ctx, controller) {
+			if (typeof ctx.inject !== "function") return () => {};
+			const scope = ctx.inject(["sidebarRightTabs"], (inner) => {
+				const tabs = inner.get("sidebarRightTabs");
+				if (tabs === void 0 || typeof tabs.register !== "function") return;
+				const releaseType = tabs.register({
+					id: TASK_BOARD_TAB_ID,
+					kind: TASK_BOARD_TAB_KIND,
+					keepMounted: true,
+					title: () => t("board.title"),
+					guide: [{ id: TASK_BOARD_TAB_ID, order: 25, title: () => t("entry.label"), description: () => t("entry.description"), icon: TaskBoardPanelIcon }]
+				});
+				const releaseBody = ctx.slots.inject("sidebar.right.pane.tab", () => ctx.slots.register({
+					name: "sidebar.right.pane.tab", key: TASK_BOARD_TAB_ID, children: { "task-board.detail.section": { kind: "list", scope: "root" }, "task-board.card.decoration": { kind: "list", scope: "root" } }, inject: () => ({ controller })
+				}, TaskBoardSidebarPanel));
+				return () => { releaseBody?.(); releaseType?.(); };
+			});
+			return () => { scope?.dispose?.(); };
+		}
 		/**
 		* Register the board's sidebar row and center-column page.
 		*
@@ -15809,6 +15839,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
 				}));
 				try {
 					disposers.push(registerTaskBoardPanel(ctx, controller));
+					disposers.push(registerTaskBoardSidebarPanel(ctx, controller));
 					const layoutFace = ctx.get("layout");
 					if (layoutFace?.panelInfo !== void 0) {
 						const sync = () => {

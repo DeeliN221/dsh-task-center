@@ -20,11 +20,11 @@ const english = {
 "{0} 个脚本":"{0} scripts",
 "{0}：{1}":"{0}: {1}",
 "{0} 个任务":"{0} tasks","{0} 前":"{0} ago",
-'任务详情':'Task details','最后回答':'Last reply','文件预览':'File preview','关闭':'Close','描述':'Description','重跑':'Run again','未记录结论':'No result recorded','执行':'Run','追加':'Follow up','模型':'Model','权限':'Permission','推理强度':'Reasoning effort','工作区':'Workspace','标签':'Tags','执行记录':'Executions','结论':'Result','验收':'Verification','验收未启用':'Verification off','验收通过':'Verified','验收未通过':'Not verified','已归档任务只读':'Archived tasks are read-only','已提交执行请求':'Run requested','显示已归档':'Show archived','隐藏已归档':'Hide archived','暂无任务':'No tasks yet','设备与会话':'Devices and sessions','通知与记录':'Notifications and records',
+'任务状态':'Task status','个任务':'tasks','打开完整看板':'Open full board','任务详情':'Task details','最后回答':'Last reply','文件预览':'File preview','关闭':'Close','描述':'Description','重跑':'Run again','未记录结论':'No result recorded','执行':'Run','追加':'Follow up','模型':'Model','权限':'Permission','推理强度':'Reasoning effort','工作区':'Workspace','标签':'Tags','执行记录':'Executions','结论':'Result','验收':'Verification','验收未启用':'Verification off','验收通过':'Verified','验收未通过':'Not verified','已归档任务只读':'Archived tasks are read-only','已提交执行请求':'Run requested','显示已归档':'Show archived','隐藏已归档':'Hide archived','暂无任务':'No tasks yet','设备与会话':'Devices and sessions','通知与记录':'Notifications and records',
 
 'AI 任务':'AI tasks','设备执行':'Device execution','定时脚本':'Scheduled scripts','执行中':'Running','已排队':'Queued','待办':'To do','待规划':'Backlog','已完成':'Completed','失败':'Failed','已取消':'Cancelled','等待恢复':'Waiting for recovery','待发送':'Pending delivery','已送达':'Delivered','已接收':'Accepted','跟踪中':'Tracking','等待本次执行结束':'Waiting for the current run','重试中':'Retrying','待确认':'Unconfirmed','未关联':'Not linked','空闲':'Idle','已暂停':'Paused','正在安排':'Arranging','已安排':'Dispatched','未知':'Unknown',
 '服务器返回了无法读取的数据':'The server returned unreadable data.','登录状态已失效或没有权限，请重新登录':'Your session expired or access was denied. Sign in again.','此功能尚未就绪，请检查任务中心插件':'This feature is unavailable. Check the task center plugin.','请求已取消或超时；执行请求可能已接收，请先刷新状态或重试同一请求':'The request was cancelled or timed out. It may have been accepted; refresh status or retry the same request.','请求超时；正在显示上次收到的数据。':'The request timed out. Showing the last received data.','分页':'Pagination','上一页':'Previous','下一页':'Next','收起':'Close','详情':'Details','当前宿主未提供看板导航，请检查布局插件':'Board navigation is unavailable. Check the layout plugin.','会话标识无效':'Invalid session ID.','当前宿主未提供会话导航':'Session navigation is unavailable.','暂无记录':'No records','正在读取…':'Loading…','操作已完成':'Operation completed','重试同一请求':'Retry the same request',
-'任务':'Task','状态':'Status','最近执行':'Latest execution','操作':'Actions','查看结果摘要':'View result summary','执行详情 / 追加要求':'Execution details / follow up','打开看板':'Open board','执行会话':'Execution session','追加要求':'Follow-up request','尚无 AI 任务。打开任务看板创建第一个任务。':'No AI tasks yet. Open the task board to create one.','在任务看板中创建任务、执行或暂停任务、追加要求，并查看执行结果与历史。':'Create, run or pause tasks, add follow-up requests, and view results and history in the task board.','打开任务看板':'Open task board','刷新概览':'Refresh overview','消息':'Message','此页没有文本消息。':'No text messages on this page.',
+'任务':'Task','状态':'Status','任务状态':'Task status','打开完整看板':'Open full task board','个任务':'tasks','进行中':'In progress','最近执行':'Latest execution','操作':'Actions','查看结果摘要':'View result summary','执行详情 / 追加要求':'Execution details / follow up','打开看板':'Open board','执行会话':'Execution session','追加要求':'Follow-up request','尚无 AI 任务。打开任务看板创建第一个任务。':'No AI tasks yet. Open the task board to create one.','在任务看板中创建任务、执行或暂停任务、追加要求，并查看执行结果与历史。':'Create, run or pause tasks, add follow-up requests, and view results and history in the task board.','打开任务看板':'Open task board','刷新概览':'Refresh overview','消息':'Message','此页没有文本消息。':'No text messages on this page.',
 '请先选择设备。':'Select a device first.','请先选择执行会话。':'Select an execution session first.','请先从侧栏打开一个主管会话，再回到任务中心。':'Open a supervisor session from the sidebar, then return to the task center.','请填写设备允许的绝对工作目录。':'Enter an allowed absolute working directory on the device.','请填写任务或追加要求。':'Enter a task or follow-up request.','会话已创建。填写要求后点击发送任务。':'Session created. Enter your request, then send the task.','要求已提交，请在执行状态中查看进展。':'Request submitted. Check execution status for progress.','已请求暂停当前执行。':'Requested cancellation of the current run.','结果已读取。':'Results loaded.','请先从侧栏打开一个主管会话。':'Open a supervisor session from the sidebar first.','请填写追加要求。':'Enter a follow-up request.','追加要求已登记；运行中的任务会在当前执行结束后继续。':'Follow-up registered. Running tasks continue after the current run finishes.',
 '刷新状态':'Refresh status','在线':'Online','离线':'Offline','状态待确认':'Status unconfirmed','选择设备':'Select device','发送任务 / 追加要求':'Send task / follow up','先从侧栏打开一个主管会话，即可接收执行回报。':'Open a supervisor session from the sidebar to receive execution reports.','设备':'Device','请选择设备':'Select a device','选择已有会话，或下方新建':'Select a session or create one below',' · 执行中':' · Running','新会话工作目录':'New session working directory',' 或 ':' or ','设备允许的绝对路径':'Allowed absolute path on the device','任务内容 / 追加要求':'Task / follow-up request','描述要执行的任务，或向选中会话补充要求…':'Describe a task or add a request to the selected session…','新建执行会话':'Create execution session','暂停执行':'Pause execution','查看结果':'View results','执行结果':'Execution results','要求':'Request','提交追加要求':'Submit follow-up','取消':'Cancel','任务与结果':'Tasks and results','已选择该任务的执行会话，可在上方追加要求、暂停执行或查看结果。':'Execution session selected. Add requests, pause execution or view results above.',
 '本机会话':'Local sessions','会话数据已过期；当前状态待确认。':'Session data is stale; current status is unknown.','最近采样：':'Last observed:','会话':'Session','追加要求记录':'Follow-up history','已请求重试通知，请刷新查看送达状态。':'Notification retry requested. Refresh to check delivery.','通知送达记录':'Notification delivery','已启用':'Enabled','未就绪':'Not ready','未配置':'Not configured','会话回报':'Session report','用户通知':'User notification','重试待送达通知':'Retry pending notifications','重试会话回报':'Retry session report','重试用户通知':'Retry user notification',
@@ -4807,6 +4807,7 @@ window.__ModuleLoader__.load({
 		/** zh dictionary (key-set source of truth). */
 		const zh = {
 			"entry.label": "任务看板",
+			"entry.description": "在当前会话右侧打开完整任务看板。",
 			"board.title": "任务看板",
 			"board.close": "返回会话",
 			"board.new": "新建任务",
@@ -5308,6 +5309,7 @@ window.__ModuleLoader__.load({
 		/** en dictionary, complete against the zh key set. */
 		const en = {
 			"entry.label": "Task Board",
+			"entry.description": "Open the complete task board beside this session.",
 			"board.title": "Task Board",
 			"board.close": "Back to chat",
 			"board.new": "New Task",
@@ -14097,6 +14099,34 @@ Please report this to https://github.com/markedjs/marked.`, e) {
 				})
 			});
 		}
+		const TASK_BOARD_TAB_ID = "task-board:sidebar-right";
+		const TASK_BOARD_TAB_KIND = "task-board";
+		function TaskBoardSidebarPanel({ controller, useTabInfo, renderSlot }) {
+			const info = useTabInfo?.();
+			const visible = info?.tab.visible ?? true;
+			(0, react.useEffect)(() => { if (visible) controller.refreshHostState(); }, [controller, visible]);
+			if (!visible) return null;
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TaskBoardPanel, { controller, renderSlot });
+		}
+		function registerTaskBoardSidebarPanel(ctx, controller) {
+			if (typeof ctx.inject !== "function") return () => {};
+			const scope = ctx.inject(["sidebarRightTabs"], (inner) => {
+				const tabs = inner.get("sidebarRightTabs");
+				if (tabs === void 0 || typeof tabs.register !== "function") return;
+				const releaseType = tabs.register({
+					id: TASK_BOARD_TAB_ID,
+					kind: TASK_BOARD_TAB_KIND,
+					keepMounted: true,
+					title: () => t("board.title"),
+					guide: [{ id: TASK_BOARD_TAB_ID, order: 25, title: () => t("entry.label"), description: () => t("entry.description"), icon: TaskBoardPanelIcon }]
+				});
+				const releaseBody = ctx.slots.inject("sidebar.right.pane.tab", () => ctx.slots.register({
+					name: "sidebar.right.pane.tab", key: TASK_BOARD_TAB_ID, children: { "task-board.detail.section": { kind: "list", scope: "root" }, "task-board.card.decoration": { kind: "list", scope: "root" } }, inject: () => ({ controller })
+				}, TaskBoardSidebarPanel));
+				return () => { releaseBody?.(); releaseType?.(); };
+			});
+			return () => { scope?.dispose?.(); };
+		}
 		/**
 		* Register the board's sidebar row and center-column page.
 		*
@@ -16899,6 +16929,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
 				}));
 				try {
 					disposers.push(registerTaskBoardPanel(ctx, controller));
+					disposers.push(registerTaskBoardSidebarPanel(ctx, controller));
 					const layoutFace = ctx.get("layout");
 					if (layoutFace?.panelInfo !== void 0) {
 						const sync = () => {

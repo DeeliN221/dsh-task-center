@@ -31,7 +31,7 @@ import { mainViewSessionId } from './main-session.ts'
 import { LocalStorageTaskStore } from '../core/store.ts'
 import { hasOpenExecution } from '../core/tasks.ts'
 import { claimTaskboardApply, releaseTaskboardApply } from './apply-guard.ts'
-import { registerTaskBoardPanel } from './native-panel.tsx'
+import { registerTaskBoardPanel, registerTaskBoardSidebarPanel } from './native-panel.tsx'
 import { TaskBoardSettingsCard, TaskBoardSettingsCardController, type TaskBoardSettings } from './TaskBoardSettingsCard.tsx'
 import { en, zh, setRuntimeTranslate, type TaskBoardKey } from './locales.ts'
 import { HttpTaskBoardHostTransport } from './host-api.ts'
@@ -402,6 +402,10 @@ export function apply(ctx: ClientContext): void {
     // view state follows the user clicking another panel row.
     try {
       disposers.push(registerTaskBoardPanel(ctx, controller))
+      // The right Sidebar is optional: its scoped service injection contributes a
+      // Session tab when available and leaves the existing center panel intact
+      // when the host does not mount the right-sidebar package.
+      disposers.push(registerTaskBoardSidebarPanel(ctx, controller))
       const layoutFace = ctx.get('layout') as { panelInfo?: { subscribe(listener: () => void): () => void; getSnapshot(): { activePanelId: unknown } } } | undefined
       if (layoutFace?.panelInfo !== undefined) {
         const sync = (): void => {
