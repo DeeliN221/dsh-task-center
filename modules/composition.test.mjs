@@ -185,7 +185,7 @@ test('a taskBoard published by another row is reused instead of mounted twice', 
 });
 
 test('inject is the union of the board host services and the plugin modules', () => {
-  assert.deepEqual(inject, ['systemPrompt', 'typertGateway', 'workspaceRegistry', 'webServer', 'agents', 'commands']);
+  assert.deepEqual(inject, ['systemPrompt', 'typertGateway', 'workspaceRegistry', 'webServer', 'agents', 'commands', 'sessions', 'sessionQuery']);
   assert.ok(!inject.includes('taskBoard'), 'the plugin provides taskBoard itself');
   // The row config still accepts the board's own settings-card fields.
   assert.ok(Config.dict.enabled && Config.dict.maxSubtaskDepth && Config.dict.goalVerification);
