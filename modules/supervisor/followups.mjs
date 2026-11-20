@@ -6,6 +6,9 @@ export const MAX_FOLLOWUP_TEXT = 3800;
 const copy = value => structuredClone(value);
 const valid = value => typeof value === 'string' && value.trim() !== '' && value.length <= 512;
 const message = error => String(error?.message ?? error).slice(0, 500);
+const taskBinding = task => JSON.stringify([task.permission, task.permissionConfirmedAt, task.handover, task.parentId, task.workspaceId, task.mode, task.model, task.reasoningEffort, task.goalRun, task.skipVerification, task.reuseSession]);
+const statuses = ['waiting', 'dispatching', 'admitted', 'dispatched', 'uncertain', 'failed', 'not_delivered', 'archived', 'restore_uncertain', 'completed', 'execution_failed', 'cancelled'];
+const final = new Set(['failed', 'not_delivered', 'completed', 'execution_failed', 'cancelled']);
 
 /** DSH ToolRunContext.callId is stable; qualify it by the initiating session. */
 export function followUpRequestId(sessionId, callId) {
@@ -31,74 +34,134 @@ async function atomicSave(path, state) {
   }
 }
 
-/**
- * One active owner per statePath. getTask and rework MUST be synchronous board
- * capability calls. Board rework commits execution.rework.instructions before
- * returning; this durable marker closes the crash window between two stores.
- * Errors are visible and terminal: no automatic repeat of a refused delivery.
+export function followUpResult(row) {
+  const mode = row.observation==='unknown' && row.status==='waiting' ? 'admission_unknown' : {waiting:'queued_after_current_execution', admitted:'registered_awaiting_delivery', dispatched:'rework_original_session',
+    archived:'archived_awaiting_restore', restore_uncertain:'restore_outcome_unknown', uncertain:'delivery_outcome_unknown',
+    completed:'execution_ended', execution_failed:'execution_failed', cancelled:'execution_cancelled'}[row.status] || 'not_delivered';
+  return {ok: mode!=='admission_unknown' && ['waiting','admitted','dispatched','completed'].includes(row.status), requestId:row.id, mode,
+    sessionId:row.sessionId, baselineExecutionId:row.baselineExecutionId, executionId:row.executionId,
+    status:row.status, reason:row.reason, error:row.lastError, action:row.action, execution:row.execution,
+    acceptance:'not-assessed'};
+}
+
+/** Single host owner; serialized durable intents, board marker closes the two-store crash window.
+ * inspect is a fresh, read-only admission check. restore is ONLY called in enqueue,
+ * never by a background tick. rework must commit synchronously before returning.
  */
-export async function createFollowUpQueue({statePath, getTask, rework, now = Date.now, save = atomicSave}) {
+export async function createFollowUpQueue({statePath, getTask, rework, inspect = async () => ({status:'unknown', reason:'session preflight unavailable'}),
+  restore, guard, observeExecution = async () => ({status:'unknown'}), now = Date.now, save = atomicSave}) {
   if (!statePath || typeof getTask !== 'function' || typeof rework !== 'function') throw new TypeError('statePath, getTask and synchronous rework are required');
   let state;
   try {
     state = JSON.parse(await readFile(statePath, 'utf8'));
     if (state?.version !== 1 || !Array.isArray(state.records) || state.records.some(row =>
       !valid(row?.id) || !valid(row.taskId) || !valid(row.initiatedBy) || typeof row.instructions !== 'string' || !valid(row.baselineExecutionId)
-      || !['waiting', 'dispatching', 'dispatched', 'uncertain', 'failed'].includes(row.status))) {
-      throw new Error('invalid follow-up state; refusing to reset delivery receipts');
-    }
+      || !statuses.includes(row.status))) throw new Error('invalid follow-up state; refusing to reset delivery receipts');
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
     state = {version: 1, records: []};
   }
   let closed = false, queue = Promise.resolve();
   const persist = () => save(statePath, state);
-  const serialize = operation => {
-    const next = queue.then(operation);
-    queue = next.catch(() => {});
-    return next;
-  };
+  const serialize = operation => { const next = queue.then(operation); queue = next.catch(() => {}); return next; };
   const snapshot = () => {
-    const counts = {waiting: 0, dispatching: 0, dispatched: 0, uncertain: 0, failed: 0};
-    for (const row of state.records) if (row.status in counts) counts[row.status]++;
-    return {counts, records: copy(state.records)};
+    const counts = Object.fromEntries(statuses.map(s => [s,0]));
+    for (const row of state.records) counts[row.status]++;
+    return {counts, records:copy(state.records)};
   };
   const readTask = id => {
     const task = getTask(id);
     if (task?.then) throw new Error('getTask must be the synchronous board ledger read');
-    return task;
+    return task ? copy(task) : task;
   };
-  const matching = (task, row) => task?.executions?.find(execution =>
-    execution.rework?.instructions?.trim() === row.instructions && execution.initiatedBy === row.initiatedBy);
-  async function acknowledge(row, execution) {
-    Object.assign(row, {status: 'dispatched', executionId: execution.id, dispatchedAt: now(), lastError: undefined});
-    await persist();
+  const matching = (task, row) => task?.executions?.find(e => e.rework?.instructions?.trim() === row.instructions && e.initiatedBy === row.initiatedBy);
+  async function set(row, values) {
+    if (Object.entries(values).every(([key,value]) => JSON.stringify(row[key]) === JSON.stringify(value))) return;
+    Object.assign(row,values); await persist();
   }
-  async function fail(row, error) {
-    Object.assign(row, {status: 'failed', lastError: message(error), failedAt: now()});
-    await persist();
+  const refuse = (row, reason) => set(row,{status:'not_delivered', reason, lastError:reason, failedAt:now(), action:'核对原卡、原执行和权限；纠正后显式提交新的追加请求。'});
+  async function check(task,row) {
+    if (!task || (row.taskBinding && row.taskBinding !== taskBinding(task))) return {status:'denied',reason:'execution or permission binding changed'};
+    let result;
+    try { result = await inspect(task, copy(row)); }
+    catch(error) { result = {status:'unknown',reason:message(error)}; }
+    if (!result || !['ready','running','archived','missing','unknown','denied'].includes(result.status)) result = {status:'unknown',reason:'invalid session preflight response'};
+    if (!row.sessionId && result.sessionId) await set(row,{sessionId:result.sessionId});
+    if (row.sessionId && result.sessionId && row.sessionId !== result.sessionId) return {status:'denied',reason:'original execution session changed'};
+    if (!row.binding && result.binding) await set(row,{binding:result.binding,sessionPermission:result.sessionPermission,permissionEvents:result.permissionEvents});
+    if(row.permissionEvents && result.permissionEvents && row.permissionEvents!==result.permissionEvents) return {status:'denied',reason:'session permission binding changed'};
+    if (row.binding && result.binding && row.binding !== result.binding) return {status:'denied',reason:'execution or permission binding changed'};
+    return result;
+  }
+  async function hold(row,check) {
+    if (check.status === 'missing' || check.status === 'denied') return refuse(row,check.reason);
+    const status = check.status === 'archived' ? 'archived' : 'waiting';
+    await set(row,{status, reason:check.reason, lastError:check.status === 'running' ? undefined : check.reason,
+      observation:check.status, action:check.action, archivedSessionIds:check.archivedSessionIds});
+  }
+  async function reconcile(row,execution) {
+    let evidence;
+    try { evidence = await observeExecution(execution,copy(row)); }
+    catch(error) { evidence = {status:'unknown',reason:message(error)}; }
+    // Positive native evidence is durable; temporary/cold observation loss cannot erase it.
+    evidence={...evidence,started:evidence?.started===true || row.execution?.started===true,turnEnded:evidence?.turnEnded===true || row.execution?.turnEnded===true,blocked:evidence?.blocked===true || row.execution?.blocked===true};
+    const ended = execution.endedAt !== undefined;
+    let status = evidence?.started === true ? 'dispatched' : 'admitted';
+    if (ended) {
+      if ((evidence?.blocked === true || evidence?.cancelled === true) && evidence?.started !== true) status = 'not_delivered';
+      else if (execution.result === 'cancelled') status = 'cancelled';
+      else if (execution.result === 'succeeded') status = 'completed';
+      else if (evidence?.started === true) status = 'execution_failed';
+      else status = 'uncertain'; // A board failed result alone does not prove model execution.
+    }
+    await set(row,{status, executionId:execution.id, dispatchedAt:row.dispatchedAt ?? now(),
+      reason:evidence?.reason || (ended ? execution.error || `execution ${execution.result}; artifacts not assessed` : 'board registered execution; awaiting native delivery/step evidence'),
+      execution:{result:execution.result ?? 'pending', endedAt:execution.endedAt, started:evidence?.started === true,
+        terminationConfirmed:evidence?.terminationConfirmed === true, turnEnded:evidence?.turnEnded === true, blocked:evidence?.blocked === true},
+      ...(status === 'not_delivered' ? {failedAt:now()} : {})});
   }
   return {
     snapshot,
-    enqueue({id = randomUUID(), taskId, text, initiatedBy}) {
+    enqueue({id = randomUUID(), taskId, text, initiatedBy, restoreSessionId, authorization, source = 'follow-up'}) {
       return serialize(async () => {
         if (closed) throw new Error('follow-up queue is closed');
         if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(id || '') || !valid(taskId) || !valid(initiatedBy)) throw new Error('A valid request ID, task ID and supervisor session ID are required');
         if (typeof text !== 'string' || !text.trim() || text.trim().length > MAX_FOLLOWUP_TEXT) throw new Error(`Follow-up text must contain 1 to ${MAX_FOLLOWUP_TEXT} characters`);
-        const cleaned = text.trim();
-        const prior = state.records.find(row => row.id === id);
+        if (restoreSessionId !== undefined && (!valid(restoreSessionId) || source !== 'explicit-user-continuation')) throw new Error('恢复必须来自明确用户继续原任务的请求，并指定准确 session ID');
+        const cleaned = text.trim(), prior = state.records.find(row => row.id === id);
         if (prior) {
-          if (prior.taskId !== taskId || prior.text !== cleaned || prior.initiatedBy !== initiatedBy) throw new Error('Follow-up request ID belongs to different input');
-          return copy(prior);
+          if (prior.taskId !== taskId || prior.text !== cleaned || prior.initiatedBy !== initiatedBy || prior.restoreSessionId !== restoreSessionId || (prior.source ?? 'follow-up') !== source) throw new Error('Follow-up request ID belongs to different input');
+          return copy(prior); // replay never repeats restoration or dispatch
         }
         const task = readTask(taskId);
         if (!task || task.archivedAt !== undefined) throw new Error('Task is missing or archived');
         const execution = task.executions?.at(-1);
         if (!valid(execution?.id)) throw new Error('Task has no execution to continue');
-        const row = {id, taskId, text: cleaned, initiatedBy, status: 'waiting', createdAt: now(),
-          baselineExecutionId: execution.id, instructions: `[dsh-supervisor-follow-up:${id}]\n${cleaned}`};
+        const original = [...task.executions].reverse().find(e => valid(e.sessionId));
+        const row = {id,taskId,text:cleaned,initiatedBy,status:'waiting',createdAt:now(),source,restoreSessionId,authorization,
+          taskBinding:taskBinding(task),sessionId:original?.sessionId,baselineExecutionId:execution.id,instructions:`[dsh-supervisor-follow-up:${id}]\n${cleaned}`};
         state.records.push(row);
-        try { await persist(); } catch (error) { state.records.pop(); throw error; }
+        try {await persist();} catch(error) {state.records.pop();throw error;}
+        const preflight = await check(task,row);
+        if (restoreSessionId !== undefined && restoreSessionId !== row.sessionId) {await refuse(row,'restore target does not match the original execution session');return copy(row);}
+        if (preflight.status === 'archived' && restoreSessionId && preflight.restoreAllowed === true && typeof restore === 'function') {
+          await set(row,{status:'restore_uncertain',reason:'restore write-ahead; reconcile before any further action',restoreAttemptedAt:now()});
+          // Revalidate after the write-ahead await; never restore a retargeted card.
+          const current=readTask(taskId);
+          if (JSON.stringify(current)!==JSON.stringify(task)) {await refuse(row,'task changed before explicit restoration');return copy(row);}
+          const fresh=await check(current,row);
+          if (JSON.stringify(readTask(taskId))!==JSON.stringify(current) || fresh.status!=='archived' || fresh.restoreAllowed!==true) {
+            await refuse(row,'restore scope changed; inspect original session and ancestors manually');return copy(row);
+          }
+          const restoreFence=guard?.(readTask(taskId),{...copy(row),archivedSessionIds:fresh.archivedSessionIds,restoring:true});
+          if(restoreFence) {await refuse(row,restoreFence);return copy(row);}
+          try {await restore(restoreSessionId);}
+          catch(error) {await set(row,{lastError:message(error)});}
+          // Timeout is never retried. Fresh archive evidence may establish success.
+          const after = await check(readTask(taskId),row);
+          if (after.status === 'ready' || after.status === 'running') await set(row,{status:'waiting',reason:'explicit restoration confirmed',restoredAt:now(),archivedSessionIds:[]});
+          else await set(row,{reason:'restore outcome unresolved; inspect exact session before retrying',action:after.action,lastError:row.lastError || after.reason});
+        } else if (preflight.status !== 'ready') await hold(row,preflight);
         return copy(row);
       });
     },
@@ -108,45 +171,48 @@ export async function createFollowUpQueue({statePath, getTask, rework, now = Dat
         const occupied = new Set();
         for (const row of state.records) {
           if (closed) break;
-          if (row.status === 'dispatched' || row.status === 'failed') continue;
+          if (final.has(row.status)) continue;
+          let task;
+          try {task=readTask(row.taskId);} catch(error) {await set(row,{lastError:message(error)});continue;}
+          const admitted=matching(task,row);
+          if (admitted) {await reconcile(row,admitted);continue;}
           if (occupied.has(row.taskId)) continue;
           occupied.add(row.taskId);
-          let task;
-          try { task = readTask(row.taskId); }
-          catch (error) {
-            // An unavailable ledger cannot establish whether admission happened.
-            if (row.lastError !== message(error)) { row.lastError = message(error); await persist(); }
-            continue;
+          if (['uncertain','admitted','dispatched'].includes(row.status)) continue;
+          if (!row.taskBinding || !row.binding) {await refuse(row,'request has no original permission/execution snapshot; submit a newly authorized request');continue;}
+          if (!task || task.archivedAt !== undefined) {await refuse(row,'Task was removed or archived before follow-up delivery');continue;}
+          const baseline=task.executions.findIndex(e=>e.id===row.baselineExecutionId);
+          if (baseline < 0) {await refuse(row,'Execution history changed; cannot safely establish follow-up admission');continue;}
+          // Only our own earlier queued requests may advance this card's execution chain.
+          const foreign=task.executions.slice(baseline+1).some(e=>!state.records.some(r=>r.taskId===row.taskId && r.sessionId===row.sessionId && matching({executions:[e]},r)));
+          if (foreign) {await refuse(row,'execution changed outside this follow-up queue');continue;}
+          const preflight=await check(task,row);
+          if (row.status==='restore_uncertain') {
+            if (!['ready','running'].includes(preflight.status)) {await set(row,{reason:'restore outcome unresolved; no automatic unarchive retry',action:preflight.action});continue;}
+            await set(row,{status:'waiting',restoredAt:now(),archivedSessionIds:[]});
           }
-          const admitted = matching(task, row);
-          if (admitted) { await acknowledge(row, admitted); continue; }
-          if (row.status === 'uncertain') continue; // Non-contract async adapter: never replay blindly.
-          if (!task || task.archivedAt !== undefined) { await fail(row, 'Task was removed or archived before follow-up delivery'); continue; }
-          if (!task.executions?.some(execution => execution.id === row.baselineExecutionId)) { await fail(row, 'Execution history changed; cannot safely establish follow-up admission'); continue; }
-          if (task.executions.some(execution => execution.endedAt === undefined)) continue;
-          if (!task.executions.some(execution => execution.endedAt !== undefined && valid(execution.sessionId))) { await fail(row, 'Task has no settled execution session to continue'); continue; }
-          // Persist BEFORE calling the synchronous, commit-before-return board face.
-          row.status = 'dispatching'; row.lastAttemptAt = now();
-          await persist();
-          let dispatchError, asyncResult = false;
+          if (preflight.status!=='ready') {await hold(row,preflight);continue;}
+          if (task.executions.some(e=>e.endedAt===undefined)) {await set(row,{status:'waiting',reason:'current board execution is still open',observation:'running'});continue;}
+          // Re-read after async preflight so edits cannot slip through the await.
+          if (JSON.stringify(readTask(row.taskId))!==JSON.stringify(task)) {await set(row,{reason:'task changed during preflight; recheck required'});continue;}
+          await set(row,{status:'dispatching',lastAttemptAt:now()});
+          if (JSON.stringify(readTask(row.taskId))!==JSON.stringify(task)) {await refuse(row,'task changed before board admission');continue;}
+          const fence=guard?.(readTask(row.taskId),copy(row));
+          if(fence) {await refuse(row,fence);continue;}
+          let dispatchError,asyncResult=false;
           try {
-            const result = rework(row.taskId, row.instructions, row.initiatedBy);
-            if (result?.then) {
-              asyncResult = true;
-              Promise.resolve(result).catch(() => {});
-            }
-          } catch (error) { dispatchError = error; }
+            const result=rework(row.taskId,row.instructions,row.initiatedBy);
+            if(result?.then) {asyncResult=true;Promise.resolve(result).catch(()=>{});}
+          } catch(error) {dispatchError=error;}
           let committed;
-          try { committed = matching(readTask(row.taskId), row); }
-          catch (error) { row.status = 'uncertain'; row.lastError = message(error); await persist(); continue; }
-          if (committed) { await acknowledge(row, committed); continue; }
-          if (asyncResult) {
-            row.status = 'uncertain'; row.lastError = 'rework returned a Promise; admission cannot be safely replayed'; await persist();
-          } else await fail(row, dispatchError || 'Board returned without a durable rework execution');
+          try {committed=matching(readTask(row.taskId),row);} catch(error) {await set(row,{status:'uncertain',lastError:message(error)});continue;}
+          if(committed) {await reconcile(row,committed);continue;}
+          if(asyncResult) await set(row,{status:'uncertain',reason:'rework returned a Promise; admission cannot be safely replayed'});
+          else await refuse(row,message(dispatchError || 'Board returned without a durable rework execution'));
         }
         return snapshot();
       });
     },
-    async close() { closed = true; await queue; },
+    async close() {closed=true;await queue;},
   };
 }

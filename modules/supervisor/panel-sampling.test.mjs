@@ -118,7 +118,7 @@ test('actual apply: delivery and 3s ticks never wait for 15s local list; status 
     const routes = new Map(), tools = new Map();
     const execution = {id: 'execution', sessionId: 'worker', initiatedBy: 'owner', startedAt: Date.now()};
     const task = {id: 'task', title: 'Deliver while list hangs', status: 'running', executions: [execution]};
-    const ctx = {effect(factory) {cleanup = factory();}, get: () => ({requestRejection: () => 0}),
+    const ctx = {workspaceRegistry:{archivedSessionIds:[]}, sessions:{get:id=>id==='owner'?{id,header:{id,origin:'user'},snapshotEvents:()=>[]}:undefined}, effect(factory) {cleanup = factory();}, get: () => ({requestRejection: () => 0}),
       taskBoard: {snapshot: () => ({tasks: [task]}), subscribe(fn) {boardChanged = fn; return () => {};}, registerExtension(ext) {
         ext.start({tasks: {get: () => task}, publish() {}, registerTool(tool) {tools.set(tool.name, tool); return () => {};}});
         return () => ext.stop();

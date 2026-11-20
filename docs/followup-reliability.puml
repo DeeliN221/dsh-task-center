@@ -1,0 +1,48 @@
+@startuml
+skinparam monochrome true
+title BetterDSH follow-up admission and reconciliation candidate
+start
+:Persist stable request ID and original execution binding;
+if (Same request already recorded?) then (yes)
+  :Return existing receipt without restoration or replay;
+  stop
+endif
+:Fresh native session roster, archive lineage and permission checks;
+if (Original or ancestor archived?) then (yes)
+  if (Explicit current user authorization and exact original only?) then (yes)
+    :Persist restore intent and recheck scope;
+    :Official workspace unarchiveSession;
+    :Read-only reconcile after timeout; never retry restoration;
+  else (no)
+    :Archived; await manual scope review;
+    stop
+  endif
+endif
+if (Missing, changed binding or unknown?) then (yes)
+  :No admission; return reason and corrective action;
+  stop
+endif
+if (Original execution still running?) then (yes)
+  :Keep durable intent until idle; recheck before dispatch;
+endif
+:Persist dispatch intent and final synchronous binding fence;
+:Board rework synchronously registers durable execution marker;
+:Registration awaiting native delivery evidence;
+:Read native inbox identity, matching turn and model step;
+if (Blocked before step?) then (yes)
+  :Not delivered;
+else (no)
+  :Observed execution or unknown; preserve positive evidence;
+endif
+:Reconcile terminal board outcome;
+fork
+  :Chat receipt check without prompting;
+  :Archived recipient stays archived;
+  :Unknown send stays uncertain without replay;
+fork again
+  :Independent push receipt and retry;
+end fork
+:Artifact acceptance remains not assessed;
+:Cancelled record or ended turn does not prove background termination;
+stop
+@enduml
