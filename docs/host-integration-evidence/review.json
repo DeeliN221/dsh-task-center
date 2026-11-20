@@ -1,0 +1,12 @@
+{
+  "agentId": "f7043c57-f939-4ba8-8345-9af9aeecbf9c",
+  "mode": "read-only",
+  "reviewedRun": "run-06",
+  "result": "scope accurate; tighten marker-message idempotence labels",
+  "finalAction": "labels narrowed; final run-07 passed with same service composition",
+  "notClaimed": [
+    "deployed Host E2E",
+    "resume auto-drives pending queue",
+    "exactly-once arbitrary model/tool effects"
+  ]
+}

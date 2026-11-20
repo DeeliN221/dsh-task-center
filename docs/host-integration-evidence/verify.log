@@ -1,0 +1,4 @@
+PASS cold-receipt-reconciles-without-prompt-or-activation
+PASS process-restart-followup-idempotence
+PASS native-workspace-state-survives-restart
+PASS second-restart-no-duplicate-marker-messages

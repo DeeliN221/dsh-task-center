@@ -1,0 +1,31 @@
+{
+  "unit": {
+    "name": "workspace",
+    "version": 2
+  },
+  "global": {
+    "initialized": true,
+    "workspaceIds": [
+      "decfef27-6d1b-43a7-8992-16e056d2a54c"
+    ],
+    "archivedSessionIds": [
+      "session-integration-unrelated"
+    ],
+    "pinnedSessionIds": []
+  },
+  "tables": {
+    "workspaces": {
+      "decfef27-6d1b-43a7-8992-16e056d2a54c": {
+        "path": "/data/workspace/state/betterdsh-20261120/task-runtime/host-integration/run-07/workspace",
+        "title": "isolated host integration",
+        "sessionIds": [
+          "session-integration-unrelated",
+          "session-integration-owner",
+          "session-integration-worker"
+        ],
+        "createdAt": "2026-11-20T15:23:34.123Z",
+        "updatedAt": "2026-11-20T15:23:34.260Z"
+      }
+    }
+  }
+}

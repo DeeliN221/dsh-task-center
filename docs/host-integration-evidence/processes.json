@@ -1,0 +1,23 @@
+[
+  {
+    "phase": "prepare",
+    "pid": 19658,
+    "code": 73,
+    "signal": null,
+    "expectedExit": 73
+  },
+  {
+    "phase": "restart",
+    "pid": 19671,
+    "code": 0,
+    "signal": null,
+    "expectedExit": 0
+  },
+  {
+    "phase": "verify",
+    "pid": 19682,
+    "code": 0,
+    "signal": null,
+    "expectedExit": 0
+  }
+]

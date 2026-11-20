@@ -1,0 +1,5 @@
+PASS cold-receipt-reconciles-without-prompt-or-activation
+PASS process-restart-followup-idempotence
+PASS native-workspace-state-survives-restart
+PASS native-pending-reloaded-and-consumed-after-explicit-wake
+PASS chat-and-push-independent-receipts
