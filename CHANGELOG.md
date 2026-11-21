@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.2.11-betterdsh.2 — 2026-11-21 (candidate, not deployed)
+## 0.2.11-betterdsh.3 — 2026-11-21 (candidate, not deployed)
+
+- Initialize asynchronous consumers in a native Cordis child injection after publishing taskBoard. Real Host loading of intermediate .2 exposed the missing service dependency; preserve that failed artifact and log.
+
+## 0.2.11-betterdsh.2 — 2026-11-21 (superseded intermediate, not deployed)
 
 - Align the owning Schemastery dependency with the embedded board's ^3.19.0 requirement.
 - Declare the board's actual Cordis/dsh-llm/dsh-tools external imports as owning package peers.
