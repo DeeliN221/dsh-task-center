@@ -1,0 +1,105 @@
+{
+  "status": "pass",
+  "level": "actual-vendored-board-ledger-runner-plus-native-services",
+  "pid": 755,
+  "checks": [
+    {
+      "name": "baseline-settled-by-real-board-runner",
+      "status": "pass",
+      "evidence": {
+        "taskId": "synthetic-board-card",
+        "sessionId": "session-board-d57248ad-80ca-43ce-8eed-c46cd37e68b9",
+        "execution": {
+          "id": "051420ff-a308-45d2-ad1f-b002f8c91ccf",
+          "sessionId": "session-board-d57248ad-80ca-43ce-8eed-c46cd37e68b9",
+          "startedAt": 1795225114911,
+          "endedAt": 1795225115826,
+          "result": "succeeded",
+          "runGroupId": "ad4234cf-24b8-4528-a9f1-1c3c9207d923",
+          "initiatedBy": "session-board-synthetic-initiator",
+          "verification": {
+            "contract": {
+              "enabled": false,
+              "modelSource": "inherit",
+              "route": {
+                "provider": "local-board-integration",
+                "model": "deterministic"
+              },
+              "preset": "coding",
+              "threshold": 0.65
+            },
+            "attempts": [],
+            "applicability": "disabled"
+          },
+          "ownResult": "succeeded",
+          "summary": {
+            "text": "Synthetic board execution completed.",
+            "seq": 9
+          }
+        }
+      }
+    },
+    {
+      "name": "followup-real-registration-to-original-native-step-and-settlement",
+      "status": "pass",
+      "evidence": {
+        "sessionId": "session-board-d57248ad-80ca-43ce-8eed-c46cd37e68b9",
+        "execution": {
+          "id": "e6ffcc4e-b1b2-4847-9e8f-fc3ccf349c1a",
+          "sessionId": "session-board-d57248ad-80ca-43ce-8eed-c46cd37e68b9",
+          "startedAt": 1795225116143,
+          "endedAt": 1795225116804,
+          "result": "succeeded",
+          "rework": {
+            "instructions": "[dsh-supervisor-follow-up:board-integration-followup]\nContinue this exact synthetic original session."
+          },
+          "runGroupId": "06e0a2bc-a4cb-460b-9e30-87d3104eb692",
+          "initiatedBy": "session-board-synthetic-initiator",
+          "verification": {
+            "contract": {
+              "enabled": false,
+              "modelSource": "inherit",
+              "route": {
+                "provider": "local-board-integration",
+                "model": "deterministic"
+              },
+              "preset": "coding",
+              "threshold": 0.65
+            },
+            "attempts": [],
+            "applicability": "disabled"
+          },
+          "ownResult": "succeeded",
+          "summary": {
+            "text": "Synthetic board execution completed.",
+            "seq": 17
+          }
+        },
+        "messageSeq": 16,
+        "stepSeq": 15,
+        "endSeq": 19
+      }
+    },
+    {
+      "name": "same-request-replay-and-queue-reopen-no-extra-execution",
+      "status": "pass",
+      "evidence": {
+        "before": {
+          "executions": 2,
+          "events": 20,
+          "prompts": 2,
+          "providers": 2
+        },
+        "after": {
+          "executions": 2,
+          "events": 20,
+          "prompts": 2,
+          "providers": 2
+        },
+        "sessionCreates": 1
+      }
+    }
+  ],
+  "manualOutcomeWrites": false,
+  "fullHostE2E": false
+}

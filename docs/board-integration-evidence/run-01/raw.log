@@ -1,0 +1,9 @@
+TypeError: Cannot read properties of undefined (reading 'trim')
+    at createTask (file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/vendor/task-board/lib/index.js:1094:34)
+    at applyCreateTask (file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/vendor/task-board/lib/index.js:3199:13)
+    at HostTaskLedger.apply (file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/vendor/task-board/lib/index.js:5175:20)
+    at HostTaskLedger.applyRequest (file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/vendor/task-board/lib/index.js:4827:16)
+    at TaskBoardHostService.applyBoardAction (file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/vendor/task-board/lib/index.js:8588:30)
+    at TaskBoardHostService.apply (file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/vendor/task-board/lib/index.js:8577:38)
+    at Object.apply (file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/vendor/task-board/lib/index.js:12494:49)
+    at file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/scripts/board-integration.mjs:116:30

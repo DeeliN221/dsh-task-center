@@ -1,0 +1,19 @@
+{
+  "executable": "/usr/local/bin/node",
+  "args": [
+    "--import",
+    "./modules/supervisor/test-support/register.mjs",
+    "scripts/board-integration.mjs",
+    "/data/workspace/state/betterdsh-20261120/task-runtime/board-integration/run-01"
+  ],
+  "cwd": "/data/workspace/state/betterdsh-20261120/task-runtime/repo",
+  "env": {
+    "DSH_HOME": "/data/workspace/state/betterdsh-20261120/task-runtime/board-integration/run-01/home",
+    "TMPDIR": "/data/workspace/state/betterdsh-20261120/task-runtime/board-integration/run-01/tmp",
+    "DSH_TEST_MODULE_ROOT": "/app/runtime/node_modules/.pnpm/node_modules"
+  },
+  "pid": 31729,
+  "code": 1,
+  "signal": null,
+  "processAbsent": true
+}
