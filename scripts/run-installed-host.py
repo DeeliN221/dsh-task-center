@@ -14,6 +14,7 @@ class Mock(http.server.BaseHTTPRequestHandler):
 mock=http.server.ThreadingHTTPServer(('127.0.0.1',0),Mock);threading.Thread(target=mock.serve_forever,daemon=True).start()
 settings=root/'home/supervisor/settings.json';settings.parent.mkdir(parents=True,exist_ok=True)
 settings.write_text(json.dumps({'ntfy':{'url':f'http://127.0.0.1:{mock.server_port}/','topic':'synthetic-only'},'remoteMachines':[],'coordination':{'enabled':False}}))
+routes=root/'home/cron/notify-routes.json';routes.parent.mkdir(parents=True,exist_ok=True);routes.write_text(json.dumps({'routes':{}}))
 with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
 origin=f'http://127.0.0.1:{port}'
 env={k:v for k,v in os.environ.items() if k in ['PATH','LANG','TZ','NODE_EXTRA_CA_CERTS']}
@@ -51,8 +52,11 @@ try:
  # A genuine second status read exercises the installed persistent notification outbox.
  with op.open(origin+'/plugins/dsh-task-center/state',timeout=10) as r:after=json.load(r)
  (evidence/'http-after.json').write_text(json.dumps(after,indent=2))
- assert len(requests)==2,{'mockNotifications':len(requests)}
- assert len(set(x['message'] for x in requests))==2,'duplicate notification delivery'
+ assert len(requests)==3,{'mockNotifications':len(requests)}
+ records=after['supervisor']['notifications']['records']
+ assert len(records)==3 and len({x['executionId'] for x in records})==3
+ assert all(x['push']['status']=='sent' and x['push']['attempts']==1 and x['chat']['status']=='archived' for x in records)
+ assert {x['push']['receipt'] for x in records}=={'mock-1','mock-2','mock-3'},'execution receipt mismatch'
  success=True
 finally:
  p.terminate()
