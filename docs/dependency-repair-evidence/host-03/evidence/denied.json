@@ -1,0 +1,12 @@
+{
+  "ok": false,
+  "requestId": "follow-up-9b307b8eba5e1a4e2bbdff6428981ff739a90d11",
+  "mode": "archived_awaiting_restore",
+  "sessionId": "session-200007a8-186f-45e6-a299-95f0892c38f7",
+  "baselineExecutionId": "14fdb8f0-4b1e-47af-bbaa-ff48dd0e0230",
+  "status": "archived",
+  "reason": "original session is archived",
+  "error": "original session is archived",
+  "action": "归档阻断：session-200007a8-186f-45e6-a299-95f0892c38f7。仅明确继续原任务时可指定原会话恢复；祖先必须单独人工核对。",
+  "acceptance": "not-assessed"
+}

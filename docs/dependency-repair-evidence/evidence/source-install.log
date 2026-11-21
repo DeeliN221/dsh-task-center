@@ -1,0 +1,28 @@
+Progress: resolved 0, reused 0, downloaded 1, added 0
+Progress: resolved 0, reused 0, downloaded 8, added 0
+[WARN] Tarball download average speed 9 KiB/s (size 11 KiB) is below 50 KiB/s: https://registry.npmjs.org/@deepseek-ai/dsh-timeout/-/dsh-timeout-0.2.2-rc.1.tgz (GET)
+Update available! 12.18.0 → 12.21.0.
+Changelog: https://pnpm.io/v/12.21.0
+To update, run: curl -fsSL https://get.pnpm.io/install.sh | sh -
+Progress: resolved 0, reused 0, downloaded 13, added 0
+Packages are hard linked from the content-addressable store to the virtual store.
+  Content-addressable store is at: /data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/store/v11
+  Virtual store is at:             node_modules/.pnpm
+Progress: resolved 0, reused 0, downloaded 17, added 0
+Progress: resolved 1, reused 0, downloaded 21, added 0
+Progress: resolved 22, reused 0, downloaded 23, added 21
+Packages: +22
+++++++++++++++++++++++
+Progress: resolved 22, reused 0, downloaded 23, added 22, done
+
+dependencies:
++ @deepseek-ai/cordis 4.1.0
++ @deepseek-ai/dsh-llm 0.2.2-rc.1
++ @deepseek-ai/dsh-tools 0.2.2-rc.1
++ @deepseek-ai/schemastery 3.19.0
++ react 18.3.1
+
+devDependencies:
++ semver 7.8.6
+
+Done in 10.8s using pnpm v12.18.0

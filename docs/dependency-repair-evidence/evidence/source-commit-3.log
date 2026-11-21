@@ -1,0 +1,4 @@
+[fix/followup-archive-reconciliation-20261120 26311c8] fix(host): initialize board consumers in injected child lifecycle
+ 6 files changed, 147 insertions(+), 5 deletions(-)
+ create mode 100644 scripts/installed-host-fixture.mjs
+ create mode 100644 scripts/run-installed-host.py

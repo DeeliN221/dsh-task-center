@@ -1,0 +1,366 @@
+[
+  {
+    "path": "evidence/before.json",
+    "sha256": "63ad124041f464dd51995d51d575b4b7138069f7459905df99fcf3b0acd89f21"
+  },
+  {
+    "path": "evidence/bundle-verify-3.json",
+    "sha256": "78a8bcdbc573a0d9eed8eef8021fadd5e37073b1140aad733a33555b37469ca6"
+  },
+  {
+    "path": "evidence/bundle-verify.json",
+    "sha256": "0fcc694acbc1fa8ffc1c57474b2e9f9dc5731ee423e5f6dbe2e382d6b950339b"
+  },
+  {
+    "path": "evidence/esm-resolution.json",
+    "sha256": "373a1c999b8f1af8eb79b56aeb4756b60df88e7af2f9b8f384ce2a9685861def"
+  },
+  {
+    "path": "evidence/final-esm-resolution.json",
+    "sha256": "2b5f6b41529e4b51d5d7be82e5cc0bb3e4c4738443f6a3b04ddd712482318720"
+  },
+  {
+    "path": "evidence/final-fresh-install.log",
+    "sha256": "402762aab7845c9cce0b1a725b4c170ef53c1039a0373f5f5cf5c9b7b1177869"
+  },
+  {
+    "path": "evidence/final-installed-closure.json",
+    "sha256": "19452bd036c9b93f344ddb3c1cd87bb86db40f291495d02070cfbf1c6e7b4803"
+  },
+  {
+    "path": "evidence/final-tarball-source-match.json",
+    "sha256": "cebf3bb31231f3639abe1aaedc2caba049717bcada85be5b5011a1092b313b40"
+  },
+  {
+    "path": "evidence/fresh-install-3.log",
+    "sha256": "00408ad24c60b766f22c1cdfa2a11751078cfed8116a6f69b731625f37d93ab6"
+  },
+  {
+    "path": "evidence/fresh-install.log",
+    "sha256": "f1db46cf08e10ffff844294d48e49692041e0e5e9ec2e536c7581b7c8977afab"
+  },
+  {
+    "path": "evidence/host-launch-01.log",
+    "sha256": "c27cde7938d4f61c76dd02efbb07d7348310b448fecc043ed099545487cd5296"
+  },
+  {
+    "path": "evidence/host-launch-02.log",
+    "sha256": "be40b98b095e8fcf135071a785cc7befae16fab2c7b9e30ca0ef2d8b4fa89752"
+  },
+  {
+    "path": "evidence/host-launch-03.log",
+    "sha256": "7e6e77bb8a961755a9af65f104c8575407b5339224deaa72b8dae554a1186d5b"
+  },
+  {
+    "path": "evidence/host-launch-04.log",
+    "sha256": "2f063bee916cac85005a52535ed952c3aa59d7c93bb9477b5eacb03d0f4b70cf"
+  },
+  {
+    "path": "evidence/host-launch-05.log",
+    "sha256": "92abaa94d39586d7b039fa0e4e555a9e614e83f7028404a2255385433e8d9944"
+  },
+  {
+    "path": "evidence/host04-closure.json",
+    "sha256": "4716c219327e549e9e5d6109f46779a684791e9d1d604185f384db96196c4a7e"
+  },
+  {
+    "path": "evidence/host04-install.log",
+    "sha256": "b33dbcd3bc2ba561cba70a1d87169a3015d503a5abfbf50231adbb4e3986ad2c"
+  },
+  {
+    "path": "evidence/host05-closure.json",
+    "sha256": "80c81d489df9fa7b0d23d4592adf5743a2090b9f485a43a2a215d64aa621692a"
+  },
+  {
+    "path": "evidence/host05-install.log",
+    "sha256": "0ea5487264180be03beb974e2a51b12d1aec8883da3b712ef4af7340a27a12d2"
+  },
+  {
+    "path": "evidence/installed-closure-3.json",
+    "sha256": "df4d418420411d9d213d207ab22a0a12dfa7bfcb9cefa5e36883f06da1e7557b"
+  },
+  {
+    "path": "evidence/installed-closure.json",
+    "sha256": "d0dc8fb6482c7a4b63fbecb66dba267d51d69de0dc12a61383278470a3e3ea5d"
+  },
+  {
+    "path": "evidence/pack-3.json",
+    "sha256": "81ec570e0360b1b3af1a4b2e1bfcc3e8eb2f9fdb3615057aebdc733c1d9a6d1e"
+  },
+  {
+    "path": "evidence/pack.json",
+    "sha256": "d24922a5fd3bcc49f7f25bcea3e668f21d833ba30e6193d065d1ec000623da8e"
+  },
+  {
+    "path": "evidence/session-admission-tests.tap",
+    "sha256": "5afd9e320c91e1adc17d4cb423dee39893945f60eac5b8432c21c9feee811369"
+  },
+  {
+    "path": "evidence/source-closure.json",
+    "sha256": "2abb28de5e100d6f971339de76dfdcd5480ef1e3a9703a18c9eed1f9d3d2392d"
+  },
+  {
+    "path": "evidence/source-commit-3.log",
+    "sha256": "fa0b3889f6fe94ac5b737a12694ec37a040cea4af67438c961220141adea77c8"
+  },
+  {
+    "path": "evidence/source-commit.log",
+    "sha256": "aef3c9794def00e2b7a473a9e8f1d713b197c45675928a6819d4f507148700af"
+  },
+  {
+    "path": "evidence/source-install.log",
+    "sha256": "b6952fbb966315e2c47da50c368c86aa852b4281f91a6f6a8cf28c712a6f1eff"
+  },
+  {
+    "path": "evidence/targeted-tests.tap",
+    "sha256": "ed332ca220d432b70d793bae0d3be46112ac9bdadacb6ac7b71daba7b23f4c6c"
+  },
+  {
+    "path": "evidence/vendor-source.json",
+    "sha256": "ef087042379b2b292b0cdeb780f3cb4af1669e1e7cf46c1fd9135f6e74e268a0"
+  },
+  {
+    "path": "host-01/evidence/cleanup.json",
+    "sha256": "e5a4107af8547e6559447df9220c4832dda214fcdfc4afa3b1723ce177030f8c"
+  },
+  {
+    "path": "host-01/evidence/mock-notifications.json",
+    "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  {
+    "path": "host-01/evidence/process.json",
+    "sha256": "34ec8451407e30a11561e6a65fd21900987e0ee8eebb5bd0a4d31e37a321a38a"
+  },
+  {
+    "path": "host-01/evidence/startup.log",
+    "sha256": "1e50c5edf09c4b0ffcf717b24965d7eefab8df2c4f42f0e19a1d785fbf73e11e"
+  },
+  {
+    "path": "host-02/evidence/admitted.json",
+    "sha256": "f858e3473b396751b52e1fe154093b6bced17dddada2f64f289bbe10b0596053"
+  },
+  {
+    "path": "host-02/evidence/cleanup.json",
+    "sha256": "e2a07641e3d94f49dfbecc22af0c75dacbf0da6cb3dbf8545ac2cc0f8c2fecbd"
+  },
+  {
+    "path": "host-02/evidence/denied.json",
+    "sha256": "20802f73aa7c3ab8251cad17525ea512ed9f01852dcfd920ada9db48250cd03b"
+  },
+  {
+    "path": "host-02/evidence/host-result.json",
+    "sha256": "23c25a6b81856645a23f232d07aaa2262462c7e2b1d0373d9012cf80d6f54e03"
+  },
+  {
+    "path": "host-02/evidence/http-run.json",
+    "sha256": "9c0ee6feb1d6f7f12c00f35fc47c7de74ceb7d555e640f271f078211b8abc552"
+  },
+  {
+    "path": "host-02/evidence/http-state.json",
+    "sha256": "4029dc20515e113a67fb1d976318f5e59c40df43c3b03fa721e00a872aa675d6"
+  },
+  {
+    "path": "host-02/evidence/mock-notifications.json",
+    "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  {
+    "path": "host-02/evidence/process.json",
+    "sha256": "e3160bfd4965d03f71e4df00f741dd5b4d236a08ed8e2d135a9a86a8bd88d356"
+  },
+  {
+    "path": "host-02/evidence/startup.log",
+    "sha256": "3cda7660e1a70684668e73b653f528c191c5001d9ce3c8eda06ac6db60de333e"
+  },
+  {
+    "path": "host-03/evidence/admitted.json",
+    "sha256": "924c7e80dee286ba47cc4603f4edf0a4188d612acfd69539ed34971affa82012"
+  },
+  {
+    "path": "host-03/evidence/board.json",
+    "sha256": "09ee7871ba9d7f4b553478764683de5b4eab1a3eeb082a6a5e4d0ef254790c3a"
+  },
+  {
+    "path": "host-03/evidence/cleanup.json",
+    "sha256": "7a76663e057945e46b3c58ba9083d2a25e730e4b8b8abd41dc97a400ab9078c4"
+  },
+  {
+    "path": "host-03/evidence/denied.json",
+    "sha256": "8a68e90895f9c1301564e68699842dbc34221684030cf30761ac866c0a8843ae"
+  },
+  {
+    "path": "host-03/evidence/gateway-calls.json",
+    "sha256": "f848af1fa45d52f68967be9cdb664265effc8090b478bf27f04982fa5075ef8e"
+  },
+  {
+    "path": "host-03/evidence/host-result.json",
+    "sha256": "53290a27d4ec7e867504419b6257cc4bd8cd9df615353688d666c8815c629cd6"
+  },
+  {
+    "path": "host-03/evidence/http-after.json",
+    "sha256": "90918979c6efadd01fe6be14219d64ca5d9cec420e7f4be1b1d4fca84dbe6a78"
+  },
+  {
+    "path": "host-03/evidence/http-run.json",
+    "sha256": "3864d5a1c2c7c197f1467ac5908eb524b3cd864cbf582c6c1508bea3ee9efe0c"
+  },
+  {
+    "path": "host-03/evidence/http-state.json",
+    "sha256": "a32b7f836ca224c7fb37b52fca9336178cd5564b328a46324a9bb0e143a9bfa1"
+  },
+  {
+    "path": "host-03/evidence/mock-notifications.json",
+    "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  {
+    "path": "host-03/evidence/native-events.json",
+    "sha256": "0f7152c8a66429e91c4a032a6c23e8a7ed3c068cda9c7258c18c3e5d70ac3bc4"
+  },
+  {
+    "path": "host-03/evidence/process.json",
+    "sha256": "1b0782c308a1ab352d054017b25c6f0314cf92e7f83fa6ba42a1ec1a017aed8c"
+  },
+  {
+    "path": "host-03/evidence/settlements.json",
+    "sha256": "af467e26ef19e015e4dbe6cff089215db2858941a1cca57173757b7d4a4d60a1"
+  },
+  {
+    "path": "host-03/evidence/startup.log",
+    "sha256": "d2221dbf96f9e77e672d5602af9e4f2b0dee9e9949b58bb4d0eee2708ceeacab"
+  },
+  {
+    "path": "host-03/evidence/supervisor-state.json",
+    "sha256": "9b2e3c69574abfea29fadbc8eccee3a98dd7e75f762e03f12d0309a6f5bea87c"
+  },
+  {
+    "path": "host-04/evidence/admitted.json",
+    "sha256": "26bfdf3416fe0f08b1121d097942a3d95e750979dafdd2c6c14a3fb736965ae0"
+  },
+  {
+    "path": "host-04/evidence/board.json",
+    "sha256": "84c764df580d5aab3360a6cce30a217f442e1fc3c9f0a729a59ef4a3979fedae"
+  },
+  {
+    "path": "host-04/evidence/cleanup.json",
+    "sha256": "1d8f4991d384a87fcfc7de12df7b742cd4462fd122aadaa470102badcdb63a98"
+  },
+  {
+    "path": "host-04/evidence/denied.json",
+    "sha256": "57f7c76688d32dc869fd129c48871781f6ab2a8737ca3a7ee5bb0aa4ef416ee2"
+  },
+  {
+    "path": "host-04/evidence/gateway-calls.json",
+    "sha256": "9a646ff37f369097f42a7bb44c5e448ebe163746451c53063cb820e4048da4d9"
+  },
+  {
+    "path": "host-04/evidence/host-result.json",
+    "sha256": "49d72cac22cc7f89edf193021caa9bc7fb05856770953bffa79dac74d842b253"
+  },
+  {
+    "path": "host-04/evidence/http-after.json",
+    "sha256": "912a961a6486b801580d247deec30e8d4b4c11a3a5c370619c71761d25e4593b"
+  },
+  {
+    "path": "host-04/evidence/http-run.json",
+    "sha256": "8b50d70669d80838bc418b418f657bab9419abf628b98c32d08ce3e3f9aae54b"
+  },
+  {
+    "path": "host-04/evidence/http-state.json",
+    "sha256": "61f087173e3570f9b205ec292da6ed627a108a62f7256c37d2e8ce28f9c8bd49"
+  },
+  {
+    "path": "host-04/evidence/mock-notifications.json",
+    "sha256": "159acb6aaac937a721d0d200cab3484b5e23f9c1fac83bec2e42977cccf1cb33"
+  },
+  {
+    "path": "host-04/evidence/native-events.json",
+    "sha256": "e4e3e0121b28b0412736371a47de9aac357f305243903f9c42ac03942ddbd38c"
+  },
+  {
+    "path": "host-04/evidence/process.json",
+    "sha256": "fd3a9cae05655f41aa2613b6b47f46e3cfddda7f7fa5a25ad39d2daaf82e75e3"
+  },
+  {
+    "path": "host-04/evidence/settlements.json",
+    "sha256": "25704324f6b84b450a8b3ac0a59d35dbae087e3cdf637903790b31e789a99aa0"
+  },
+  {
+    "path": "host-04/evidence/startup.log",
+    "sha256": "0eb8b03e6e12a25916173e20fc55f122b0134d5a88695901858b2a9d3d1f7ad8"
+  },
+  {
+    "path": "host-04/evidence/supervisor-state.json",
+    "sha256": "9c4c75a4612a8e3c054a70f2ca454225a5f804d76d178277704428b0666df0ad"
+  },
+  {
+    "path": "host-05/evidence/admitted.json",
+    "sha256": "20c91e8ec3124487bbc9a855f92032f3bbedf7d577fd6d126bc2f54a1dbc254d"
+  },
+  {
+    "path": "host-05/evidence/board.json",
+    "sha256": "57f5e384d155001f0604cb2991f96a1d62e485d852083aa99c54b95a29d7bbe5"
+  },
+  {
+    "path": "host-05/evidence/cleanup.json",
+    "sha256": "3bb49efd09ab28c4d69a4b85814ef005b914152b81360ed72130d5e1aafd604c"
+  },
+  {
+    "path": "host-05/evidence/denied.json",
+    "sha256": "fc8afb96c5d04765a173a9ad79c53595c476a263f03ec786df3eb7430d6c2d33"
+  },
+  {
+    "path": "host-05/evidence/gateway-calls.json",
+    "sha256": "bf891b71566e476f3ec0bd83edd474b833e113838a4f1e607ebf556fbeaa8f8c"
+  },
+  {
+    "path": "host-05/evidence/host-result.json",
+    "sha256": "590a5cdf1d9eeb2548c4933449cc7ea9667632023d906fed6339ff73701f9365"
+  },
+  {
+    "path": "host-05/evidence/http-after.json",
+    "sha256": "307964ab86c035da33325cd88c0587b7dc16cef1249fc7a1ec043cc5ec54ff71"
+  },
+  {
+    "path": "host-05/evidence/http-run.json",
+    "sha256": "86f99f5135e757f4b17996f2ebeac5ebe08740f6a7eda9af72737779fc17991c"
+  },
+  {
+    "path": "host-05/evidence/http-state.json",
+    "sha256": "639f96efdc268cc2775278c50ca83f23c9e38e7d956c97e7e291bcff67776a6c"
+  },
+  {
+    "path": "host-05/evidence/mock-notifications.json",
+    "sha256": "9a472ac931153a7b079afcfe923f49bb46c8ec96a5edcdaeb67b44c223b67532"
+  },
+  {
+    "path": "host-05/evidence/native-events.json",
+    "sha256": "cf5a18af94043e7b3855d4081ea6313a905222d7fbcf46afaa7b383ff9e82cd3"
+  },
+  {
+    "path": "host-05/evidence/process.json",
+    "sha256": "3afa3f08c668aee7acc7a91b8df9460cdb1b0d62ec601aaef7c0613291abdbf0"
+  },
+  {
+    "path": "host-05/evidence/settlements.json",
+    "sha256": "894466de74037235d00d142606361430b77b2657e7e33bd7ef8c19dc46bd7102"
+  },
+  {
+    "path": "host-05/evidence/startup.log",
+    "sha256": "5e4b60cbe407aa6b5e138b75c4ba1c2c98c449fbe3330626c63742186cdc4bd9"
+  },
+  {
+    "path": "host-05/evidence/supervisor-state.json",
+    "sha256": "f7fa21dc77aee15615883a76a866c62c410ca60a8f2bb533d1b0bda575188555"
+  },
+  {
+    "path": "locks/installed-package.json",
+    "sha256": "a1a9690788591372b7e5a4f50b829919f45ec9c6222d31edd8d7b2770fd1de30"
+  },
+  {
+    "path": "locks/installed-pnpm-lock.yaml",
+    "sha256": "ec9bc1217917544050273ca41af776e4783e37b073dc0ac943c95c2c47d20548"
+  },
+  {
+    "path": "locks/source-pnpm-lock.yaml",
+    "sha256": "e62b6a606ff997be26b707b1c9aaa9d4f422b61df8211985aa3d4ebe7c099fb8"
+  }
+]

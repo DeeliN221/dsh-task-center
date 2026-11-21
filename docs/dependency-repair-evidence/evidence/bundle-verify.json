@@ -1,0 +1,146 @@
+{
+  "root": "/data/workspace/state/betterdsh-20261120/task-runtime/repo",
+  "ok": true,
+  "summary": {
+    "total": 22,
+    "passed": 22,
+    "failed": 0
+  },
+  "checks": [
+    {
+      "group": "package.json",
+      "id": "pkg.name",
+      "ok": true,
+      "detail": "name=\"dsh-task-center\""
+    },
+    {
+      "group": "package.json",
+      "id": "pkg.version",
+      "ok": true,
+      "detail": "version=0.2.11-betterdsh.2"
+    },
+    {
+      "group": "package.json",
+      "id": "pkg.private",
+      "ok": true,
+      "detail": "private=false (must be false)"
+    },
+    {
+      "group": "package.json",
+      "id": "pkg.icon",
+      "ok": true,
+      "detail": "icon=./icon.svg"
+    },
+    {
+      "group": "package.json",
+      "id": "pkg.exports",
+      "ok": true,
+      "detail": "exports=. ./client ./package.json ./icon ./locale/*.json"
+    },
+    {
+      "group": "package.json",
+      "id": "pkg.files",
+      "ok": true,
+      "detail": "files covers lib modules client vendor locale scripts cordis.patch.yml"
+    },
+    {
+      "group": "package.json",
+      "id": "pkg.engines.dsh",
+      "ok": true,
+      "detail": "engines.dsh=>=0.2.2-rc.1 <0.3.0-0"
+    },
+    {
+      "group": "package.json",
+      "id": "pkg.dsh.bundle.patch",
+      "ok": true,
+      "detail": "dsh.bundle.patch=./cordis.patch.yml"
+    },
+    {
+      "group": "package.json",
+      "id": "pkg.dsh.manifestVersion",
+      "ok": true,
+      "detail": "dsh.manifestVersion=1 (expected 1)"
+    },
+    {
+      "group": "cordis.patch.yml",
+      "id": "patch.single-insert",
+      "ok": true,
+      "detail": "insert rows=1 (expected 1)"
+    },
+    {
+      "group": "cordis.patch.yml",
+      "id": "patch.insert-id",
+      "ok": true,
+      "detail": "insert id=\"dsh-task-center\" (expected dsh-task-center)"
+    },
+    {
+      "group": "cordis.patch.yml",
+      "id": "patch.no-legacy-id",
+      "ok": true,
+      "detail": "occurrences of ui-task-board=0 (expected 0)"
+    },
+    {
+      "group": "client",
+      "id": "client.loader-calls",
+      "ok": true,
+      "detail": "__ModuleLoader__.load( calls=3 (expected 3)"
+    },
+    {
+      "group": "client",
+      "id": "client.module-ids",
+      "ok": true,
+      "detail": "ids=dsh-session-links-navigation + dsh-task-center + @linxin666/dsh-client-ui-task-board"
+    },
+    {
+      "group": "client",
+      "id": "client.not-esm",
+      "ok": true,
+      "detail": "starts with \"(() => {\\n  // client/src\""
+    },
+    {
+      "group": "host",
+      "id": "host.entry-exists",
+      "ok": true,
+      "detail": "lib/index.mjs 7574 bytes"
+    },
+    {
+      "group": "host",
+      "id": "host.mounts-vendor-board",
+      "ok": true,
+      "detail": "lib/index.mjs references vendor-board; lib/vendor-board.mjs present"
+    },
+    {
+      "group": "host",
+      "id": "host.provides-taskboard-once",
+      "ok": true,
+      "detail": "taskBoard published by the vendored board host mounted from lib/index.mjs (no literal provide in lib/)"
+    },
+    {
+      "group": "portability",
+      "id": "code.no-hardcoded-dsh-home",
+      "ok": true,
+      "detail": "no /data/dsh literal in lib/ or modules/ code"
+    },
+    {
+      "group": "locale",
+      "id": "locale.key-parity",
+      "ok": true,
+      "detail": "zh=194 en=194 key sets identical"
+    },
+    {
+      "group": "vendor",
+      "id": "vendor.board-entry",
+      "ok": true,
+      "detail": "vendor entry exports apply"
+    },
+    {
+      "group": "vendor",
+      "id": "vendor.license",
+      "ok": true,
+      "detail": "vendor/task-board/LICENSE present"
+    }
+  ],
+  "notes": [
+    "comments only (allowed): modules/supervisor/index.mjs:21"
+  ]
+}

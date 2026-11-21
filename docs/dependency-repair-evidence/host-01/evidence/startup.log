@@ -1,0 +1,4 @@
+dsh web: http://127.0.0.1:36681/?token=[redacted]
+dsh: fatal load failure: Error: cannot get property "taskBoard" without inject
+    at apply (file:///data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-01/home/profiles/web/node_modules/.pnpm/dsh-task-center@file+..+..+..+..+artifacts+dsh-task-center-0.2.11-betterdsh.2.tgz_@deep_411edd7c6409f425e42872211551a22f/node_modules/dsh-task-center/modules/supervisor/index.mjs:326:22)
+    at async applyOnce (file:///data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-01/home/profiles/web/node_modules/.pnpm/dsh-task-center@file+..+..+..+..+artifacts+dsh-task-center-0.2.11-betterdsh.2.tgz_@deep_411edd7c6409f425e42872211551a22f/node_modules/dsh-task-center/lib/index.mjs:70:22)

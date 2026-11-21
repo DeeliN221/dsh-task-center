@@ -1,0 +1,17 @@
+[
+  {
+    "taskId": "dependency-card-a66313a0-921b-47a8-a735-a65a0d76f167",
+    "executionId": "14fdb8f0-4b1e-47af-bbaa-ff48dd0e0230",
+    "outcome": "succeeded"
+  },
+  {
+    "taskId": "dependency-card-a66313a0-921b-47a8-a735-a65a0d76f167",
+    "executionId": "7e03b48f-f20f-413c-809c-7d0a401a32e1",
+    "outcome": "succeeded"
+  },
+  {
+    "taskId": "dependency-card-a66313a0-921b-47a8-a735-a65a0d76f167",
+    "executionId": "543b474d-1719-440a-95ae-4e53279db4de",
+    "outcome": "succeeded"
+  }
+]

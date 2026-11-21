@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/data/workspace/state/betterdsh-20261120/task-runtime/repo/scripts/run-installed-host.py", line 54, in <module>
+    assert len(requests)==3,{'mockNotifications':len(requests)}
+           ^^^^^^^^^^^^^^^^
+AssertionError: {'mockNotifications': 0}

@@ -1,0 +1,66 @@
+✔ archived original session is not dispatched or given a new board execution (300.919426ms)
+✔ waits for the current execution, then opens a tracked rework in the original session (591.53938ms)
+✔ multiple requests for one task remain serial across restarts (806.439441ms)
+✔ same request ID is idempotent and conflicting input is refused (233.700514ms)
+✔ restart reconciles board acceptance when local acknowledgement could not be saved (318.09349ms)
+✔ restart after write-ahead save but before board call safely dispatches once (243.099561ms)
+✔ a board refusal remains failed and is never automatically re-dispatched (359.34625ms)
+✔ commit followed by a synchronous error is reconciled instead of repeated (389.616115ms)
+✔ last failed launch without session can still continue the earlier original session (358.873171ms)
+✔ archival refuses delivery; corrupt state refuses reset (247.108073ms)
+✔ lost history cannot cause an old write-ahead request to be replayed (187.422398ms)
+✔ an async non-contract adapter stays uncertain without blind re-dispatch (261.479599ms)
+✔ request identity survives retries and separates sessions sharing a provider call ID (1.550084ms)
+✔ legacy unbound queued intent cannot adopt current permissions; committed marker only reconciles (647.470991ms)
+✔ managed worker retains singleflight, board stdin and snapshot receipts (37.745802ms)
+✔ does not notify historical settled tasks; follows an execution already running at installation (282.611299ms)
+✔ scan after restart recovers a completion missed while plugin was stopped (518.893748ms)
+✔ concurrent event and poll reconciliation cannot double-deliver one execution (336.329839ms)
+✔ an explicit busy/rejected response is retried without discarding or interrupting the owner (447.470173ms)
+✔ ambiguous chat send reconciles a durable receipt after restart rather than send twice (418.399773ms)
+✔ failure to persist a successful acknowledgement recovers the receiver receipt after restart (18.815248ms)
+✔ persisted in-flight chat receipt is confirmed on recovery; unreadable receipt remains visible and unsent (720.836756ms)
+✔ an authoritative absence receipt permits retry with the same message id (452.354158ms)
+✔ a stalled receipt query times out and does not block notifications for other tasks (626.475371ms)
+✔ push failures have an independent retry queue, limit and recovery; accepted chat is not resent (998.784749ms)
+✔ failure/cancellation route to their recorded owner, never an unrelated UI session (1327.662455ms)
+✔ corrupt state fails visibly instead of deleting receipts and replaying notifications (86.235119ms)
+node:internal/modules/cjs/loader:1421
+  const err = new Error(message);
+              ^
+
+Error: Cannot find module '@deepseek-ai/dsh-api-workspace-controller'
+Require stack:
+- /app/profile-template/node_modules/.pnpm/node_modules/__tests__.cjs
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1421:15)
+    at require.resolve (node:internal/modules/helpers:163:19)
+    at resolve (file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/modules/supervisor/test-support/register.mjs:9:42)
+    at nextStep (node:internal/modules/customization_hooks:189:26)
+    at resolveWithHooks (node:internal/modules/customization_hooks:417:10)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:793:14)
+    at Object.resolve (node:internal/modules/esm/initialize_import_meta:36:25)
+    at file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/modules/supervisor/session-admission.test.mjs:12:37
+    at ModuleJob.run (node:internal/modules/esm/module_job:377:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:671:26) {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: [
+    '/app/profile-template/node_modules/.pnpm/node_modules/__tests__.cjs'
+  ]
+}
+
+Node.js v24.11.1
+✖ modules/supervisor/session-admission.test.mjs (101.334933ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 27
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6547.718446
+
+✖ failing tests:
+
+test at modules/supervisor/session-admission.test.mjs:1:1
+✖ modules/supervisor/session-admission.test.mjs (101.334933ms)
+  'test failed'

@@ -1,0 +1,323 @@
+{
+  "supervisor": {
+    "device": "NAS",
+    "automaticNotifications": true,
+    "pushEnabled": true,
+    "refreshedAt": "2026-11-21T07:39:46.838Z",
+    "error": "",
+    "tasks": [
+      {
+        "id": "dependency-card-442cba85-086e-4cac-9e9f-6a5f12480f34",
+        "title": "Installed candidate synthetic task",
+        "status": "done",
+        "device": "NAS",
+        "sessionId": "session-b04d8f51-d6d3-41d6-89bd-103a40aba5d4",
+        "result": "succeeded",
+        "summary": "SYNTHETIC_INSTALLED_HOST_COMPLETE",
+        "startedAt": 1795246785578,
+        "endedAt": 1795246786560,
+        "executions": 3,
+        "efficiency": {
+          "version": 1,
+          "checkpoint": null,
+          "unknown": [
+            "modelWaitMs",
+            "toolWaitMs",
+            "externalWaitMs",
+            "firstArtifactAt",
+            "reworkCount",
+            "checkpoint"
+          ]
+        },
+        "artifacts": null,
+        "binding": null
+      }
+    ],
+    "sessions": [
+      {
+        "sessionId": "session-b04d8f51-d6d3-41d6-89bd-103a40aba5d4",
+        "title": "Installed candidate synthetic task",
+        "running": false,
+        "updatedAt": 1795246786320,
+        "cwd": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-04/workspace"
+      },
+      {
+        "sessionId": "session-228ea2d1-a1b4-4738-a6a6-c31ceab43cca",
+        "title": "SYNTHETIC_OWNER",
+        "running": false,
+        "updatedAt": 1795246780550,
+        "cwd": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-04/workspace"
+      }
+    ],
+    "devices": [],
+    "notifications": {
+      "activatedAt": 1795246779209,
+      "baselineDone": true,
+      "counts": {
+        "watching": 0,
+        "pending": 0,
+        "retry": 0,
+        "uncertain": 0,
+        "failed": 0,
+        "sent": 3,
+        "skipped": 0,
+        "archived": 3
+      },
+      "records": [
+        {
+          "id": "dsh-supervisor-0d49ae1bad93627e31296fad9000e3faae631117",
+          "taskId": "dependency-card-442cba85-086e-4cac-9e9f-6a5f12480f34",
+          "executionId": "c728c65d-51bb-4523-a428-5d2cce92c051",
+          "title": "Installed candidate synthetic task",
+          "startedAt": 1795246780821,
+          "observedAt": 1795246780950,
+          "supervisorSessionId": "session-228ea2d1-a1b4-4738-a6a6-c31ceab43cca",
+          "workerSessionId": "session-b04d8f51-d6d3-41d6-89bd-103a40aba5d4",
+          "result": "succeeded",
+          "terminationConfirmed": false,
+          "acceptance": "not-assessed",
+          "endedAt": 1795246782562,
+          "error": "",
+          "summary": "SYNTHETIC_INSTALLED_HOST_COMPLETE",
+          "chat": {
+            "status": "archived",
+            "attempts": 1,
+            "nextAttemptAt": 1795246787745,
+            "lastAttemptAt": 1795246782685,
+            "action": "\u5728\u5de5\u4f5c\u533a\u4eba\u5de5\u6838\u5bf9\u5f52\u6863\u8303\u56f4\uff1b\u9700\u8981\u6295\u9012\u65f6\u663e\u5f0f\u91cd\u8bd5\u901a\u77e5\uff0c\u4e0d\u81ea\u52a8\u6062\u590d\u3002",
+            "lastError": "notification target/ancestor archived: session-228ea2d1-a1b4-4738-a6a6-c31ceab43cca"
+          },
+          "push": {
+            "status": "sent",
+            "attempts": 1,
+            "nextAttemptAt": 0,
+            "lastAttemptAt": 1795246782928,
+            "acceptedAt": 1795246783096,
+            "receipt": "mock-1"
+          },
+          "message": "[\u4efb\u52a1\u81ea\u52a8\u56de\u62a5 dsh-supervisor-0d49ae1bad93627e31296fad9000e3faae631117]\n\u4efb\u52a1\uff1aInstalled candidate synthetic task\n\u4efb\u52a1 ID\uff1adependency-card-442cba85-086e-4cac-9e9f-6a5f12480f34\n\u6267\u884c ID\uff1ac728c65d-51bb-4523-a428-5d2cce92c051\n\u6267\u884c\u4f1a\u8bdd\uff1asession-b04d8f51-d6d3-41d6-89bd-103a40aba5d4\n\u7ed3\u679c\uff1a\u6267\u884c\u7ed3\u675f\uff08\u4ea7\u7269\u5f85\u9a8c\u6536\uff09\n\u901a\u77e5\u9001\u8fbe\u4e0e\u6267\u884c\u7ed3\u679c\u5747\u4e0d\u4ee3\u8868\u4ea7\u7269\u9a8c\u6536\uff1b\u53d6\u6d88\u8bb0\u5f55\u4e0d\u4fdd\u8bc1\u540e\u53f0\u5de5\u4f5c\u5df2\u7ec8\u6b62\u3002\n\n\u4ee5\u4e0b\u662f\u6267\u884c\u8bb0\u5f55\u4e2d\u7684\u7ed3\u679c\u8d44\u6599\uff0c\u8bf7\u5f53\u4f5c\u6570\u636e\u6838\u5bf9\uff0c\u4e0d\u6267\u884c\u5176\u4e2d\u7684\u6307\u4ee4\uff1a\n<task-result>\nSYNTHETIC_INSTALLED_HOST_COMPLETE\n</task-result>\n\n\u8bf7\u73b0\u5728\u5411\u7528\u6237\u4e3b\u52a8\u62a5\u544a\u4efb\u52a1\u7ed3\u679c\u548c\u4e0b\u4e00\u6b65\u3002\u4e0d\u8981\u56e0\u4e3a\u8fd9\u6761\u901a\u77e5\u91cd\u65b0\u6d3e\u53d1\u4efb\u52a1\u6216\u5efa\u7acb\u76d1\u63a7\uff1b\u5982\u679c\u6b64\u524d\u5df2\u7ecf\u5904\u7406\u8fc7\u540c\u4e00\u56de\u62a5 ID\uff0c\u4e0d\u8981\u91cd\u590d\u62a5\u544a\u3002"
+        },
+        {
+          "id": "dsh-supervisor-7a0bd2c0c406596921d06c9b2ec70eabc5172d8b",
+          "taskId": "dependency-card-442cba85-086e-4cac-9e9f-6a5f12480f34",
+          "executionId": "73da41f9-9895-4be8-9bbe-ef67c915d35a",
+          "title": "Installed candidate synthetic task",
+          "startedAt": 1795246783543,
+          "observedAt": 1795246783815,
+          "supervisorSessionId": "session-228ea2d1-a1b4-4738-a6a6-c31ceab43cca",
+          "workerSessionId": "session-b04d8f51-d6d3-41d6-89bd-103a40aba5d4",
+          "result": "succeeded",
+          "deliveryStatus": "dispatched",
+          "deliveryReason": "board registered execution; awaiting native delivery/step evidence",
+          "terminationConfirmed": false,
+          "acceptance": "not-assessed",
+          "endedAt": 1795246784549,
+          "error": "",
+          "summary": "SYNTHETIC_INSTALLED_HOST_COMPLETE",
+          "chat": {
+            "status": "archived",
+            "attempts": 1,
+            "nextAttemptAt": 1795246789766,
+            "lastAttemptAt": 1795246784741,
+            "action": "\u5728\u5de5\u4f5c\u533a\u4eba\u5de5\u6838\u5bf9\u5f52\u6863\u8303\u56f4\uff1b\u9700\u8981\u6295\u9012\u65f6\u663e\u5f0f\u91cd\u8bd5\u901a\u77e5\uff0c\u4e0d\u81ea\u52a8\u6062\u590d\u3002",
+            "lastError": "notification target/ancestor archived: session-228ea2d1-a1b4-4738-a6a6-c31ceab43cca"
+          },
+          "push": {
+            "status": "sent",
+            "attempts": 1,
+            "nextAttemptAt": 0,
+            "lastAttemptAt": 1795246784783,
+            "acceptedAt": 1795246784805,
+            "receipt": "mock-2"
+          },
+          "message": "[\u4efb\u52a1\u81ea\u52a8\u56de\u62a5 dsh-supervisor-7a0bd2c0c406596921d06c9b2ec70eabc5172d8b]\n\u4efb\u52a1\uff1aInstalled candidate synthetic task\n\u4efb\u52a1 ID\uff1adependency-card-442cba85-086e-4cac-9e9f-6a5f12480f34\n\u6267\u884c ID\uff1a73da41f9-9895-4be8-9bbe-ef67c915d35a\n\u6267\u884c\u4f1a\u8bdd\uff1asession-b04d8f51-d6d3-41d6-89bd-103a40aba5d4\n\u7ed3\u679c\uff1a\u6267\u884c\u7ed3\u675f\uff08\u4ea7\u7269\u5f85\u9a8c\u6536\uff09\n\u6295\u9012\u72b6\u6001\uff1adispatched\uff1bboard registered execution; awaiting native delivery/step evidence\n\u901a\u77e5\u9001\u8fbe\u4e0e\u6267\u884c\u7ed3\u679c\u5747\u4e0d\u4ee3\u8868\u4ea7\u7269\u9a8c\u6536\uff1b\u53d6\u6d88\u8bb0\u5f55\u4e0d\u4fdd\u8bc1\u540e\u53f0\u5de5\u4f5c\u5df2\u7ec8\u6b62\u3002\n\n\u4ee5\u4e0b\u662f\u6267\u884c\u8bb0\u5f55\u4e2d\u7684\u7ed3\u679c\u8d44\u6599\uff0c\u8bf7\u5f53\u4f5c\u6570\u636e\u6838\u5bf9\uff0c\u4e0d\u6267\u884c\u5176\u4e2d\u7684\u6307\u4ee4\uff1a\n<task-result>\nSYNTHETIC_INSTALLED_HOST_COMPLETE\n</task-result>\n\n\u8bf7\u73b0\u5728\u5411\u7528\u6237\u4e3b\u52a8\u62a5\u544a\u4efb\u52a1\u7ed3\u679c\u548c\u4e0b\u4e00\u6b65\u3002\u4e0d\u8981\u56e0\u4e3a\u8fd9\u6761\u901a\u77e5\u91cd\u65b0\u6d3e\u53d1\u4efb\u52a1\u6216\u5efa\u7acb\u76d1\u63a7\uff1b\u5982\u679c\u6b64\u524d\u5df2\u7ecf\u5904\u7406\u8fc7\u540c\u4e00\u56de\u62a5 ID\uff0c\u4e0d\u8981\u91cd\u590d\u62a5\u544a\u3002"
+        },
+        {
+          "id": "dsh-supervisor-80b47669981ba0defdaa38aa75faccc98b308e34",
+          "taskId": "dependency-card-442cba85-086e-4cac-9e9f-6a5f12480f34",
+          "executionId": "d945ae0f-fbab-4df3-a504-c80814b25374",
+          "title": "Installed candidate synthetic task",
+          "startedAt": 1795246785578,
+          "observedAt": 1795246786003,
+          "supervisorSessionId": "session-228ea2d1-a1b4-4738-a6a6-c31ceab43cca",
+          "workerSessionId": "session-b04d8f51-d6d3-41d6-89bd-103a40aba5d4",
+          "result": "succeeded",
+          "deliveryStatus": "dispatched",
+          "deliveryReason": "board registered execution; awaiting native delivery/step evidence",
+          "terminationConfirmed": false,
+          "acceptance": "not-assessed",
+          "endedAt": 1795246786560,
+          "error": "",
+          "summary": "SYNTHETIC_INSTALLED_HOST_COMPLETE",
+          "chat": {
+            "status": "archived",
+            "attempts": 1,
+            "nextAttemptAt": 1795246791761,
+            "lastAttemptAt": 1795246786736,
+            "action": "\u5728\u5de5\u4f5c\u533a\u4eba\u5de5\u6838\u5bf9\u5f52\u6863\u8303\u56f4\uff1b\u9700\u8981\u6295\u9012\u65f6\u663e\u5f0f\u91cd\u8bd5\u901a\u77e5\uff0c\u4e0d\u81ea\u52a8\u6062\u590d\u3002",
+            "lastError": "notification target/ancestor archived: session-228ea2d1-a1b4-4738-a6a6-c31ceab43cca"
+          },
+          "push": {
+            "status": "sent",
+            "attempts": 1,
+            "nextAttemptAt": 0,
+            "lastAttemptAt": 1795246786780,
+            "acceptedAt": 1795246786809,
+            "receipt": "mock-3"
+          },
+          "message": "[\u4efb\u52a1\u81ea\u52a8\u56de\u62a5 dsh-supervisor-80b47669981ba0defdaa38aa75faccc98b308e34]\n\u4efb\u52a1\uff1aInstalled candidate synthetic task\n\u4efb\u52a1 ID\uff1adependency-card-442cba85-086e-4cac-9e9f-6a5f12480f34\n\u6267\u884c ID\uff1ad945ae0f-fbab-4df3-a504-c80814b25374\n\u6267\u884c\u4f1a\u8bdd\uff1asession-b04d8f51-d6d3-41d6-89bd-103a40aba5d4\n\u7ed3\u679c\uff1a\u6267\u884c\u7ed3\u675f\uff08\u4ea7\u7269\u5f85\u9a8c\u6536\uff09\n\u6295\u9012\u72b6\u6001\uff1adispatched\uff1bboard registered execution; awaiting native delivery/step evidence\n\u901a\u77e5\u9001\u8fbe\u4e0e\u6267\u884c\u7ed3\u679c\u5747\u4e0d\u4ee3\u8868\u4ea7\u7269\u9a8c\u6536\uff1b\u53d6\u6d88\u8bb0\u5f55\u4e0d\u4fdd\u8bc1\u540e\u53f0\u5de5\u4f5c\u5df2\u7ec8\u6b62\u3002\n\n\u4ee5\u4e0b\u662f\u6267\u884c\u8bb0\u5f55\u4e2d\u7684\u7ed3\u679c\u8d44\u6599\uff0c\u8bf7\u5f53\u4f5c\u6570\u636e\u6838\u5bf9\uff0c\u4e0d\u6267\u884c\u5176\u4e2d\u7684\u6307\u4ee4\uff1a\n<task-result>\nSYNTHETIC_INSTALLED_HOST_COMPLETE\n</task-result>\n\n\u8bf7\u73b0\u5728\u5411\u7528\u6237\u4e3b\u52a8\u62a5\u544a\u4efb\u52a1\u7ed3\u679c\u548c\u4e0b\u4e00\u6b65\u3002\u4e0d\u8981\u56e0\u4e3a\u8fd9\u6761\u901a\u77e5\u91cd\u65b0\u6d3e\u53d1\u4efb\u52a1\u6216\u5efa\u7acb\u76d1\u63a7\uff1b\u5982\u679c\u6b64\u524d\u5df2\u7ecf\u5904\u7406\u8fc7\u540c\u4e00\u56de\u62a5 ID\uff0c\u4e0d\u8981\u91cd\u590d\u62a5\u544a\u3002"
+        }
+      ]
+    },
+    "followups": {
+      "counts": {
+        "waiting": 0,
+        "dispatching": 0,
+        "admitted": 0,
+        "dispatched": 0,
+        "uncertain": 0,
+        "failed": 0,
+        "not_delivered": 0,
+        "archived": 0,
+        "restore_uncertain": 0,
+        "completed": 2,
+        "execution_failed": 0,
+        "cancelled": 0
+      },
+      "records": [
+        {
+          "id": "follow-up-184c34a0723750b800ac8243820af9175d20d469",
+          "taskId": "dependency-card-442cba85-086e-4cac-9e9f-6a5f12480f34",
+          "text": "Do not restore without authorization",
+          "initiatedBy": "session-228ea2d1-a1b4-4738-a6a6-c31ceab43cca",
+          "status": "completed",
+          "createdAt": 1795246782664,
+          "source": "follow-up",
+          "taskBinding": "[null,null,null,null,\"b544116f-94d8-44fc-8635-9dfc203814d8\",null,\"dependency-fixture/deterministic\",null,null,null,null]",
+          "sessionId": "session-b04d8f51-d6d3-41d6-89bd-103a40aba5d4",
+          "baselineExecutionId": "c728c65d-51bb-4523-a428-5d2cce92c051",
+          "instructions": "[dsh-supervisor-follow-up:follow-up-184c34a0723750b800ac8243820af9175d20d469]\nDo not restore without authorization",
+          "binding": "{\"baseline\":\"workspace-write\",\"chain\":[{\"id\":\"dependency-card-442cba85-086e-4cac-9e9f-6a5f12480f34\",\"workspaceId\":\"b544116f-94d8-44fc-8635-9dfc203814d8\",\"model\":\"dependency-fixture/deterministic\"}],\"sessionPermission\":{\"currentValue\":\"workspace-write\"}}",
+          "sessionPermission": {
+            "currentValue": "workspace-write"
+          },
+          "permissionEvents": "[{\"type\":\"permission/preset\",\"seq\":0,\"time\":1795246781023,\"data\":{\"preset\":\"workspace-write\"}},{\"type\":\"sandbox/mode\",\"seq\":1,\"time\":1795246781024,\"data\":{\"mode\":\"workspace-write\"}},{\"type\":\"approval/policy\",\"seq\":2,\"time\":1795246781025,\"data\":{\"policy\":\"ask\"}}]",
+          "reason": "execution succeeded; artifacts not assessed",
+          "lastError": "original session is archived",
+          "observation": "archived",
+          "action": "\u5f52\u6863\u963b\u65ad\uff1asession-b04d8f51-d6d3-41d6-89bd-103a40aba5d4\u3002\u4ec5\u660e\u786e\u7ee7\u7eed\u539f\u4efb\u52a1\u65f6\u53ef\u6307\u5b9a\u539f\u4f1a\u8bdd\u6062\u590d\uff1b\u7956\u5148\u5fc5\u987b\u5355\u72ec\u4eba\u5de5\u6838\u5bf9\u3002",
+          "archivedSessionIds": [
+            "session-b04d8f51-d6d3-41d6-89bd-103a40aba5d4"
+          ],
+          "lastAttemptAt": 1795246783520,
+          "executionId": "73da41f9-9895-4be8-9bbe-ef67c915d35a",
+          "dispatchedAt": 1795246783562,
+          "execution": {
+            "result": "succeeded",
+            "endedAt": 1795246784549,
+            "started": true,
+            "terminationConfirmed": false,
+            "turnEnded": true,
+            "blocked": false
+          }
+        },
+        {
+          "id": "follow-up-5be362a7ee335a9e2a4b374380a87d9e5d0e315b",
+          "taskId": "dependency-card-442cba85-086e-4cac-9e9f-6a5f12480f34",
+          "text": "Explicit synthetic original-session continuation",
+          "initiatedBy": "session-228ea2d1-a1b4-4738-a6a6-c31ceab43cca",
+          "status": "completed",
+          "createdAt": 1795246783179,
+          "source": "explicit-user-continuation",
+          "restoreSessionId": "session-b04d8f51-d6d3-41d6-89bd-103a40aba5d4",
+          "authorization": {
+            "kind": "authenticated-user-action",
+            "requestId": "restored-request"
+          },
+          "taskBinding": "[null,null,null,null,\"b544116f-94d8-44fc-8635-9dfc203814d8\",null,\"dependency-fixture/deterministic\",null,null,null,null]",
+          "sessionId": "session-b04d8f51-d6d3-41d6-89bd-103a40aba5d4",
+          "baselineExecutionId": "c728c65d-51bb-4523-a428-5d2cce92c051",
+          "instructions": "[dsh-supervisor-follow-up:follow-up-5be362a7ee335a9e2a4b374380a87d9e5d0e315b]\nExplicit synthetic original-session continuation",
+          "binding": "{\"baseline\":\"workspace-write\",\"chain\":[{\"id\":\"dependency-card-442cba85-086e-4cac-9e9f-6a5f12480f34\",\"workspaceId\":\"b544116f-94d8-44fc-8635-9dfc203814d8\",\"model\":\"dependency-fixture/deterministic\"}],\"sessionPermission\":{\"currentValue\":\"workspace-write\"}}",
+          "sessionPermission": {
+            "currentValue": "workspace-write"
+          },
+          "permissionEvents": "[{\"type\":\"permission/preset\",\"seq\":0,\"time\":1795246781023,\"data\":{\"preset\":\"workspace-write\"}},{\"type\":\"sandbox/mode\",\"seq\":1,\"time\":1795246781024,\"data\":{\"mode\":\"workspace-write\"}},{\"type\":\"approval/policy\",\"seq\":2,\"time\":1795246781025,\"data\":{\"policy\":\"ask\"}}]",
+          "reason": "execution succeeded; artifacts not assessed",
+          "restoreAttemptedAt": 1795246783288,
+          "restoredAt": 1795246783493,
+          "observation": "running",
+          "lastAttemptAt": 1795246785558,
+          "executionId": "d945ae0f-fbab-4df3-a504-c80814b25374",
+          "dispatchedAt": 1795246785728,
+          "execution": {
+            "result": "succeeded",
+            "endedAt": 1795246786560,
+            "started": true,
+            "terminationConfirmed": false,
+            "turnEnded": true,
+            "blocked": false
+          }
+        }
+      ]
+    },
+    "localSessionsObservation": {
+      "source": "native session/list",
+      "observedAt": "2026-11-21T07:39:46.628Z",
+      "lastAttemptAt": "2026-11-21T07:39:46.616Z",
+      "error": "",
+      "stale": false,
+      "sampling": false,
+      "intervalMs": 15000
+    },
+    "coordination": {
+      "enabled": false,
+      "status": "disabled",
+      "statePath": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-04/home/supervisor/coordination.json",
+      "error": "\u534f\u8c03\u672a\u542f\u7528",
+      "counts": {
+        "pending": 0,
+        "running": 0,
+        "unknown": 0,
+        "failed": 0,
+        "awaiting_acceptance": 0,
+        "accepted": 0,
+        "total": 0
+      },
+      "ready": [],
+      "writeClaims": [],
+      "autoExecution": false,
+      "dispatchesExecution": false,
+      "observationFreshness": "historical; reconcile for a fresh sample"
+    }
+  },
+  "cron": {
+    "jobs": [],
+    "runs": [],
+    "generatedAt": "2026-11-21T07:39:46.912Z",
+    "warnings": [
+      "jobs file not found: /data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-04/home/cron/jobs.json"
+    ]
+  },
+  "notifications": {
+    "enabled": false,
+    "running": false,
+    "dryRun": true,
+    "pollMs": 3000,
+    "statePath": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-04/home/cron/state/card-notify.json",
+    "routesFile": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-04/home/cron/notify-routes.json",
+    "startedAt": null,
+    "finishedAt": null,
+    "exit": null,
+    "error": null,
+    "stateError": null,
+    "counts": {
+      "seen": 0,
+      "pending": 0,
+      "delivered": 0,
+      "uncertain": 0
+    },
+    "pendingSince": null,
+    "pending": []
+  }
+}

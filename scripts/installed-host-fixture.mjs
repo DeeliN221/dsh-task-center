@@ -49,11 +49,13 @@ export function apply(ctx){
    await save('denied.json',denied);assert(JSON.stringify(denied).includes('archived'));assert(ctx.workspaceRegistry.archivedSessionIds.includes(sessionId));assert.equal(ctx.taskBoard.snapshot().tasks.find(t=>t.id===taskId).executions.length,1);checks.push('archived-preflight-no-auto-restore');
    const args={taskId,text:'Explicit synthetic original-session continuation',restoreSessionId:sessionId,explicitUserContinuation:true};
    const admitted=await tool('supervisor_follow_up',args,ownerId,'restored-request');await save('admitted.json',admitted);
-   const final=await settle(taskId,2);assert.equal(final.executions[1].result,'succeeded');assert.equal(final.executions[1].sessionId,sessionId);assert(!ctx.workspaceRegistry.archivedSessionIds.includes(sessionId));checks.push('official-exact-session-restore-and-real-step');
-   const replay=await tool('supervisor_follow_up',args,ownerId,'restored-request');assert.equal(ctx.taskBoard.snapshot().tasks.find(t=>t.id===taskId).executions.length,2);checks.push('request-replay-no-extra-execution');
+   // The first distinct request is held (not discarded) while archived. After
+   // the separately authorized restore, both accepted requests run once.
+   const final=await settle(taskId,3);assert(final.executions.slice(1).every(e=>e.result==='succeeded'&&e.sessionId===sessionId));assert(!ctx.workspaceRegistry.archivedSessionIds.includes(sessionId));checks.push('official-exact-session-restore-and-real-step');
+   const replay=await tool('supervisor_follow_up',args,ownerId,'restored-request');assert.equal(ctx.taskBoard.snapshot().tasks.find(t=>t.id===taskId).executions.length,3);checks.push('request-replay-no-extra-execution');
    const state=await tool('supervisor_status',{},ownerId);await save('supervisor-state.json',state);
    assert(ctx.workspaceRegistry.archivedSessionIds.includes(ownerId));checks.push('completion-does-not-unarchive-owner');
-   const worker=ctx.agents.get(sessionId);await worker.whenIdle();await ctx.sessions.flush(worker.session);const persisted=await ctx.sessionQuery.readSession(sessionId);assert.equal(persisted.events.filter(e=>e.type==='step/start').length,2);
+   const worker=ctx.agents.get(sessionId);await worker.whenIdle();await ctx.sessions.flush(worker.session);const persisted=await ctx.sessionQuery.readSession(sessionId);assert.equal(persisted.events.filter(e=>e.type==='step/start').length,3);
    await save('native-events.json',persisted.events);await save('board.json',ctx.taskBoard.snapshot());await save('settlements.json',settlements);await save('gateway-calls.json',calls);
    const report={passed:true,checks,sessionId,ownerId,taskId,admitted,replay,manualOutcomeWrites:false,transport:'real Typert gateway; registered tool execution outside a model step',fixedProvider:true};await save('host-result.json',report);return report;
   }catch(e){const report={passed:false,error:String(e),stack:e.stack,checks,board:ctx.taskBoard.snapshot(),calls};await save('host-result.json',report);throw e;}
