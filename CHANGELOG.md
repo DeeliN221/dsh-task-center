@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.11-betterdsh.4 — 2026-11-22 (candidate source, not released)
+
+- Archive the already deployed mobile layout patch: compact task-center and board headers, align project/search filters, allow task metadata and tags to wrap, and pair primary button foreground/background colors.
+- Preserve coarse-pointer touch targets and visible keyboard focus; retain the embedded board and task execution behavior unchanged.
+- Integrate the deployed client source and asset byte for byte on top of a6b4624. The deterministic client builder does not inject the package version; the candidate manifest bump leaves the deployed client bytes unchanged.
+- No local tag exists for this version. Remote tag availability remains unverified because the canonical Gitea SSH hostname was unreachable; this is an archival candidate version, not a canonical release. No tag, publication or deployment is performed.
+
 ## 0.2.11-betterdsh.3 — 2026-11-21 (candidate, not deployed)
 
 - Initialize asynchronous consumers in a native Cordis child injection after publishing taskBoard. Real Host loading of intermediate .2 exposed the missing service dependency; preserve that failed artifact and log.
