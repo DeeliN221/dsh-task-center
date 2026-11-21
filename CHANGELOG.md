@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.11-betterdsh.2 — 2026-11-21 (candidate, not deployed)
+
+- Align the owning Schemastery dependency with the embedded board's ^3.19.0 requirement.
+- Declare the board's actual Cordis/dsh-llm/dsh-tools external imports as owning package peers.
+- Preserve the original upstream manifest separately; make the embedded runtime manifest distinguish bundled marked and DSH host compatibility from Node package dependencies.
+- Verify fresh installed root/vendor resolution and load the installed candidate in an isolated real DSH Host; keep production installation with the integration owner.
+
 ## 0.2.10 — 2026-11-19
 
 - Add the task board as an optional conversation right-sidebar tab, reusing the existing board and refreshing when shown.
