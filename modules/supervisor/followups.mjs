@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, open, rename, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { describeFindings, sanitizeForDispatch } from './token-guard.mjs';
 
 export const MAX_FOLLOWUP_TEXT = 3800;
 const copy = value => structuredClone(value);
@@ -128,7 +129,11 @@ export async function createFollowUpQueue({statePath, getTask, rework, inspect =
         if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(id || '') || !valid(taskId) || !valid(initiatedBy)) throw new Error('A valid request ID, task ID and supervisor session ID are required');
         if (typeof text !== 'string' || !text.trim() || text.trim().length > MAX_FOLLOWUP_TEXT) throw new Error(`Follow-up text must contain 1 to ${MAX_FOLLOWUP_TEXT} characters`);
         if (restoreSessionId !== undefined && (!valid(restoreSessionId) || source !== 'explicit-user-continuation')) throw new Error('恢复必须来自明确用户继续原任务的请求，并指定准确 session ID');
-        const cleaned = text.trim(), prior = state.records.find(row => row.id === id);
+        // Recorded follow-ups are durable instructions: mask loaded credentials
+        // and refuse an unresolved placeholder before anything is persisted.
+        const guarded = sanitizeForDispatch(text.trim());
+        if (guarded.blocked) throw new Error(`Follow-up contains an unresolved template placeholder (${describeFindings(guarded.findings)}); substitute the real content first`);
+        const cleaned = guarded.redacted, prior = state.records.find(row => row.id === id);
         if (prior) {
           if (prior.taskId !== taskId || prior.text !== cleaned || prior.initiatedBy !== initiatedBy || prior.restoreSessionId !== restoreSessionId || (prior.source ?? 'follow-up') !== source) throw new Error('Follow-up request ID belongs to different input');
           return copy(prior); // replay never repeats restoration or dispatch
@@ -139,7 +144,8 @@ export async function createFollowUpQueue({statePath, getTask, rework, inspect =
         if (!valid(execution?.id)) throw new Error('Task has no execution to continue');
         const original = [...task.executions].reverse().find(e => valid(e.sessionId));
         const row = {id,taskId,text:cleaned,initiatedBy,status:'waiting',createdAt:now(),source,restoreSessionId,authorization,
-          taskBinding:taskBinding(task),sessionId:original?.sessionId,baselineExecutionId:execution.id,instructions:`[dsh-supervisor-follow-up:${id}]\n${cleaned}`};
+          taskBinding:taskBinding(task),sessionId:original?.sessionId,baselineExecutionId:execution.id,instructions:`[dsh-supervisor-follow-up:${id}]\n${cleaned}`,
+          ...(guarded.findings.length ? {redactions: guarded.findings} : {})};
         state.records.push(row);
         try {await persist();} catch(error) {state.records.pop();throw error;}
         const preflight = await check(task,row);
