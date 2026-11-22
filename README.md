@@ -104,6 +104,16 @@ Host configuration lives under `config` on the `dsh-task-center` row in `cordis.
 | `cron` | `dir`, `pollMs` | Cron workspace directory (`DSH_CRON_DIR` / `$DSH_HOME/cron`) and tick interval |
 | `notifications` | `enabled`, `routesFile`, `statePath`, `sessionRoot`, `pollMs`, `timeoutMs`, `pythonBinary`, `dryRun` | Managed card-notification worker paths and cadence |
 
+### Device liveness and layered timeouts
+
+The device list separates *liveness* from *enumeration*:
+
+- `ping` proves only SSH plus the remote DSH loopback cookie exchange; it never enumerates sessions.
+- `online` is decided by `ping` alone. A failed or slow `session/list` keeps `online: true` and reports `sessionsAvailable: false` with a bounded `listError {code, message, at}`, retaining `lastSuccessfulListAt` and the previous session count as stale data (`sessionsStale: true`).
+- An SSH or bootstrap credential failure reports `status: "auth-failed"` instead of a generic offline.
+- Timeouts are layered: `remoteTimeoutMs` (5-45s, default 25s) caps interactive actions (`prompt`, `history`, `status`, `create`, `wait`); `remotePingTimeoutMs` (6-8s, default 7s) caps the probe; `remoteListTimeoutMs` (50-180s, default 60s) caps `session/list`, which the helper itself bounds at 45s. A list call is never cut below the helper contract.
+- Dispatched prompt and follow-up text passes a pure scanner: loaded credential values and opaque bearer-like tokens are masked, and an unresolved `{{NAME}}` placeholder is refused. Only kinds and offsets are recorded, never values.
+
 ## Data Locations
 
 All runtime state remains in place with no migration required (under `$DSH_HOME`, `/data/dsh` on NAS):
