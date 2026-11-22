@@ -1,8 +1,10 @@
 # dsh-task-center
 
+仓库：[DeeliN221/dsh-task-center](https://github.com/DeeliN221/dsh-task-center) · 安装：`dsh plugin --profile web add ./dsh-task-center-0.2.12.tgz`（Release 产物）。
+
 <img src="icon.svg" width="56" height="56" alt="Task Center plugin icon" align="right" />
 
-Unified **Task Center** bundle (`0.2.11-betterdsh.3`) for DeepSeek Harness (DSH), combining the **Task Board** (absorbed from `@linxin666/dsh-client-ui-task-board` `0.4.15`), **Task Supervisor**, **Script Cron Scheduler**, and **Managed Notifications** into a single repository, a single bundle patch, and a single client asset.
+Unified **Task Center** bundle (`0.2.12`) for DeepSeek Harness (DSH), combining the **Task Board** (absorbed from `@linxin666/dsh-client-ui-task-board` `0.4.15`), **Task Supervisor**, **Script Cron Scheduler**, and **Managed Notifications** into a single repository, a single bundle patch, and a single client asset.
 
 [中文说明](README.zh.md)
 
@@ -55,7 +57,7 @@ The current release removes the bottom “新建会话继续” continuation act
 `dsh-task-center` is packaged as a standard DSH bundle (`dsh.bundle.patch` + `dsh.manifestVersion: 1`). Install from the Web **Plugins** page or via CLI so it lands as a single entry in `dsh.profile.bundles`:
 
 ```bash
-dsh plugin add git+ssh://git@gitea/zzl/dsh-task-center.git
+dsh plugin add git+https://github.com/DeeliN221/dsh-task-center.git
 ```
 
 Or add the single bundle line in your profile `bundles` configuration / `cordis.patch.yml`:
