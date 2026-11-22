@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "requestId": "follow-up-44fbbec27c78e3e8a1bdf41abc49d7c766cc39ca",
+  "mode": "queued_after_current_execution",
+  "sessionId": "session-2add24b8-3c08-4590-9e88-d8bbf1a197e1",
+  "baselineExecutionId": "ce0cc996-27ec-4299-931e-df79dbb38553",
+  "status": "waiting",
+  "reason": "original session is running; wait for idle",
+  "acceptance": "not-assessed"
+}

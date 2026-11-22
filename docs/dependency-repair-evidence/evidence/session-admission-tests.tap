@@ -1,0 +1,30 @@
+✔ real SDK roster and gate: archived original remains blocked without explicit restoration (239.897507ms)
+✔ real SDK unarchive restores exactly the original session; replay and restart do not repeat (360.095276ms)
+✔ archived ancestor stays protected: target or ancestor cannot auto-unseal lineage (206.564075ms)
+✔ restoring a parent with descendants requires manual scope review; forks are independent (223.641864ms)
+✔ untrusted scheduled/completion restoration source and missing authorization are refused (12.77792ms)
+✔ missing original session is undelivered, never a new fallback session (62.933343ms)
+✔ busy original queues and concurrent distinct requests remain serial across restart (472.754137ms)
+✔ permission confirmation and changed targets cannot silently retarget queued requests (161.126809ms)
+✔ foreign execution while queued is refused even when it happens in same session (366.371419ms)
+✔ restore timeout after commit reconciles; unresolved restore survives restart without retry (1137.436889ms)
+✔ registration is not delivery; late blocked turn is undelivered, actual step failure is execution_failed (909.57313ms)
+✔ cancellation records never assert process termination without native evidence (431.678101ms)
+✔ ordinary final notification cannot wake archived supervisor; push succeeds independently (780.803319ms)
+✔ ambiguous native inbox send reconciles read-only after restart even if subsequently archived (290.406525ms)
+✔ unknown send has no authoritative negative receipt: explicit retry does not resubmit (432.731129ms)
+✔ restoration checks the current native user source, not a model boolean (2.053278ms)
+✔ write-ahead race changing parent/default/acceptance binding refuses admission (240.87656ms)
+✔ restore write-ahead race cannot unarchive after task target changes (11.841738ms)
+✔ a newly archived cold ancestor fails the final fence (185.803781ms)
+✔ cancelled or edited inbox marker never borrows an unrelated later turn (440.776082ms)
+✔ cold read reconciles durable receipts without activating a session (5.274331ms)
+✔ observed execution evidence survives observation loss and cold restart (464.36571ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7998.728471

@@ -1,0 +1,14 @@
+{
+  "oldManifestHashesVerified": {
+    "artifacts/delivery-sha256.json": 29,
+    "artifacts/host-integration-sha256.json": 7
+  },
+  "candidatePackageUnchanged": true,
+  "executedBoardAndAdaptersMatchCandidateTarball": true,
+  "sourceFingerprintsMatch": true,
+  "productCodeAndOldIntegrationDiffEmpty": true,
+  "rawJSONLMatchesQuery": true,
+  "ledgerMatchesSnapshot": true,
+  "twoRunnerSettlements": true,
+  "remainingProcessesInWriteRoot": []
+}

@@ -1,0 +1,12 @@
+Progress: resolved 0, reused 1, downloaded 0, added 0
+Packages are hard linked from the content-addressable store to the virtual store.
+  Content-addressable store is at: /data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/store/v11
+  Virtual store is at:             node_modules/.pnpm
+Packages: +22
+++++++++++++++++++++++
+Progress: resolved 22, reused 22, downloaded 1, added 22, done
+
+dependencies:
++ dsh-task-center 0.2.11-betterdsh.3
+
+Done in 1s using pnpm v12.18.0

@@ -1,0 +1,50 @@
+{
+  "root": "/data/workspace/state/betterdsh-20261120/task-runtime/repo",
+  "tarball": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/artifacts/dsh-task-center-0.2.11-betterdsh.2.tgz",
+  "sizeBytes": 2111411,
+  "sha256": "4b965697b5f7dceee73ee0aec0568c1f4bf4b26579df9bf21a9bda36d4171a17",
+  "entryCount": 339,
+  "ok": true,
+  "checks": [
+    {
+      "id": "package.json",
+      "ok": true,
+      "detail": "2484 bytes"
+    },
+    {
+      "id": "lib/index.mjs",
+      "ok": true,
+      "detail": "7574 bytes"
+    },
+    {
+      "id": "client/index.js",
+      "ok": true,
+      "detail": "1005797 bytes"
+    },
+    {
+      "id": "cordis.patch.yml",
+      "ok": true,
+      "detail": "1521 bytes"
+    },
+    {
+      "id": "icon.svg",
+      "ok": true,
+      "detail": "420 bytes"
+    },
+    {
+      "id": "locale/zh.json",
+      "ok": true,
+      "detail": "12357 bytes"
+    },
+    {
+      "id": "vendor/task-board/lib/index.js",
+      "ok": true,
+      "detail": "533493 bytes"
+    },
+    {
+      "id": "archive.no-node_modules-or-git",
+      "ok": true,
+      "detail": "no node_modules / .git entries"
+    }
+  ]
+}

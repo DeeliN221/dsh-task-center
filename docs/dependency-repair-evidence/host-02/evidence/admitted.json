@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "requestId": "follow-up-cc2a86174f064166c2f4f259aa2a38c8f5a6af46",
+  "mode": "queued_after_current_execution",
+  "sessionId": "session-bb6a37be-b43e-4335-90db-85ccd0594b95",
+  "baselineExecutionId": "e81cd812-7858-4cce-87f0-44f4f8d6974d",
+  "status": "waiting",
+  "reason": "explicit restoration confirmed",
+  "acceptance": "not-assessed"
+}

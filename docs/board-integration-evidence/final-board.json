@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 7,
+  "revision": 9,
+  "tasks": [
+    {
+      "id": "synthetic-board-card",
+      "title": "Synthetic board lifecycle integration",
+      "description": "Isolated real board runner integration.",
+      "prompt": "Complete this deterministic synthetic baseline.",
+      "status": "done",
+      "createdAt": 1795225114885,
+      "updatedAt": 1795225116804,
+      "executions": [
+        {
+          "id": "051420ff-a308-45d2-ad1f-b002f8c91ccf",
+          "sessionId": "session-board-d57248ad-80ca-43ce-8eed-c46cd37e68b9",
+          "startedAt": 1795225114911,
+          "endedAt": 1795225115826,
+          "result": "succeeded",
+          "runGroupId": "ad4234cf-24b8-4528-a9f1-1c3c9207d923",
+          "initiatedBy": "session-board-synthetic-initiator",
+          "verification": {
+            "contract": {
+              "enabled": false,
+              "modelSource": "inherit",
+              "route": {
+                "provider": "local-board-integration",
+                "model": "deterministic"
+              },
+              "preset": "coding",
+              "threshold": 0.65
+            },
+            "attempts": [],
+            "applicability": "disabled"
+          },
+          "ownResult": "succeeded",
+          "summary": {
+            "text": "Synthetic board execution completed.",
+            "seq": 9
+          }
+        },
+        {
+          "id": "e6ffcc4e-b1b2-4847-9e8f-fc3ccf349c1a",
+          "sessionId": "session-board-d57248ad-80ca-43ce-8eed-c46cd37e68b9",
+          "startedAt": 1795225116143,
+          "endedAt": 1795225116804,
+          "result": "succeeded",
+          "rework": {
+            "instructions": "[dsh-supervisor-follow-up:board-integration-followup]\nContinue this exact synthetic original session."
+          },
+          "runGroupId": "06e0a2bc-a4cb-460b-9e30-87d3104eb692",
+          "initiatedBy": "session-board-synthetic-initiator",
+          "verification": {
+            "contract": {
+              "enabled": false,
+              "modelSource": "inherit",
+              "route": {
+                "provider": "local-board-integration",
+                "model": "deterministic"
+              },
+              "preset": "coding",
+              "threshold": 0.65
+            },
+            "attempts": [],
+            "applicability": "disabled"
+          },
+          "ownResult": "succeeded",
+          "summary": {
+            "text": "Synthetic board execution completed.",
+            "seq": 17
+          }
+        }
+      ],
+      "workspaceId": "23e0103c-8e3a-4699-9b18-122dea7a1748"
+    }
+  ],
+  "scheduler": {
+    "timeZone": "Asia/Shanghai",
+    "ledgerId": "a263ad25-1147-4b6d-9f69-020ffae1ada1",
+    "lastTickAt": 1795225114796
+  },
+  "power": {
+    "platform": "linux",
+    "phase": "disabled",
+    "enabled": false,
+    "runningSessions": 0,
+    "armedSchedules": 0,
+    "sessionStateKnown": true
+  },
+  "sessionDefaultPermission": "read-only",
+  "maxSubtaskDepth": 1,
+  "goalRunEnabled": false
+}

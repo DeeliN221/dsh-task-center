@@ -1,0 +1,26 @@
+{
+  "error": "TypeError: Cannot read properties of undefined (reading 'trim')",
+  "stack": "TypeError: Cannot read properties of undefined (reading 'trim')\n    at createTask (file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/vendor/task-board/lib/index.js:1094:34)\n    at applyCreateTask (file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/vendor/task-board/lib/index.js:3199:13)\n    at HostTaskLedger.apply (file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/vendor/task-board/lib/index.js:5175:20)\n    at HostTaskLedger.applyRequest (file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/vendor/task-board/lib/index.js:4827:16)\n    at TaskBoardHostService.applyBoardAction (file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/vendor/task-board/lib/index.js:8588:30)\n    at TaskBoardHostService.apply (file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/vendor/task-board/lib/index.js:8577:38)\n    at Object.apply (file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/vendor/task-board/lib/index.js:12494:49)\n    at file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/scripts/board-integration.mjs:116:30",
+  "checks": [],
+  "board": {
+    "schemaVersion": 7,
+    "revision": 0,
+    "tasks": [],
+    "scheduler": {
+      "timeZone": "Asia/Shanghai",
+      "ledgerId": "05b07319-ece2-4113-939b-b0adbdae2d41",
+      "lastTickAt": 1795224621336
+    },
+    "power": {
+      "platform": "linux",
+      "phase": "disabled",
+      "enabled": false,
+      "runningSessions": 0,
+      "armedSchedules": 0,
+      "sessionStateKnown": false
+    },
+    "sessionDefaultPermission": "read-only",
+    "maxSubtaskDepth": 1,
+    "goalRunEnabled": false
+  }
+}

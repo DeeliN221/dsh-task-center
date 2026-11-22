@@ -1,0 +1,54 @@
+{
+  "root": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-05/home/profiles/web/node_modules/.pnpm/dsh-task-center@file+..+..+..+..+artifacts+dsh-task-center-0.2.11-betterdsh.3.tgz_@deep_530339a140e07176076cb451351278dd/node_modules/dsh-task-center",
+  "rows": [
+    {
+      "parent": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-05/home/profiles/web/node_modules/.pnpm/dsh-task-center@file+..+..+..+..+artifacts+dsh-task-center-0.2.11-betterdsh.3.tgz_@deep_530339a140e07176076cb451351278dd/node_modules/dsh-task-center/lib/index.mjs",
+      "name": "@deepseek-ai/schemastery",
+      "entry": "file:///data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-05/home/profiles/web/node_modules/.pnpm/@deepseek-ai+schemastery@3.19.0/node_modules/@deepseek-ai/schemastery/lib/index.mjs",
+      "sha256": "cfcbe46c7416bdb35ce891c252152bbf519e08199bede5930dd7cb880c65f1ef"
+    },
+    {
+      "parent": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-05/home/profiles/web/node_modules/.pnpm/dsh-task-center@file+..+..+..+..+artifacts+dsh-task-center-0.2.11-betterdsh.3.tgz_@deep_530339a140e07176076cb451351278dd/node_modules/dsh-task-center/lib/index.mjs",
+      "name": "@deepseek-ai/cordis",
+      "entry": "file:///data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-05/home/profiles/web/node_modules/.pnpm/@deepseek-ai+cordis@4.1.0/node_modules/@deepseek-ai/cordis/lib/index.js",
+      "sha256": "627409afa06a265f7253200d3bc4648e88805c39fd3768568eb9b9518a31fe8f"
+    },
+    {
+      "parent": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-05/home/profiles/web/node_modules/.pnpm/dsh-task-center@file+..+..+..+..+artifacts+dsh-task-center-0.2.11-betterdsh.3.tgz_@deep_530339a140e07176076cb451351278dd/node_modules/dsh-task-center/lib/index.mjs",
+      "name": "@deepseek-ai/dsh-llm",
+      "entry": "file:///data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-05/home/profiles/web/node_modules/.pnpm/@deepseek-ai+dsh-llm@0.2.2-rc.1_@deepseek-ai+cordis@4.1.0/node_modules/@deepseek-ai/dsh-llm/lib/index.js",
+      "sha256": "8e541fc98a11897706a122fde1db42f8b2a41b3b354ba3fcb932e9a16929ac6a"
+    },
+    {
+      "parent": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-05/home/profiles/web/node_modules/.pnpm/dsh-task-center@file+..+..+..+..+artifacts+dsh-task-center-0.2.11-betterdsh.3.tgz_@deep_530339a140e07176076cb451351278dd/node_modules/dsh-task-center/lib/index.mjs",
+      "name": "@deepseek-ai/dsh-tools",
+      "entry": "file:///data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-05/home/profiles/web/node_modules/.pnpm/@deepseek-ai+dsh-tools@0.2.2-rc.1_a13a0f05e8644f33708fe2540ec79e5a/node_modules/@deepseek-ai/dsh-tools/lib/index.js",
+      "sha256": "1889cbf718d64518dd83245d4dba1e1f080b2c5326259c3ed5b1be7a7666a2bd"
+    },
+    {
+      "parent": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-05/home/profiles/web/node_modules/.pnpm/dsh-task-center@file+..+..+..+..+artifacts+dsh-task-center-0.2.11-betterdsh.3.tgz_@deep_530339a140e07176076cb451351278dd/node_modules/dsh-task-center/vendor/task-board/lib/index.js",
+      "name": "@deepseek-ai/schemastery",
+      "entry": "file:///data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-05/home/profiles/web/node_modules/.pnpm/@deepseek-ai+schemastery@3.19.0/node_modules/@deepseek-ai/schemastery/lib/index.mjs",
+      "sha256": "cfcbe46c7416bdb35ce891c252152bbf519e08199bede5930dd7cb880c65f1ef"
+    },
+    {
+      "parent": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-05/home/profiles/web/node_modules/.pnpm/dsh-task-center@file+..+..+..+..+artifacts+dsh-task-center-0.2.11-betterdsh.3.tgz_@deep_530339a140e07176076cb451351278dd/node_modules/dsh-task-center/vendor/task-board/lib/index.js",
+      "name": "@deepseek-ai/cordis",
+      "entry": "file:///data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-05/home/profiles/web/node_modules/.pnpm/@deepseek-ai+cordis@4.1.0/node_modules/@deepseek-ai/cordis/lib/index.js",
+      "sha256": "627409afa06a265f7253200d3bc4648e88805c39fd3768568eb9b9518a31fe8f"
+    },
+    {
+      "parent": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-05/home/profiles/web/node_modules/.pnpm/dsh-task-center@file+..+..+..+..+artifacts+dsh-task-center-0.2.11-betterdsh.3.tgz_@deep_530339a140e07176076cb451351278dd/node_modules/dsh-task-center/vendor/task-board/lib/index.js",
+      "name": "@deepseek-ai/dsh-llm",
+      "entry": "file:///data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-05/home/profiles/web/node_modules/.pnpm/@deepseek-ai+dsh-llm@0.2.2-rc.1_@deepseek-ai+cordis@4.1.0/node_modules/@deepseek-ai/dsh-llm/lib/index.js",
+      "sha256": "8e541fc98a11897706a122fde1db42f8b2a41b3b354ba3fcb932e9a16929ac6a"
+    },
+    {
+      "parent": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-05/home/profiles/web/node_modules/.pnpm/dsh-task-center@file+..+..+..+..+artifacts+dsh-task-center-0.2.11-betterdsh.3.tgz_@deep_530339a140e07176076cb451351278dd/node_modules/dsh-task-center/vendor/task-board/lib/index.js",
+      "name": "@deepseek-ai/dsh-tools",
+      "entry": "file:///data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-05/home/profiles/web/node_modules/.pnpm/@deepseek-ai+dsh-tools@0.2.2-rc.1_a13a0f05e8644f33708fe2540ec79e5a/node_modules/@deepseek-ai/dsh-tools/lib/index.js",
+      "sha256": "1889cbf718d64518dd83245d4dba1e1f080b2c5326259c3ed5b1be7a7666a2bd"
+    }
+  ],
+  "sameSchemastery": true
+}

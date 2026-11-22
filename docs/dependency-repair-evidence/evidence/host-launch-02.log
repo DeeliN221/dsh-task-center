@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/data/workspace/state/betterdsh-20261120/task-runtime/repo/scripts/run-installed-host.py", line 50, in <module>
+    (evidence/'http-run.json').write_text(json.dumps(result,indent=2));assert result.get('passed') is True,result
+                                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'passed': False, 'error': 'AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n3 !== 2\n'}

@@ -1,0 +1,5 @@
+[fix/followup-archive-reconciliation-20261120 fa982c1] fix(packaging): close embedded board runtime dependency graph
+ 8 files changed, 471 insertions(+), 55 deletions(-)
+ create mode 100644 pnpm-lock.yaml
+ create mode 100644 scripts/verify-installed-dependencies.mjs
+ create mode 100644 vendor/task-board/upstream-package.json

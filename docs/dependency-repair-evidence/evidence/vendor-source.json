@@ -1,0 +1,37 @@
+{
+  "sourceCommit": "fa982c1e3872d62457daa52006b20c8d9fce959c",
+  "sourceTree": "d93f3623915caee1973f3a0ddb595b45576b657e",
+  "upstreamManifestSha256": "9bdfb74433a73426b805365cf5c18779e68b99ec31910188ccbac7018ef22772",
+  "runtimeFiles": [
+    {
+      "path": "vendor/task-board/lib/index.js",
+      "sha256": "477a4740655d5aa8200f7d004d079351269498273243916c8f75d60e2c724fda",
+      "sameAsOriginalTarball": true
+    },
+    {
+      "path": "vendor/task-board/lib/client.js",
+      "sha256": "52d32f12d90c0f571ac95f3538472371ad7c2c5a92c2f48903c300b209e4ea8f",
+      "sameAsOriginalTarball": true
+    },
+    {
+      "path": "modules/supervisor/index.mjs",
+      "sha256": "7ebbdf0bb04c671d3a2a681aad3d854e076a64bc7c022735cafdc0e13450a8e0",
+      "sameAsOriginalTarball": true
+    },
+    {
+      "path": "modules/supervisor/session-admission.mjs",
+      "sha256": "e1a308a02cdddd762b5c2c64b1aaba5e6b2b69074c8bc8db39b1cdd3edea50f5",
+      "sameAsOriginalTarball": true
+    },
+    {
+      "path": "modules/supervisor/followups.mjs",
+      "sha256": "2dbc8daa8e7e185862694a5b7cc79789bb9c5ab4a5146f5f639af98f612a6957",
+      "sameAsOriginalTarball": true
+    },
+    {
+      "path": "modules/supervisor/notifications.mjs",
+      "sha256": "3a8c26ad380421b9dad32f8a746e422b8181c5ccfde37df24328e4b847e19603",
+      "sameAsOriginalTarball": true
+    }
+  ]
+}

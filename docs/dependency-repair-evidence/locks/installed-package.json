@@ -1,0 +1,16 @@
+{
+  "name": "isolated-task-center-closure",
+  "private": true,
+  "dsh": {
+    "profile": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-ai/dsh-web-app",
+        "dsh-task-center"
+      ]
+    }
+  },
+  "dependencies": {
+    "dsh-task-center": "file:/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/artifacts/dsh-task-center-0.2.11-betterdsh.3.tgz"
+  }
+}

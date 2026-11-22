@@ -1,0 +1,74 @@
+[
+  {
+    "namespace": "session",
+    "method": "create",
+    "request": {
+      "workspaceId": "e09b84b2-134b-4568-99dd-a4b7b8ac413a"
+    },
+    "time": 1795246491859
+  },
+  {
+    "namespace": "session",
+    "method": "selectModel",
+    "request": {
+      "sessionId": "session-8252f9fd-5c55-4e35-97f4-ec9e9218c52e",
+      "provider": "dependency-fixture",
+      "model": "deterministic"
+    },
+    "time": 1795246492075
+  },
+  {
+    "namespace": "session",
+    "method": "prompt",
+    "request": {
+      "sessionId": "session-8252f9fd-5c55-4e35-97f4-ec9e9218c52e",
+      "requestId": "materialize-fixture-owner",
+      "content": [
+        {
+          "type": "text",
+          "text": "SYNTHETIC_OWNER"
+        }
+      ],
+      "mode": "queue"
+    },
+    "time": 1795246492083
+  },
+  {
+    "provider": "local",
+    "time": 1795246492675
+  },
+  {
+    "namespace": "workspace",
+    "method": "archiveSession",
+    "request": {
+      "sessionId": "session-8252f9fd-5c55-4e35-97f4-ec9e9218c52e"
+    },
+    "time": 1795246492693
+  },
+  {
+    "namespace": "session",
+    "method": "list",
+    "request": {},
+    "time": 1795246492722
+  },
+  {
+    "provider": "local",
+    "time": 1795246493527
+  },
+  {
+    "namespace": "workspace",
+    "method": "archiveSession",
+    "request": {
+      "sessionId": "session-200007a8-186f-45e6-a299-95f0892c38f7"
+    },
+    "time": 1795246494112
+  },
+  {
+    "provider": "local",
+    "time": 1795246495819
+  },
+  {
+    "provider": "local",
+    "time": 1795246496839
+  }
+]

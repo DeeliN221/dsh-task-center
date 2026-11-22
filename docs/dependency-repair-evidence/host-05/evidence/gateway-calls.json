@@ -1,0 +1,74 @@
+[
+  {
+    "namespace": "session",
+    "method": "create",
+    "request": {
+      "workspaceId": "751bbce6-c075-4003-b0b5-27319b990d5a"
+    },
+    "time": 1795246986422
+  },
+  {
+    "namespace": "session",
+    "method": "selectModel",
+    "request": {
+      "sessionId": "session-bf46c4ae-cb22-4268-be06-08eaae4121ee",
+      "provider": "dependency-fixture",
+      "model": "deterministic"
+    },
+    "time": 1795246986621
+  },
+  {
+    "namespace": "session",
+    "method": "prompt",
+    "request": {
+      "sessionId": "session-bf46c4ae-cb22-4268-be06-08eaae4121ee",
+      "requestId": "materialize-fixture-owner",
+      "content": [
+        {
+          "type": "text",
+          "text": "SYNTHETIC_OWNER"
+        }
+      ],
+      "mode": "queue"
+    },
+    "time": 1795246986632
+  },
+  {
+    "provider": "local",
+    "time": 1795246987304
+  },
+  {
+    "namespace": "workspace",
+    "method": "archiveSession",
+    "request": {
+      "sessionId": "session-bf46c4ae-cb22-4268-be06-08eaae4121ee"
+    },
+    "time": 1795246987446
+  },
+  {
+    "namespace": "session",
+    "method": "list",
+    "request": {},
+    "time": 1795246987507
+  },
+  {
+    "provider": "local",
+    "time": 1795246988665
+  },
+  {
+    "namespace": "workspace",
+    "method": "archiveSession",
+    "request": {
+      "sessionId": "session-2add24b8-3c08-4590-9e88-d8bbf1a197e1"
+    },
+    "time": 1795246988778
+  },
+  {
+    "provider": "local",
+    "time": 1795246990109
+  },
+  {
+    "provider": "local",
+    "time": 1795246992039
+  }
+]

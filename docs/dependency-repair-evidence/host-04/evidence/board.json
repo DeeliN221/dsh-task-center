@@ -1,0 +1,149 @@
+{
+  "schemaVersion": 7,
+  "revision": 13,
+  "tasks": [
+    {
+      "id": "dependency-card-442cba85-086e-4cac-9e9f-6a5f12480f34",
+      "title": "Installed candidate synthetic task",
+      "description": "Isolated lifecycle only",
+      "prompt": "Complete synthetic fixture",
+      "status": "done",
+      "createdAt": 1795246780676,
+      "updatedAt": 1795246786560,
+      "executions": [
+        {
+          "id": "c728c65d-51bb-4523-a428-5d2cce92c051",
+          "sessionId": "session-b04d8f51-d6d3-41d6-89bd-103a40aba5d4",
+          "startedAt": 1795246780821,
+          "endedAt": 1795246782562,
+          "result": "succeeded",
+          "runGroupId": "caad4b60-d9d0-4b2d-b180-5ef24fd2fd59",
+          "initiatedBy": "session-228ea2d1-a1b4-4738-a6a6-c31ceab43cca",
+          "verification": {
+            "contract": {
+              "enabled": false,
+              "modelSource": "inherit",
+              "route": {
+                "provider": "dependency-fixture",
+                "model": "deterministic"
+              },
+              "preset": "coding",
+              "threshold": 0.65
+            },
+            "attempts": [],
+            "applicability": "disabled"
+          },
+          "ownResult": "succeeded",
+          "summary": {
+            "text": "SYNTHETIC_INSTALLED_HOST_COMPLETE",
+            "seq": 17
+          }
+        },
+        {
+          "id": "73da41f9-9895-4be8-9bbe-ef67c915d35a",
+          "sessionId": "session-b04d8f51-d6d3-41d6-89bd-103a40aba5d4",
+          "startedAt": 1795246783543,
+          "endedAt": 1795246784549,
+          "result": "succeeded",
+          "rework": {
+            "instructions": "[dsh-supervisor-follow-up:follow-up-184c34a0723750b800ac8243820af9175d20d469]\nDo not restore without authorization"
+          },
+          "runGroupId": "9b0b2347-0f1c-4995-b890-66d7ae96a7b8",
+          "initiatedBy": "session-228ea2d1-a1b4-4738-a6a6-c31ceab43cca",
+          "verification": {
+            "contract": {
+              "enabled": false,
+              "modelSource": "inherit",
+              "route": {
+                "provider": "dependency-fixture",
+                "model": "deterministic"
+              },
+              "preset": "coding",
+              "threshold": 0.65
+            },
+            "attempts": [],
+            "applicability": "disabled"
+          },
+          "ownResult": "succeeded",
+          "summary": {
+            "text": "SYNTHETIC_INSTALLED_HOST_COMPLETE",
+            "seq": 25
+          }
+        },
+        {
+          "id": "d945ae0f-fbab-4df3-a504-c80814b25374",
+          "sessionId": "session-b04d8f51-d6d3-41d6-89bd-103a40aba5d4",
+          "startedAt": 1795246785578,
+          "endedAt": 1795246786560,
+          "result": "succeeded",
+          "rework": {
+            "instructions": "[dsh-supervisor-follow-up:follow-up-5be362a7ee335a9e2a4b374380a87d9e5d0e315b]\nExplicit synthetic original-session continuation"
+          },
+          "runGroupId": "ba41490b-c5fa-4837-8558-b1468906697b",
+          "initiatedBy": "session-228ea2d1-a1b4-4738-a6a6-c31ceab43cca",
+          "verification": {
+            "contract": {
+              "enabled": false,
+              "modelSource": "inherit",
+              "route": {
+                "provider": "dependency-fixture",
+                "model": "deterministic"
+              },
+              "preset": "coding",
+              "threshold": 0.65
+            },
+            "attempts": [],
+            "applicability": "disabled"
+          },
+          "ownResult": "succeeded",
+          "summary": {
+            "text": "SYNTHETIC_INSTALLED_HOST_COMPLETE",
+            "seq": 33
+          }
+        }
+      ],
+      "workspaceId": "b544116f-94d8-44fc-8635-9dfc203814d8",
+      "model": "dependency-fixture/deterministic"
+    }
+  ],
+  "scheduler": {
+    "timeZone": "Asia/Shanghai",
+    "ledgerId": "064d7009-60e0-4af4-8404-bff6f38e3006",
+    "lastTickAt": 1795246778526
+  },
+  "power": {
+    "platform": "linux",
+    "phase": "disabled",
+    "enabled": false,
+    "runningSessions": 0,
+    "armedSchedules": 0,
+    "sessionStateKnown": true
+  },
+  "sessionDefaultPermission": "workspace-write",
+  "maxSubtaskDepth": 1,
+  "goalRunEnabled": false,
+  "attachmentLimits": {
+    "maxAttachments": 8,
+    "maxBytes": 10485760,
+    "maxTotalBytes": 33554432,
+    "maxImages": 8,
+    "maxImageBytes": 10485760,
+    "maxMessageImageBytes": 33554432
+  },
+  "extensions": {
+    "dsh-supervisor": {
+      "automaticNotifications": true,
+      "pushEnabled": true,
+      "counts": {
+        "watching": 0,
+        "pending": 0,
+        "retry": 0,
+        "uncertain": 0,
+        "failed": 0,
+        "sent": 3,
+        "skipped": 0,
+        "archived": 3
+      }
+    }
+  }
+}

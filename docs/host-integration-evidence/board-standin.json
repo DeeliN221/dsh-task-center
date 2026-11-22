@@ -1,0 +1,25 @@
+{
+  "id": "synthetic-board-task",
+  "title": "Synthetic integration task",
+  "permission": "read-only",
+  "executions": [
+    {
+      "id": "baseline",
+      "sessionId": "session-integration-worker",
+      "startedAt": 1,
+      "endedAt": 2,
+      "result": "succeeded"
+    },
+    {
+      "id": "registered-1",
+      "sessionId": "session-integration-worker",
+      "startedAt": 1795188214872,
+      "initiatedBy": "session-integration-owner",
+      "rework": {
+        "instructions": "[dsh-supervisor-follow-up:explicit-restore-request]\ncontinue synthetic original"
+      },
+      "endedAt": 1795188215224,
+      "result": "succeeded"
+    }
+  ]
+}

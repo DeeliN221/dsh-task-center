@@ -1,0 +1,29 @@
+{
+  "installed": "/data/workspace/state/betterdsh-experience-20261121/integration/home/profiles/web/node_modules/.pnpm/dsh-task-center@file+..+..+..+packages+dsh-task-center-0.2.11-betterdsh.1.tgz_@deepseek_112b5a3324c763841f2c7f7b9808d883/node_modules/dsh-task-center",
+  "version": "0.2.11-betterdsh.1",
+  "vendorVersion": "0.4.15",
+  "rows": [
+    {
+      "name": "@deepseek-ai/schemastery",
+      "range": "^3.19.0",
+      "entry": "/data/workspace/state/betterdsh-experience-20261121/integration/home/profiles/web/node_modules/.pnpm/@deepseek-ai+schemastery@3.18.5/node_modules/@deepseek-ai/schemastery/lib/index.cjs",
+      "version": "3.18.5"
+    },
+    {
+      "name": "marked",
+      "range": "^18.0.14",
+      "error": "MODULE_NOT_FOUND"
+    },
+    {
+      "name": "@deepseek-ai/dsh",
+      "range": ">=0.2.2-rc.1",
+      "error": "MODULE_NOT_FOUND"
+    },
+    {
+      "name": "react",
+      "range": "^18.2.0",
+      "entry": "/data/workspace/state/betterdsh-experience-20261121/integration/home/profiles/web/node_modules/.pnpm/react@18.3.1/node_modules/react/index.js",
+      "version": "18.3.1"
+    }
+  ]
+}

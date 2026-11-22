@@ -1,0 +1,102 @@
+{
+  "supervisor": {
+    "device": "NAS",
+    "automaticNotifications": true,
+    "pushEnabled": true,
+    "refreshedAt": "2026-11-21T07:39:39.282Z",
+    "error": "",
+    "tasks": [],
+    "sessions": [],
+    "devices": [],
+    "notifications": {
+      "activatedAt": 1795246779209,
+      "baselineDone": true,
+      "counts": {
+        "watching": 0,
+        "pending": 0,
+        "retry": 0,
+        "uncertain": 0,
+        "failed": 0,
+        "sent": 0,
+        "skipped": 0,
+        "archived": 0
+      },
+      "records": []
+    },
+    "followups": {
+      "counts": {
+        "waiting": 0,
+        "dispatching": 0,
+        "admitted": 0,
+        "dispatched": 0,
+        "uncertain": 0,
+        "failed": 0,
+        "not_delivered": 0,
+        "archived": 0,
+        "restore_uncertain": 0,
+        "completed": 0,
+        "execution_failed": 0,
+        "cancelled": 0
+      },
+      "records": []
+    },
+    "localSessionsObservation": {
+      "source": "native session/list",
+      "observedAt": "2026-11-21T07:39:39.232Z",
+      "lastAttemptAt": "2026-11-21T07:39:39.210Z",
+      "error": "",
+      "stale": false,
+      "sampling": false,
+      "intervalMs": 15000
+    },
+    "coordination": {
+      "enabled": false,
+      "status": "disabled",
+      "statePath": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-04/home/supervisor/coordination.json",
+      "error": "\u534f\u8c03\u672a\u542f\u7528",
+      "counts": {
+        "pending": 0,
+        "running": 0,
+        "unknown": 0,
+        "failed": 0,
+        "awaiting_acceptance": 0,
+        "accepted": 0,
+        "total": 0
+      },
+      "ready": [],
+      "writeClaims": [],
+      "autoExecution": false,
+      "dispatchesExecution": false,
+      "observationFreshness": "historical; reconcile for a fresh sample"
+    }
+  },
+  "cron": {
+    "jobs": [],
+    "runs": [],
+    "generatedAt": "2026-11-21T07:39:39.464Z",
+    "warnings": [
+      "jobs file not found: /data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-04/home/cron/jobs.json"
+    ]
+  },
+  "notifications": {
+    "enabled": false,
+    "running": false,
+    "dryRun": true,
+    "pollMs": 3000,
+    "statePath": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-04/home/cron/state/card-notify.json",
+    "routesFile": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-04/home/cron/notify-routes.json",
+    "startedAt": null,
+    "finishedAt": null,
+    "exit": null,
+    "error": null,
+    "stateError": null,
+    "counts": {
+      "seen": 0,
+      "pending": 0,
+      "delivered": 0,
+      "uncertain": 0
+    },
+    "pendingSince": null,
+    "pending": []
+  }
+}

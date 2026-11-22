@@ -1,0 +1,46 @@
+{
+  "passed": true,
+  "checks": [
+    "real-gateway-list-descriptor",
+    "installed-plugin-real-board-baseline",
+    "archived-preflight-no-auto-restore",
+    "official-exact-session-restore-and-real-step",
+    "request-replay-no-extra-execution",
+    "completion-does-not-unarchive-owner"
+  ],
+  "sessionId": "session-2add24b8-3c08-4590-9e88-d8bbf1a197e1",
+  "ownerId": "session-bf46c4ae-cb22-4268-be06-08eaae4121ee",
+  "taskId": "dependency-card-16fb6a0c-4735-4a46-85bd-1df3a9ac8016",
+  "admitted": {
+    "ok": true,
+    "requestId": "follow-up-44fbbec27c78e3e8a1bdf41abc49d7c766cc39ca",
+    "mode": "queued_after_current_execution",
+    "sessionId": "session-2add24b8-3c08-4590-9e88-d8bbf1a197e1",
+    "baselineExecutionId": "ce0cc996-27ec-4299-931e-df79dbb38553",
+    "status": "waiting",
+    "reason": "original session is running; wait for idle",
+    "acceptance": "not-assessed"
+  },
+  "replay": {
+    "ok": true,
+    "requestId": "follow-up-44fbbec27c78e3e8a1bdf41abc49d7c766cc39ca",
+    "mode": "execution_ended",
+    "sessionId": "session-2add24b8-3c08-4590-9e88-d8bbf1a197e1",
+    "baselineExecutionId": "ce0cc996-27ec-4299-931e-df79dbb38553",
+    "executionId": "1613bd56-3910-4008-9a45-cce1d494dc87",
+    "status": "completed",
+    "reason": "execution succeeded; artifacts not assessed",
+    "execution": {
+      "result": "succeeded",
+      "endedAt": 1795246992979,
+      "started": true,
+      "terminationConfirmed": false,
+      "turnEnded": true,
+      "blocked": false
+    },
+    "acceptance": "not-assessed"
+  },
+  "manualOutcomeWrites": false,
+  "transport": "real Typert gateway; registered tool execution outside a model step",
+  "fixedProvider": true
+}

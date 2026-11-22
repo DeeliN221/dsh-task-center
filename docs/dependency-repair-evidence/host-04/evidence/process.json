@@ -1,0 +1,26 @@
+{
+  "pid": 454,
+  "command": [
+    "node",
+    "/app/runtime/node_modules/@deepseek-ai/dsh/lib/bin.js",
+    "web",
+    "--no-open",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "46755"
+  ],
+  "env": {
+    "TZ": "Asia/Shanghai",
+    "LANG": "C.UTF-8",
+    "PATH": "/app/runtime/node_modules/.bin:/usr/local/bin:/usr/bin:/bin",
+    "DSH_HOME": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-04/home",
+    "DSH_PROFILE": "web",
+    "DSH_PROFILE_DIR": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-04/home/profiles/web",
+    "DSH_TELEMETRY_DISABLED": "1",
+    "DSH_DEVICE_NAME": "isolated-dependency-fixture",
+    "TASK_RUNTIME_FIXTURE_ROOT": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-04",
+    "TMPDIR": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-04/tmp"
+  },
+  "cwd": "/data/workspace/state/betterdsh-20261120/task-runtime/dependency-repair/host-04/workspace"
+}

@@ -1,0 +1,13 @@
+PASS baseline-settled-by-real-board-runner
+AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+  assert(nextStep)
+
+    at file:///data/workspace/state/betterdsh-20261120/task-runtime/repo/scripts/board-integration.mjs:148:74 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: undefined,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}

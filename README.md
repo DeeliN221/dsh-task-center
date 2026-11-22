@@ -2,7 +2,7 @@
 
 <img src="icon.svg" width="56" height="56" alt="Task Center plugin icon" align="right" />
 
-Unified **Task Center** bundle (`0.2.4`) for DeepSeek Harness (DSH), combining the **Task Board** (absorbed from `@linxin666/dsh-client-ui-task-board` `0.4.15`), **Task Supervisor**, **Script Cron Scheduler**, and **Managed Notifications** into a single repository, a single bundle patch, and a single client asset.
+Unified **Task Center** bundle (`0.2.11-betterdsh.3`) for DeepSeek Harness (DSH), combining the **Task Board** (absorbed from `@linxin666/dsh-client-ui-task-board` `0.4.15`), **Task Supervisor**, **Script Cron Scheduler**, and **Managed Notifications** into a single repository, a single bundle patch, and a single client asset.
 
 [中文说明](README.zh.md)
 
@@ -11,6 +11,10 @@ Unified **Task Center** bundle (`0.2.4`) for DeepSeek Harness (DSH), combining t
 <p align="center"><img src="docs/architecture.svg" alt="dsh-task-center architecture" width="100%" /></p>
 
 The source for this diagram is [`docs/architecture.puml`](docs/architecture.puml). The private release path is shown in [`docs/release-flow.svg`](docs/release-flow.svg), with PlantUML source in [`docs/release-flow.puml`](docs/release-flow.puml).
+
+## Reliability candidate (not deployed)
+
+This checkout is an isolated BetterDSH reliability candidate. Read [the candidate contract and rollback guide](docs/followup-reliability.md) before installation. Archived sessions remain gated; only an explicitly authorized original-session restoration is eligible. Automatic completion notifications never restore sessions. Runtime registration, native execution, notification acceptance and artifact acceptance remain separate states.
 
 ## Release line
 

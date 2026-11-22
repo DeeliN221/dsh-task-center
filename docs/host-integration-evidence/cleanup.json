@@ -1,0 +1,26 @@
+[
+  {
+    "pid": 19658,
+    "absent": true
+  },
+  {
+    "pid": 19671,
+    "absent": true
+  },
+  {
+    "pid": 19682,
+    "absent": true
+  },
+  {
+    "origin": "http://127.0.0.1:36698",
+    "connectionRefused": true
+  },
+  {
+    "origin": "http://127.0.0.1:35600",
+    "connectionRefused": true
+  },
+  {
+    "origin": "http://127.0.0.1:43789",
+    "connectionRefused": true
+  }
+]
