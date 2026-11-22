@@ -143,11 +143,13 @@ export function panelDetail(state, section, id) {
   const row = array(state[section]?.records).find(row => row.id === id);
   if (!row) return undefined;
   const common = {id: text(row.id), taskId: text(row.taskId), ...times(row)};
-  if (section === 'followups') return {...common, text: fullText(row.text), status: text(row.status, 64),
+  const observation = {sessionId:text(row.sessionId),executionId:text(row.executionId),reason:text(row.reason,500),action:text(row.action,500),
+    acceptance:'not-assessed',started:row.execution?.started===true,turnEnded:row.execution?.turnEnded===true,terminationConfirmed:row.execution?.terminationConfirmed===true};
+  if (section === 'followups') return {...common,...observation, text: fullText(row.text), status: text(row.status, 64),
     lastError: fullText(row.lastError), dispatchedAt: time(row.dispatchedAt), failedAt: time(row.failedAt)};
   const channel = value => ({status: text(value?.status, 64), lastError: fullText(value?.lastError),
-    acceptedAt: time(value?.acceptedAt), confirmedAt: time(value?.confirmedAt)});
-  return {...common, title: fullText(row.title), result: text(row.result, 64), message: fullText(row.message),
+    acceptedAt: time(value?.acceptedAt), confirmedAt: time(value?.confirmedAt), action:text(value?.action,500)});
+  return {...common,deliveryStatus:text(row.deliveryStatus,64),deliveryReason:text(row.deliveryReason,500),acceptance:'not-assessed',terminationConfirmed:row.terminationConfirmed===true, title: fullText(row.title), result: text(row.result, 64), message: fullText(row.message),
     summary: fullText(row.summary), error: fullText(row.error), chat: channel(row.chat), push: channel(row.push)};
 }
 

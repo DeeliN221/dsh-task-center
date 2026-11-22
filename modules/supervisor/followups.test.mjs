@@ -10,7 +10,7 @@ async function fixture(t, overrides = {}) {
   t.after(() => rm(directory, {recursive: true, force: true}));
   const task = {id: 'task', executions: [{id: 'run-1', sessionId: 'worker', startedAt: 10}]};
   const calls = [];
-  const options = {statePath: join(directory, 'queue.json'), getTask: () => task, rework(taskId, instructions, initiatedBy) {
+  const options = {inspect: async () => ({status:'ready',sessionId:'worker',binding:'fixture-permission'}), observeExecution: async () => ({started:true}), statePath: join(directory, 'queue.json'), getTask: () => task, rework(taskId, instructions, initiatedBy) {
     calls.push({taskId, instructions, initiatedBy});
     task.executions.push({id: `run-${task.executions.length + 1}`, sessionId: 'worker', startedAt: Date.now(), rework: {instructions}, initiatedBy});
   }, ...overrides};
@@ -79,7 +79,7 @@ test('a board refusal remains failed and is never automatically re-dispatched', 
   const f = await fixture(t, {rework() {calls++; throw new Error('spend cap exceeded');}});
   await f.queue.enqueue(request()); f.settle();
   await f.queue.tick(); await f.queue.tick(); await f.restart(); await f.queue.tick();
-  assert.equal(calls, 1); assert.equal(f.queue.snapshot().records[0].status, 'failed');
+  assert.equal(calls, 1); assert.equal(f.queue.snapshot().records[0].status, 'not_delivered');
   assert.match(f.queue.snapshot().records[0].lastError, /spend cap/);
 });
 
@@ -101,7 +101,7 @@ test('last failed launch without session can still continue the earlier original
 test('archival refuses delivery; corrupt state refuses reset', async t => {
   const f = await fixture(t); await f.queue.enqueue(request()); f.settle();
   f.task.archivedAt = Date.now(); await f.queue.tick(); assert.equal(f.calls.length, 0);
-  assert.equal(f.queue.snapshot().counts.failed, 1);
+  assert.equal(f.queue.snapshot().counts.not_delivered, 1);
   await f.queue.close(); await writeFile(f.options.statePath, '{broken');
   await assert.rejects(createFollowUpQueue(f.options));
 });
@@ -125,4 +125,18 @@ test('request identity survives retries and separates sessions sharing a provide
   assert.equal(followUpRequestId('supervisor', 'call 1'), followUpRequestId('supervisor', 'call 1'));
   assert.notEqual(followUpRequestId('supervisor', 'call 1'), followUpRequestId('other', 'call 1'));
   assert.notEqual(followUpRequestId('supervisor'), followUpRequestId('supervisor'));
+});
+
+
+test('legacy unbound queued intent cannot adopt current permissions; committed marker only reconciles',async t=>{
+  for(const committed of [false,true]) {
+    const f=await fixture(t);await f.queue.enqueue(request());f.settle();await f.queue.close();
+    const state=JSON.parse(await readFile(f.options.statePath));
+    delete state.records[0].taskBinding;delete state.records[0].binding;delete state.records[0].sessionId;
+    await writeFile(f.options.statePath,JSON.stringify(state));
+    f.task.permission='danger-full-access';f.task.permissionConfirmedAt=100;
+    if(committed)f.task.executions.push({id:'old-commit',sessionId:'worker',rework:{instructions:state.records[0].instructions},initiatedBy:'supervisor'});
+    await f.restart();await f.queue.tick();assert.equal(f.calls.length,0);
+    assert.equal(f.queue.snapshot().records[0].status,committed?'dispatched':'not_delivered');
+  }
 });

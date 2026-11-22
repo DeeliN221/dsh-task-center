@@ -30,8 +30,18 @@ and license notices).
 
 - `marked` (`^18.0.14`, MIT): bundled in `vendor/task-board/lib/client.js` for
   client-side Markdown rendering inside the Task Board UI.
-- `@deepseek-ai/schemastery` (`~3.18.4` / `^3.19.0`, MIT): configuration schema
-  validation.
+- `@deepseek-ai/schemastery` (`~3.19.0` at the enclosing root; `^3.19.0` for
+  the embedded board, MIT): external configuration schema validation.
+
+The unmodified upstream manifest is retained as
+[`vendor/task-board/upstream-package.json`](vendor/task-board/upstream-package.json).
+The embedded `package.json` describes this distribution's runtime edges: marked
+18.1.1 is already bundled in the unchanged client artifact (its license banner
+is retained), and DSH host compatibility remains in `dsh.engines.dsh` and the
+owning bundle's `engines.dsh`, rather than an unused Node import of the DSH CLI.
+Cordis, dsh-llm and dsh-tools are actual external imports and explicit peers.
+The root package owns these peer edges because pnpm does not install a manifest
+merely nested under vendor/. No upstream runtime/client code was changed.
 
 ## DeepSeek Harness
 

@@ -550,7 +550,25 @@ window.__ModuleLoader__.load({
       .dtc-details summary{cursor:pointer;font-weight:600}
       .dtc-details[open] summary{margin-bottom:10px}
       @container(max-width:600px){.dtc-head{align-items:flex-start}.dtc table,.dtc tbody,.dtc tr,.dtc td{display:block}.dtc thead{display:none}.dtc tr{padding:10px 0;border-bottom:1px solid var(--tc-border)}.dtc td{border:0;padding:4px 0}.dtc td:before{content:attr(data-label) '：';color:var(--tc-muted);font-size:12px}.dtc td>.dtc-actions{margin-top:4px}.dtc-tabs button{flex:1;padding:8px 4px}.dtc-card{padding:12px}.dtc-grid{grid-template-columns:1fr}.dtc-actions{gap:6px}.dtc td:first-child{min-width:0}}
-      @media(max-width:600px){.dtc{padding:12px}}
+      @media(max-width:600px){.dtc{padding:10px}}
+      /* Compact the frame, not the touch targets or the task actions. */
+      .dtc .dtc-primary{background:var(--dsw-alias-button-primary-fill,#175cbb);color:var(--dsw-alias-label-primary-foreground,#fff)}
+      .dtc .dtc-primary:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover,#124b99)}
+      @container(max-width:600px){
+        .dtc-head{gap:6px;align-items:center;margin-bottom:8px}
+        .dtc h1{font-size:16px;line-height:1.35}
+        .dtc-head>.dtc-actions{margin-left:auto;gap:4px}
+        .dtc-head button{padding-inline:8px;font-size:12px}
+        .dtc-section,.dtc-stack{margin-top:12px}
+        .dtc-task-line{gap:4px;padding:4px 6px;flex-wrap:wrap}
+        .dtc-task-title{min-width:6em;white-space:normal;overflow:visible;line-height:1.4}
+        .dtc-chips{gap:4px}
+        .dtc-chip{white-space:normal;overflow-wrap:break-word}
+      }
+      @media(pointer:coarse){
+        .dtc button,.dtc select,.dtc input,.dtc-details>summary{min-height:44px}
+        .dtc-task-line .dtc-caret,.dtc-task-line .dtc-icon{min-width:44px;min-height:44px}
+      }
     `;
 
     async function request(path, options = {}) {
@@ -1051,6 +1069,36 @@ window.__ModuleLoader__.load({
       'details[data-dsh-part="tag-filter"]:not([open])>*:not(summary){display:none!important}',
       'details[data-dsh-part="tag-filter"][open]{flex-wrap:wrap;row-gap:6px}',
       'details[data-dsh-part="tag-filter"][open]>summary{background:color-mix(in srgb,currentColor 8%,transparent)}',
+      // Keep the vendored board intact. Scope overrides to its public root and
+      // CSS-module local-name suffixes, never a build-specific hash.
+      `[data-dsh-taskboard-board] > header button{height:auto;min-height:30px;white-space:normal}
+       [data-dsh-taskboard-board] > header button[class*="_primaryButton"]{background:var(--dsw-alias-button-primary-fill,#175cbb);color:var(--dsw-alias-label-primary-foreground,#fff)}
+       [data-dsh-taskboard-board] > header button[class*="_primaryButton"]:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover,#124b99)}
+       [data-dsh-taskboard-board] :is(button,input,select,summary):focus-visible{outline:2px solid var(--dsw-alias-label-link,#175cbb);outline-offset:2px}
+       [data-dsh-taskboard-board] [data-dsh-part="card"] [class$="_cardMeta"]{flex-wrap:wrap;gap:4px 6px;height:auto}
+       [data-dsh-taskboard-board] [data-dsh-part="card"] [class$="_cardTags"]{flex-wrap:wrap;gap:4px;height:auto}
+       [data-dsh-taskboard-board] [data-dsh-part="card"] [data-dsh-part="tag-badge"]{max-width:100%;white-space:normal;overflow-wrap:break-word;height:auto}
+       @container task-board-view (max-width:768px){
+         [data-dsh-taskboard-board]{gap:6px;padding:8px}
+         [data-dsh-taskboard-board] > header{gap:4px 8px}
+         [data-dsh-taskboard-board] > header > h2{flex:0 0 auto;font-size:15px;white-space:normal}
+         [data-dsh-taskboard-board] > header > span{flex:1 1 140px;min-width:0;margin:0;font-size:11px;line-height:1.35;white-space:normal;overflow:visible;overflow-wrap:break-word}
+         [data-dsh-taskboard-board] > header > div{gap:6px;flex:1 0 100%;min-width:0;justify-content:flex-start}
+         [data-dsh-taskboard-board] > header > div > label{flex:0 1 calc(42% - 3px);min-width:0;gap:4px}
+         [data-dsh-taskboard-board] > header > div > label > span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+         [data-dsh-taskboard-board] [data-dsh-part="project-filter"]{width:100%;min-width:0;max-width:100%;padding-inline:6px}
+         [data-dsh-taskboard-board] > header > div > input[type="search"]{flex:1 1 calc(58% - 3px);width:0;min-width:0;padding-inline:8px}
+         [data-dsh-taskboard-board] > header > div > button{flex:0 1 auto;min-width:44px;padding:5px 9px}
+         [data-dsh-taskboard-board] [data-dsh-part="tag-filter"]{margin:0;gap:4px}
+         [data-dsh-taskboard-board] [data-dsh-part="card"]{--dsh-tb-card-gap:4px}
+         [data-dsh-taskboard-board] [data-dsh-part="card-time"]{white-space:normal}
+       }
+       @media(pointer:coarse){
+         [data-dsh-taskboard-board] > header :is(button,input,select),
+         [data-dsh-taskboard-board] [data-dsh-part="tag-filter"] :is(summary,button){min-height:44px;min-width:44px}
+         [data-dsh-taskboard-board] > header :is(input,select){font-size:16px}
+         [data-dsh-taskboard-board] [data-dsh-part="tag-filter"] > summary{display:inline-flex;align-items:center}
+       }`,
     ].join('\n');
     function ensureBoardStyle() {
       if (typeof document === 'undefined' || !document.head) return undefined;
