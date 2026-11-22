@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.11-betterdsh.5 — 2026-11-22
+
+- Supervisor device liveness is layered: a ping (SSH plus loopback bootstrap) decides online/offline, while `session/list` keeps its own 50-180 s budget and a list timeout degrades to 在线（列表超时） with `sessionsAvailable`/`listError` instead of flipping the device offline; authentication failures report 认证失败.
+- Dispatch paths are credential-free: follow-ups and remote prompts mask loaded environment secrets and bearer-like tokens (only kind/offset/length are recorded) and refuse unresolved `{{NAME}}` placeholders.
+- Add the token-guard scanner plus remote-probe/token-guard regression tests (12 new tests) and regenerate the client bundle.
+
 ## 0.2.11-betterdsh.4 — 2026-11-22 (candidate source, not released)
 
 - Archive the already deployed mobile layout patch: compact task-center and board headers, align project/search filters, allow task metadata and tags to wrap, and pair primary button foreground/background colors.
