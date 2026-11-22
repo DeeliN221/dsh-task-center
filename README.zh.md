@@ -99,6 +99,16 @@ dsh plugin add git+ssh://git@gitea/zzl/dsh-task-center.git
 | `cron` | `dir`, `pollMs` | 脚本定时目录（支持 `DSH_CRON_DIR` / `$DSH_HOME/cron`）与扫描周期 |
 | `notifications` | `enabled`, `routesFile`, `statePath`, `sessionRoot`, `pollMs`, `timeoutMs`, `pythonBinary`, `dryRun` | 托管通知路由文件、状态文件、会话根目录及执行参数 |
 
+### 设备在线判定与分层超时
+
+设备列表把“在线”和“会话列表”分开：
+
+- `ping` 只验证 SSH 与远端 DSH 回环 cookie 交换，不枚举会话。
+- `online` 仅由 `ping` 决定。`session/list` 失败或超时仍保持 `online: true`，带 `sessionsAvailable: false` 与有界的 `listError {code, message, at}`，并保留 `lastSuccessfulListAt` 与上次会话数作为过期数据（`sessionsStale: true`）。
+- SSH 或 bootstrap 凭据失败单独报 `status: "auth-failed"`，不再笼统算离线。
+- 超时分层：`remoteTimeoutMs`（5-45s，默认 25s）约束 `prompt`、`history`、`status`、`create`、`wait` 等交互动作；`remotePingTimeoutMs`（6-8s，默认 7s）约束探针；`remoteListTimeoutMs`（50-180s，默认 60s）约束 `session/list`，而 helper 自身给该调用 45s，外层不得低于此契约。
+- 派发的 prompt 与追加要求文本经过纯函数扫描：已加载的凭据值与不透明 bearer-like 串会脱敏，未替换的 `{{NAME}}` 占位符直接拒绝；只记录类型与位置，不记录值。
+
 ## 数据位置
 
 升级后既有磁盘数据原地保留，无需迁移（默认基于 `$DSH_HOME`，NAS 上为 `/data/dsh`）：

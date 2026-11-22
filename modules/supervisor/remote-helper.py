@@ -7,16 +7,28 @@ import datetime
 import http.cookiejar
 import json
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+
+# Bumped when the request/response contract changes; `ping` reports it so the
+# supervisor can tell a stale helper from an unreachable device.
+HELPER_PROTOCOL = 2
+# The bootstrap cookie exchange is local loopback only; keep it well inside the
+# supervisor's 6-8s ping budget so a dead port surfaces as one fast failure.
+AUTH_TIMEOUT_SECONDS = 6
 
 
 class BridgeError(Exception):
     def __init__(self, code, message):
         self.code = code
         super().__init__(message)
+
+
+def observed_at():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
 
 def run(request):
@@ -40,9 +52,10 @@ def run(request):
             if target.scheme != 'http' or target.hostname != '127.0.0.1' or target.port != port:
                 raise BridgeError('authentication', 'Remote DSH attempted an unexpected redirect')
             return super().redirect_request(req, fp, code, msg, headers, newurl)
+    started = time.monotonic()
     jar = http.cookiejar.CookieJar()
     client = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(jar), LocalRedirect())
-    with client.open(url, timeout=8) as response:
+    with client.open(url, timeout=AUTH_TIMEOUT_SECONDS) as response:
         response.read(1)
 
     def rpc(method, args, timeout=10):
@@ -73,15 +86,25 @@ def run(request):
             raise BridgeError('workspace_not_allowed', 'Workspace must be an existing directory inside the allowlist')
         return str(path)
 
+    action = request['action']
+    # `ping` deliberately stops after the authenticated loopback exchange: probe
+    # liveness must not enumerate session directories (a slow disk there used to
+    # burn the whole outer budget and turn a healthy device into "offline").
+    if action == 'ping':
+        return {'pong': True, 'protocol': HELPER_PROTOCOL, 'port': port, 'dshHome': str(base),
+                'auth': 'bootstrap-cookie', 'latencyMs': int((time.monotonic() - started) * 1000),
+                'observedAt': observed_at()}
+    if action not in ('list', 'create', 'status', 'wait', 'history', 'prompt', 'cancel'):
+        raise BridgeError('invalid_action', 'Remote action is not permitted')
+
     all_items = rpc('session/list', {'_request': {}}, timeout=45)['items']
     items = [item for item in all_items if permitted(item)]
     for item in items:
         title = item.get('projections', {}).get('values', {}).get('title')
         if isinstance(title, str):
             item['title'] = title
-    action = request['action']
     if action == 'list':
-        return {'sessions': items, 'observedAt': datetime.datetime.now(datetime.timezone.utc).isoformat()}
+        return {'sessions': items, 'observedAt': observed_at(), 'protocol': HELPER_PROTOCOL, 'sessionCount': len(items)}
     session_id = request.get('sessionId')
     if action == 'create':
         if machine.get('readOnly'):

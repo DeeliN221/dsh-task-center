@@ -122,8 +122,13 @@ export function panelSummary(state) {
     sessions: array(state.sessions).map(session),
     devices: devices.map(row => ({id: text(row.id || row.deviceId || row.device), label: text(row.label || row.device || row.id),
       online: typeof row.online === 'boolean' ? row.online : undefined, status: text(row.status, 64),
+      authFailed: row.authFailed === true ? true : undefined,
+      sessionsAvailable: typeof row.sessionsAvailable === 'boolean' ? row.sessionsAvailable : undefined,
+      listState: text(row.listState, 32), lastSuccessfulListAt: time(row.lastSuccessfulListAt),
+      listError: row.listError && typeof row.listError === 'object'
+        ? {code: text(row.listError.code, 64), message: errorText(row.listError), at: time(row.listError.at)} : undefined,
       error: errorText(row.error), workspaceRoots: array(row.workspaceRoots).filter(root => typeof root === 'string'),
-      sessionCount: array(row.sessions || row.items).length})),
+      sessionCount: Number.isInteger(row.sessionCount) ? row.sessionCount : array(row.sessions || row.items).length})),
     remoteSessions: devices.flatMap(row => array(row.sessions || row.items).map(item => ({
       device: text(row.id || row.deviceId || row.device), ...session(item)}))),
     notifications: array(state.notifications?.records).slice().reverse().map(row => ({id: text(row.id), taskId: text(row.taskId),
