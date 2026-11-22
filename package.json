@@ -1,6 +1,6 @@
 {
   "name": "dsh-task-center",
-  "version": "0.2.11-betterdsh.5",
+  "version": "0.2.12",
   "private": false,
   "license": "MIT",
   "author": "zzl",
@@ -8,11 +8,11 @@
   "description": "Unified task center for DSH: task board, cross-device execution, script scheduler, supervisor follow-ups and managed notifications in one bundle",
   "repository": {
     "type": "git",
-    "url": "ssh://git@gitea/zzl/dsh-task-center.git"
+    "url": "git+https://github.com/DeeliN221/dsh-task-center.git"
   },
-  "homepage": "https://gitea.xbugs.site/zzl/dsh-task-center#readme",
+  "homepage": "https://github.com/DeeliN221/dsh-task-center#readme",
   "bugs": {
-    "url": "https://gitea.xbugs.site/zzl/dsh-task-center/issues"
+    "url": "https://github.com/DeeliN221/dsh-task-center/issues"
   },
   "icon": "./icon.svg",
   "main": "./lib/index.mjs",
@@ -82,5 +82,15 @@
   },
   "devDependencies": {
     "semver": "^7.7.3"
-  }
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "dsh",
+    "task-center",
+    "task-board",
+    "task-supervisor",
+    "cron-scheduler",
+    "notifications"
+  ]
 }
