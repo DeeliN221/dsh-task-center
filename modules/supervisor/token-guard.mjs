@@ -1,0 +1,111 @@
+/**
+ * Pure, value-free prompt hygiene for dispatched text.
+ *
+ * Follow-ups and remote prompts travel through tool output, task records and
+ * state files, so an accidentally pasted credential would be persisted and
+ * echoed back. This module only ever returns *positions and kinds*: no finding,
+ * error message or redacted marker carries the matched value.
+ *
+ * Three classes are guarded:
+ *  - `env-secret`     a value already loaded in the environment under a
+ *                     secret-looking name (the value is never surfaced);
+ *  - `placeholder`    an unresolved `{{NAME}}` template slot;
+ *  - `bearer-token`   a `Bearer <token>` header or a long opaque token.
+ */
+
+/** Names whose values are treated as credentials. */
+export const SECRET_ENV_NAME = /(?:^|_)(?:SECRET|SECRETS|TOKEN|PASSWORD|PASSWD|APIKEY|API_KEY|PRIVATE_KEY|CREDENTIAL|CREDENTIALS|COOKIE|AUTH)(?:_|$)/i;
+const NON_SECRET_VALUE = /^(?:true|false|yes|no|on|off|debug|info|warn|error|test|null|undefined|default|enabled|disabled|none|auto)$/i;
+const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_.:-]{1,64})\s*\}\}/g;
+const BEARER_HEADER = /\bBearer\s+([A-Za-z0-9._~+/=-]{8,})/gi;
+const BARE_TOKEN = /(?<![A-Za-z0-9._~+/=-])[A-Za-z0-9._~+=-]{32,}(?![A-Za-z0-9._~+/=-])/g;
+const MAX_SECRETS = 400;
+const MAX_HITS_PER_VALUE = 32;
+
+const isSecretValue = value => typeof value === 'string' && value.trim().length >= 8 && !NON_SECRET_VALUE.test(value.trim());
+
+/** Environment entries that look like loaded credentials, longest value first. */
+export function secretEnvValues(env = process.env) {
+  const found = [];
+  for (const [name, value] of Object.entries(env || {})) {
+    if (!SECRET_ENV_NAME.test(name) || !isSecretValue(value)) continue;
+    found.push({name, value});
+  }
+  return found.sort((a, b) => b.value.length - a.value.length).slice(0, MAX_SECRETS);
+}
+
+function occurrences(text, value, kind, source) {
+  const hits = [];
+  let from = 0;
+  while (hits.length < MAX_HITS_PER_VALUE) {
+    const index = text.indexOf(value, from);
+    if (index < 0) break;
+    hits.push({kind, start: index, end: index + value.length, length: value.length, ...(source ? {source} : {})});
+    from = index + value.length;
+  }
+  return hits;
+}
+
+/** A bare token must mix letters and digits and must not be a plain hex digest (checksums stay readable). */
+function isOpaqueToken(token) {
+  if (!/[A-Za-z]/.test(token) || !/[0-9]/.test(token)) return false;
+  return !/^[0-9a-fA-F]+$/.test(token);
+}
+
+/**
+ * Scan text for the guarded classes.
+ * @param {string} text
+ * @param {{env?: object, secrets?: Array<{name?: string, value: string}>}} options
+ * @returns {{clean: boolean, findings: Array<{kind: string, start: number, end: number, length: number, source?: string}>, redacted: string}}
+ */
+export function scanSensitive(text, {env = process.env, secrets = []} = {}) {
+  if (typeof text !== 'string' || !text) return {clean: true, findings: [], redacted: typeof text === 'string' ? text : ''};
+  const candidates = [
+    ...secretEnvValues(env),
+    ...(Array.isArray(secrets) ? secrets : []).map(item => ({name: typeof item?.name === 'string' ? item.name : undefined, value: item?.value}))
+      .filter(item => isSecretValue(item.value)),
+  ];
+  const findings = [];
+  const seen = new Set();
+  for (const {name, value} of candidates) {
+    if (seen.has(value)) continue;
+    seen.add(value);
+    findings.push(...occurrences(text, value, 'env-secret', name));
+  }
+  for (const match of text.matchAll(PLACEHOLDER)) findings.push({kind: 'placeholder', start: match.index, end: match.index + match[0].length, length: match[0].length});
+  for (const match of text.matchAll(BEARER_HEADER)) {
+    const start = match.index + match[0].length - match[1].length;
+    findings.push({kind: 'bearer-token', start, end: match.index + match[0].length, length: match[1].length});
+  }
+  for (const match of text.matchAll(BARE_TOKEN)) {
+    const token = match[0];
+    if (!isOpaqueToken(token)) continue;
+    findings.push({kind: 'bearer-token', start: match.index, end: match.index + token.length, length: token.length});
+  }
+  // Keep the first (longest at a given start) hit so overlapping classes never
+  // produce nested replacements or duplicate findings.
+  const ordered = findings.sort((a, b) => a.start - b.start || b.end - a.end);
+  const kept = [];
+  for (const finding of ordered) if (!kept.length || finding.start >= kept[kept.length - 1].end) kept.push(finding);
+  let redacted = text;
+  for (const finding of [...kept].reverse()) redacted = redacted.slice(0, finding.start) + `[redacted:${finding.kind}]` + redacted.slice(finding.end);
+  return {clean: kept.length === 0, findings: kept, redacted};
+}
+
+/** Positions and kinds only; safe to include in errors and state files. */
+export function describeFindings(findings = []) {
+  return findings.map(finding => `${finding.kind}@${finding.start}:${finding.length}`).join(', ') || 'none';
+}
+
+/**
+ * Dispatch policy: an unresolved placeholder is refused (the sender must fix the
+ * instruction), while loaded credentials and opaque tokens are masked in place.
+ * @returns {{redacted: string, findings: Array<object>, blocked: boolean, redactions: number}}
+ */
+export function sanitizeForDispatch(text, options = {}) {
+  const scan = scanSensitive(text, options);
+  if (scan.findings.some(finding => finding.kind === 'placeholder')) {
+    return {redacted: text, findings: scan.findings, blocked: true, redactions: 0};
+  }
+  return {redacted: scan.redacted, findings: scan.findings, blocked: false, redactions: scan.findings.length};
+}

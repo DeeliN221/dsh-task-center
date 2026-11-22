@@ -3,21 +3,60 @@ import { readFile, mkdir, writeFile, rename } from 'node:fs/promises';
 import { dirname, posix } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { executionEfficiency, normalizeNativeMetrics, selectRequestEvents } from './efficiency.mjs';
+import { describeFindings, sanitizeForDispatch } from './token-guard.mjs';
 
 export class RemoteBridgeError extends Error {
   constructor(code, message) { super(message); this.name = 'RemoteBridgeError'; this.code = code; }
 }
 
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+/**
+ * Layered SSH budgets. The helper owns an inner RPC budget per action, so an
+ * outer budget below it silently converts a slow-but-healthy device into a
+ * failed call. `session/list` is the expensive one: remote-helper.py allows it
+ * 45s, which is why the list budget has 50s as its floor and 60s as its
+ * default, independent of the interactive `remoteTimeoutMs` knob.
+ */
+export const REMOTE_BUDGETS = Object.freeze({
+  action: Object.freeze({default: 25000, min: 5000, max: 45000}),
+  ping: Object.freeze({default: 7000, min: 6000, max: 8000}),
+  list: Object.freeze({default: 60000, min: 50000, max: 180000}),
+});
+
+const configuredNumber = value => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+
+/** Resolve the three independent budgets from settings; each is clamped on its own. */
+export function resolveRemoteBudgets(settings = {}) {
+  const budget = (spec, value) => clamp(configuredNumber(value) ?? spec.default, spec.min, spec.max);
+  return Object.freeze({
+    actionMs: budget(REMOTE_BUDGETS.action, settings.remoteTimeoutMs),
+    pingMs: budget(REMOTE_BUDGETS.ping, settings.remotePingTimeoutMs),
+    listMs: budget(REMOTE_BUDGETS.list, settings.remoteListTimeoutMs),
+  });
+}
+
+// Only used to classify an SSH failure; the text is never returned or persisted.
+const SSH_AUTH_FAILURE = /permission denied|authentication failed|no such identity|host key verification failed|too many authentication failures/i;
+
 function execute(binary, args, input, timeoutMs) {
   return new Promise((resolve, reject) => {
     const child = spawn(binary, args, { stdio: ['pipe', 'pipe', 'pipe'] });
-    let output = '', size = 0, finished = false;
+    let output = '', size = 0, finished = false, stderrHead = '';
     const finish = (error) => { if (finished) return; finished = true; clearTimeout(timer); error ? reject(error) : resolve(output); };
     const timer = setTimeout(() => { child.kill('SIGKILL'); finish(new RemoteBridgeError('timeout', 'Remote device request timed out')); }, timeoutMs);
     child.stdout.on('data', data => { size += data.length; if (size > 25 * 1024 * 1024) { child.kill('SIGKILL'); finish(new RemoteBridgeError('response_limit', 'Remote response is too large')); } else output += data; });
-    child.stderr.on('data', () => {}); // Avoid returning credential-bearing SSH/proxy diagnostics.
+    // SSH diagnostics can carry credentials, so keep a bounded head only for
+    // classifying auth failures and never include it in an error message.
+    child.stderr.on('data', data => { if (stderrHead.length < 4096) stderrHead += data.toString('utf8'); });
     child.once('error', () => finish(new RemoteBridgeError('unavailable', 'SSH process could not start')));
-    child.once('close', code => finish(code === 0 ? null : new RemoteBridgeError('unavailable', 'SSH connection failed')));
+    child.once('close', code => {
+      if (code === 0) return finish(null);
+      const authFailure = code === 255 && SSH_AUTH_FAILURE.test(stderrHead);
+      const error = new RemoteBridgeError(authFailure ? 'ssh_auth' : 'unavailable', authFailure ? 'SSH authentication failed' : 'SSH connection failed');
+      error.exitCode = code;
+      finish(error);
+    });
     child.stdin.on('error', () => {});
     child.stdin.end(input);
   });
@@ -59,8 +98,12 @@ export function createRemoteBridge(settings = {}, dependencies = {}) {
   const machines = (settings.remoteMachines || []).map(validMachine);
   if (new Set(machines.map(machine => machine.id)).size !== machines.length) throw new RemoteBridgeError('configuration', 'Device ids must be unique');
   const runner = dependencies.execute || execute;
-  const timeoutMs = Math.min(45000, Math.max(5000, settings.remoteTimeoutMs || 25000));
+  const budgets = resolveRemoteBudgets(settings);
+  const timeoutMs = budgets.actionMs;
   const waitMs = Math.min(60000, Math.max(5000, settings.remoteWaitMs || 60000));
+  // Last successful enumeration per device: a slow or failed list must mark the
+  // snapshot stale instead of erasing the device or claiming it is offline.
+  const lastList = new Map();
   const statePath = settings.remoteStatePath;
   let state = { version: 1, tasks: [], creations: [] }, loadPromise, writeChain = Promise.resolve();
   const helper = readFile(new URL('./remote-helper.py', import.meta.url), 'utf8');
@@ -94,9 +137,55 @@ export function createRemoteBridge(settings = {}, dependencies = {}) {
     if (!response.ok) throw new RemoteBridgeError(response.error?.code || 'remote_error', response.error?.message || 'Remote call failed');
     return response.value;
   }
-  async function list() {
-    return Promise.all(machines.map(async machine => { const identity = { id: machine.id, deviceId: machine.id, label: machine.label || machine.id, workspaceRoots: [...machine.workspaceRoots] }; try { const value = await call(machine.id, 'list'); return { ...identity, online: true, status: 'online', ...value }; } catch (error) { return { ...identity, online: false, status: 'offline', observedAt: new Date().toISOString(), sessions: [], error: { code: error.code || 'unavailable', message: error.message } }; } }));
+  const identityOf = machine => ({id: machine.id, deviceId: machine.id, label: machine.label || machine.id, workspaceRoots: [...machine.workspaceRoots]});
+  const isoNow = () => new Date().toISOString();
+  /**
+   * Liveness probe: SSH + authenticated remote DSH loopback only.
+   * Deliberately does not enumerate sessions, so it stays inside the 6-8s budget.
+   */
+  async function probe(machine) {
+    const startedAt = Date.now();
+    try {
+      const value = await call(machine.id, 'ping', {}, budgets.pingMs);
+      return {ok: true, durationMs: Date.now() - startedAt, at: isoNow(),
+        ...(Number.isInteger(value?.protocol) ? {protocol: value.protocol} : {}),
+        ...(Number.isInteger(value?.latencyMs) ? {helperLatencyMs: value.latencyMs} : {})};
+    } catch (error) {
+      return {ok: false, durationMs: Date.now() - startedAt, at: isoNow(), error: {code: error.code || 'unavailable', message: error.message}};
+    }
   }
+  /**
+   * `online` comes from `ping` alone. A list failure keeps the device online,
+   * reports `sessionsAvailable:false` plus a bounded `listError`, and retains
+   * the last successful enumeration as explicitly stale data.
+   */
+  async function listDevice(machine) {
+    const identity = identityOf(machine);
+    const observedAt = isoNow();
+    const ping = await probe(machine);
+    const cached = lastList.get(machine.id) || null;
+    if (!ping.ok) {
+      const authFailed = ping.error.code === 'authentication' || ping.error.code === 'ssh_auth';
+      return {...identity, online: false, status: authFailed ? 'auth-failed' : 'offline', authFailed,
+        sessionsAvailable: false, sessionCount: cached?.sessionCount ?? 0,
+        lastSuccessfulListAt: cached?.lastSuccessfulListAt ?? null, sessions: [], observedAt, ping, error: ping.error};
+    }
+    try {
+      const value = await call(machine.id, 'list', {}, budgets.listMs);
+      const sessions = Array.isArray(value?.sessions) ? value.sessions : [];
+      const listedAt = typeof value?.observedAt === 'string' ? value.observedAt : isoNow();
+      lastList.set(machine.id, {sessions, sessionCount: sessions.length, lastSuccessfulListAt: listedAt});
+      return {...identity, online: true, status: 'online', authFailed: false, sessionsAvailable: true,
+        sessionCount: sessions.length, lastSuccessfulListAt: listedAt, listError: null, sessionsStale: false,
+        sessions, observedAt: listedAt, ping};
+    } catch (error) {
+      const listError = {code: error.code || 'unavailable', message: error.message, at: isoNow()};
+      return {...identity, online: true, status: 'online', authFailed: false, sessionsAvailable: false,
+        sessionCount: cached?.sessionCount ?? 0, lastSuccessfulListAt: cached?.lastSuccessfulListAt ?? null,
+        listError, sessionsStale: Boolean(cached), sessions: cached?.sessions ?? [], observedAt, ping};
+    }
+  }
+  async function list() { return Promise.all(machines.map(machine => listDevice(machine))); }
   async function history(device, sessionId, options = {}) { return call(device, 'history', { sessionId, ...options }); }
   async function refreshTask(task) {
     if (task.executions[0].endedAt) return;
@@ -149,6 +238,7 @@ export function createRemoteBridge(settings = {}, dependencies = {}) {
   }
   return {
     list,
+    ping: device => call(device, 'ping', {}, budgets.pingMs),
     status: (device, sessionId) => call(device, 'status', { sessionId }),
     history,
     async create(device, cwd, options = {}) {
@@ -184,6 +274,12 @@ export function createRemoteBridge(settings = {}, dependencies = {}) {
     async prompt(device, sessionId, text, options = {}) {
       const machine = machineOf(device); if (machine.readOnly) throw new RemoteBridgeError('read_only', 'This device permits observation only');
       if (typeof text !== 'string' || !text.trim() || text.length > 20000) throw new RemoteBridgeError('invalid_prompt', 'Prompt must contain 1 to 20000 characters');
+      // Credentials already loaded in this process are masked before the text is
+      // persisted or sent; an unresolved placeholder is refused instead.
+      const guarded = sanitizeForDispatch(text.trim());
+      if (guarded.blocked) throw new RemoteBridgeError('placeholder_in_prompt', `Prompt contains an unresolved template placeholder (${describeFindings(guarded.findings)}); substitute the real content first`);
+      const safeText = guarded.redacted;
+      if (!safeText) throw new RemoteBridgeError('invalid_prompt', 'Prompt must contain 1 to 20000 characters');
       if (!options.supervisorSessionId) throw new RemoteBridgeError('supervisor_required', 'A supervisor session is required for automatic completion feedback');
       await load();
       const requestId = options.requestId || `supervisor-${randomUUID()}`;
@@ -192,7 +288,7 @@ export function createRemoteBridge(settings = {}, dependencies = {}) {
       const priorResult = () => {
         const prior = state.tasks.find(task => task.requestId === requestId);
         if (!prior) return null;
-        if (prior.deviceId !== device || prior.sessionId !== sessionId || prior.prompt !== text || prior.supervisorSessionId !== options.supervisorSessionId) throw new RemoteBridgeError('request_conflict', 'Request id belongs to another instruction');
+        if (prior.deviceId !== device || prior.sessionId !== sessionId || prior.prompt !== safeText || prior.supervisorSessionId !== options.supervisorSessionId) throw new RemoteBridgeError('request_conflict', 'Request id belongs to another instruction');
         return { accepted: prior.delivery === 'accepted', requestId, taskId: prior.id, duplicate: true, delivery: prior.delivery };
       };
       const prior = priorResult(); if (prior) return prior;
@@ -200,9 +296,9 @@ export function createRemoteBridge(settings = {}, dependencies = {}) {
       const concurrent = priorResult(); if (concurrent) return concurrent;
       const createdAt = Date.now();
       const native = normalizeNativeMetrics(before.session?.projections, new Date(createdAt).toISOString(), createdAt);
-       const task = { id: `remote:${device}:${requestId}`,  title: text.trim().split('\n')[0].slice(0, 90), prompt: text, status: 'queued', deviceId: device, sessionId, supervisorSessionId: options.supervisorSessionId, requestId, createdAt, updatedAt: createdAt, baselineSeq: before.session?.projections?.asOfSeq ?? -1, nativeProjection: {values: native.metrics}, nativeProjectionObservedAt: native.observedAt, delivery: 'sending', executions: [{ id: requestId, requestId, sessionId, initiatedBy: options.supervisorSessionId, startedAt: createdAt }] };
+       const task = { id: `remote:${device}:${requestId}`,  title: safeText.split('\n')[0].slice(0, 90), prompt: safeText, ...(guarded.findings.length ? {redactions: guarded.findings} : {}), status: 'queued', deviceId: device, sessionId, supervisorSessionId: options.supervisorSessionId, requestId, createdAt, updatedAt: createdAt, baselineSeq: before.session?.projections?.asOfSeq ?? -1, nativeProjection: {values: native.metrics}, nativeProjectionObservedAt: native.observedAt, delivery: 'sending', executions: [{ id: requestId, requestId, sessionId, initiatedBy: options.supervisorSessionId, startedAt: createdAt }] };
       state.tasks.push(task); await save();
-      try { const result = await call(device, 'prompt', { sessionId, text, requestId, mode: options.mode || 'queue' }); task.delivery = 'accepted'; await save(); return { ...result, taskId: task.id, deviceId: device, sessionId }; }
+      try { const result = await call(device, 'prompt', { sessionId, text: safeText, requestId, mode: options.mode || 'queue' }); task.delivery = 'accepted'; await save(); return { ...result, taskId: task.id, deviceId: device, sessionId, ...(guarded.findings.length ? {redactions: guarded.findings} : {}) }; }
       catch (error) { task.delivery = 'unknown'; task.status = 'blocked'; task.updatedAt = Date.now(); task.observationError = { code: error.code || 'unavailable', message: error.message }; await save(); throw error; }
     },
     wait: (device, sessionId, options = {}) => call(device, 'wait', {

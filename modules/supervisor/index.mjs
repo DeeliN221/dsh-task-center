@@ -157,6 +157,29 @@ export async function apply(ctx, config = {}) {
     // read mapping is available from the coordinator.
     return renderTaskView(task, null, config.deviceName || 'home');
   }
+  /**
+   * Panel-facing device projection. The probe verdict (`online`, `ping`) is kept
+   * separate from the enumeration verdict (`sessionsAvailable`, `listError`) and
+   * from the last good snapshot, so an aggregation layer can render
+   * "在线（列表超时）" instead of collapsing the device to offline.
+   */
+  function deviceView(device) {
+    if (!device || typeof device !== 'object') return device;
+    const sessions = Array.isArray(device.sessions) ? device.sessions : [];
+    const online = device.online === true;
+    const listError = device.listError && typeof device.listError === 'object'
+      ? {code: String(device.listError.code || 'unavailable'), message: safeError(device.listError), at: device.listError.at || null}
+      : null;
+    return {...device,
+      id: device.id || device.deviceId || device.device,
+      online,
+      status: device.status || (online ? 'online' : 'offline'),
+      sessionsAvailable: online && device.sessionsAvailable !== false,
+      sessionCount: Number.isInteger(device.sessionCount) ? device.sessionCount : sessions.length,
+      lastSuccessfulListAt: device.lastSuccessfulListAt ?? null,
+      listError,
+      listState: !online ? (device.status === 'auth-failed' ? 'auth-failed' : 'offline') : listError ? 'list-unavailable' : 'ok'};
+  }
   function followUpFailures() {
     return (followups?.snapshot().records || []).filter(row => ['failed', 'not_delivered'].includes(row.status) && !row.executionId).map(row => ({
       id: `followup:${row.id}`, title: '追加要求未启动', status: 'failed', executions: [{id: row.id,
@@ -209,7 +232,7 @@ export async function apply(ctx, config = {}) {
     return {device: config.deviceName || 'home', automaticNotifications: !!outbox, pushEnabled: !!deliverPush,
       refreshedAt, error: pollError || (local.observation.error ? `本机会话状态不可用：${local.observation.error}` : ''), tasks: [...ctx.taskBoard.snapshot().tasks, ...remoteTasks].map(taskView),
       sessions: panelSessions(local.items).map(s => ({sessionId: s.sessionId, title: s.title || s.projections?.values?.title, running: s.running, updatedAt: s.updatedAt,
-        status: s.status, cwd: s.cwd})), devices: remoteState, notifications: outbox?.snapshot(), followups: followups?.snapshot(),
+        status: s.status, cwd: s.cwd})), devices: remoteState.map(deviceView), notifications: outbox?.snapshot(), followups: followups?.snapshot(),
       localSessionsObservation: local.observation, coordination: coordinationState};
   }
   const toolHandlers = new Map();

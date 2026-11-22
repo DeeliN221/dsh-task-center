@@ -61,6 +61,20 @@ test('single scroll puts the task list first and demotes devices, scripts and re
     if(locale==='en')assert.doesNotMatch(html.replace(/<style>[\s\S]*?<\/style>/g,''),/[\u4e00-\u9fff]/);
   }
 });
+test('device badge separates offline from an online device whose session list timed out',()=>{
+  const {api}=load();
+  api.setLocale('zh');
+  assert.equal(api.deviceBadgeLabel({online:true, sessionsAvailable:true}), '在线');
+  assert.equal(api.deviceBadgeLabel({online:true, sessionsAvailable:false}), '在线（列表超时）');
+  assert.equal(api.deviceBadgeValue({online:true, sessionsAvailable:false}), 'online');
+  assert.equal(api.deviceBadgeLabel({online:false, status:'auth-failed'}), '认证失败');
+  assert.equal(api.deviceBadgeValue({online:false, status:'auth-failed'}), 'failed');
+  assert.equal(api.deviceBadgeLabel({online:false}), '离线');
+  assert.equal(api.deviceBadgeValue({online:false}), 'offline');
+  api.setLocale('en');
+  assert.equal(api.deviceBadgeLabel({online:true, sessionsAvailable:false}), 'Online (session list timed out)');
+  assert.equal(api.deviceBadgeLabel({online:true, sessionsAvailable:true}), 'Online');
+});
 test('a collapsed card is a title, a status tint and a session link — nothing else',()=>{
   const {api}=load();
   api.setLocale('zh');
