@@ -1,6 +1,8 @@
 import { type TaskAttachment, type TaskAttachmentKind } from '../core/attachment.ts';
 import type { TaskRecord } from '../core/tasks.ts';
-import { type TaskBoardAction, type TaskBoardEventPayload, type TaskBoardParseDraft, type TaskBoardParseRequest, type TaskBoardSnapshot } from '../protocol.ts';
+import { type TaskBoardStateRead, type TaskBoardAnnouncement } from '../core/remote-transport.ts';
+export { HOST_NOT_MODIFIED } from '../core/remote-transport.ts';
+import { type TaskBoardAction, type TaskBoardParseDraft, type TaskBoardParseRequest, type TaskBoardSnapshot } from '../protocol.ts';
 /**
  * Failure classes of the Host API, in the language the panel renders
  * (issue #1528). The Host is the only part that knows whether a task-board
@@ -18,8 +20,8 @@ export type HostApiFailure =
 /** Transport failure carrying a stable class next to its user-facing message. */
 export declare class HostApiError extends Error {
     readonly failure: HostApiFailure;
-    readonly status?: number | undefined;
-    constructor(failure: HostApiFailure, message: string, status?: number | undefined);
+    readonly status: number | undefined;
+    constructor(failure: HostApiFailure, message: string, status?: number);
 }
 /**
  * Name the real reason this board's routes are missing (issue #1730).
@@ -40,9 +42,13 @@ export declare class HostApiError extends Error {
 export declare function missingRouteFailure(fallback?: string, fetchImpl?: typeof fetch): Promise<HostApiError>;
 export interface TaskBoardHostTransport {
     bootstrap(legacy: readonly TaskRecord[]): Promise<TaskBoardSnapshot>;
-    state(): Promise<TaskBoardSnapshot>;
+    state(): Promise<TaskBoardStateRead>;
+    delta?(since: number): Promise<unknown>;
+    /** Commit a delta's validator only after the controller accepts its rows. */
+    acceptDelta?(etag: string): void;
+    currentEtag?(): string | undefined;
     action(action: TaskBoardAction, initiator?: string): Promise<TaskBoardSnapshot>;
-    subscribe(listener: (event?: TaskBoardEventPayload) => void): () => void;
+    subscribe(listener: (event?: TaskBoardAnnouncement) => void): () => void;
     /** One-shot model parse of pasted text (issue #1540). */
     parseDraft(request: TaskBoardParseRequest, signal?: AbortSignal): Promise<TaskBoardParseDraft>;
     /**
@@ -60,10 +66,14 @@ export interface TaskBoardHostTransport {
  */
 export declare function attachmentImageUrl(attachmentId: string): string;
 export declare class HttpTaskBoardHostTransport implements TaskBoardHostTransport {
+    private etag;
+    currentEtag(): string | undefined;
+    acceptDelta(etag: string): void;
     private readonly storage;
     constructor(storage?: Pick<Storage, 'getItem' | 'setItem'> | undefined);
     bootstrap(legacy: readonly TaskRecord[]): Promise<TaskBoardSnapshot>;
-    state(): Promise<TaskBoardSnapshot>;
+    state(): Promise<TaskBoardStateRead>;
+    delta(since: number): Promise<unknown>;
     action(action: TaskBoardAction, initiator?: string): Promise<TaskBoardSnapshot>;
     private post;
     private request;
@@ -84,5 +94,6 @@ export declare class HttpTaskBoardHostTransport implements TaskBoardHostTranspor
      * @returns the metadata the Host computed for the stored object.
      */
     uploadAttachment(file: File, kind: TaskAttachmentKind): Promise<TaskAttachment>;
-    subscribe(listener: (event?: TaskBoardEventPayload) => void): () => void;
+    subscribe(listener: (event?: TaskBoardAnnouncement) => void): () => void;
 }
+//# sourceMappingURL=host-api.d.ts.map

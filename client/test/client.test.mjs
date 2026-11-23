@@ -229,7 +229,24 @@ test('one asset registers two modules and mounts the board on the panel fiber',(
   assert.ok(!plugin.inject.includes('sidebarRight'));
   assert.match(source,/sidebarRightTabs/);
   assert.match(source,/sidebar\.right\.pane\.tab/);
-  assert.match(source,/task-board:sidebar-right/);
+  // Resolve the generated declarations and exercise the actual native tab
+  // registration; bundlers may preserve the template or fold it to a literal.
+  const declaration=name=>{
+    const match=source.match(new RegExp(`\\b(?:const|let|var)\\s+${name}\\s*=\\s*[^;]+;`));
+    assert.ok(match,`generated declaration for ${name}`);
+    return match[0];
+  };
+  const start=source.indexOf('function registerTaskBoardSidebarPanel(');
+  const end=source.indexOf('function registerTaskBoardPanel(',start);
+  assert.ok(start>=0&&end>start,'generated native sidebar wiring exists');
+  const native=vm.runInNewContext(`${declaration('TASK_BOARD_PANEL_ID')}\n${declaration('TASK_BOARD_TAB_ID')}\n${source.slice(start,end)}\nregisterTaskBoardSidebarPanel`,
+    {TaskBoardPanelIcon(){},TaskBoardSidebarPanel(){},t:key=>key});
+  const tabs=[],bodies=[];
+  native({inject(names,fn){assert.deepEqual([...names],['sidebarRightTabs']);return fn({get:()=>({register:tab=>tabs.push(tab)})})},
+    slots:{inject(name,fn){assert.equal(name,'sidebar.right.pane.tab');return fn()},register:body=>bodies.push(body)}},{});
+  assert.equal(tabs[0].id,'task-board:sidebar-right');
+  assert.equal(tabs[0].guide[0].id,tabs[0].id);
+  assert.equal(bodies[0].key,tabs[0].id);
   const entries=[],ctx={plugin(){},effect:fn=>fn(),locale:{register(){}},slots:{inject:(_,fn)=>fn(),register:options=>entries.push(options)}};
   plugin.apply(ctx);
   assert.equal(boardCalls.length,1);assert.equal(boardCalls[0],ctx);

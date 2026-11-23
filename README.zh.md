@@ -28,6 +28,10 @@
 - **统一客户端资产**：`client/index.js` 在单文件内同时注册 `dsh-task-center`（含 `dsh-session-links-navigation` 会话深链导航）与 `@linxin666/dsh-client-ui-task-board`。
 - **单行配置声明**：`cordis.patch.yml` 仅保留 `dsh-task-center` 一行，不再单独挂载 `ui-task-board`。
 
+## 网络传输
+
+看板状态支持强 ETag 与无响应体的条件 304。看板 SSE 发送 revision 与变化 ID；可证明连续的增量更新客户端镜像，未知基点则回退到条件整读。主管状态和面板默认返回回执摘要；显式记录及详情请求保留完整数据。紧凑任务中心布局与已评审的看板 toolbar 均保留在源码，构建统一生成 vendor JavaScript、map、声明及合并客户端。详见[验证与源码归属](docs/network-transport-validation.md)。本次源码移植不发布或部署；0.2.13 候选需要完整 core 0.2.3 peers，并另做安装闭包验证。
+
 ## 功能
 
 - **任务看板（`vendor/task-board`）**

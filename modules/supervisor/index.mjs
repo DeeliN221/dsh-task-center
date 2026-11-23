@@ -181,7 +181,9 @@ export async function apply(ctx, config = {}) {
       listState: !online ? (device.status === 'auth-failed' ? 'auth-failed' : 'offline') : listError ? 'list-unavailable' : 'ok'};
   }
   function followUpFailures() {
-    return (followups?.snapshot().records || []).filter(row => ['failed', 'not_delivered'].includes(row.status) && !row.executionId).map(row => ({
+    // Full rows on purpose: a failure envelope carries the whole instruction as
+    // its summary text, and delivery receipts are not a UI poll.
+    return (followups?.snapshot({full: true}).records || []).filter(row => ['failed', 'not_delivered'].includes(row.status) && !row.executionId).map(row => ({
       id: `followup:${row.id}`, title: '追加要求未启动', status: 'failed', executions: [{id: row.id,
         initiatedBy: row.initiatedBy, startedAt: row.createdAt, endedAt: row.failedAt,
         result: 'failed', deliveryStatus: 'not_delivered', error: row.lastError || row.reason, summary: {text: row.text}}],
@@ -222,19 +224,33 @@ export async function apply(ctx, config = {}) {
           catch (error) { coordinationState = summarizeCoordination(null, {...coordinationMeta, error: safeError(error)}); }
         }
         refreshedAt = new Date().toISOString(); pollError = '';
-        face?.publish({automaticNotifications: true, pushEnabled: !!deliverPush, counts: outbox?.snapshot().counts ?? {}});
+        face?.publish({automaticNotifications: true, pushEnabled: !!deliverPush, counts: outbox?.counts() ?? {}});
       } catch (error) { pollError = safeError(error); }
     })().finally(() => {refreshPromise = undefined;});
     return refreshPromise;
   }
-  function status() {
+  /**
+   * The supervisor's own state document.
+   *
+   * `records: 'summary'` is the panel and status-probe shape: delivery state and
+   * counts, without the composed message each receipt carries. The full rows are
+   * one id away through `panelHandler`'s detail read, which is the only surface
+   * that renders them, so a poll never clones the whole outbox.
+   * @param options - `records` picks the receipts' shape.
+   */
+  function status({records = 'full'} = {}) {
     const local = localSampler.snapshot();
+    const full = records !== 'summary';
     return {device: config.deviceName || 'home', automaticNotifications: !!outbox, pushEnabled: !!deliverPush,
       refreshedAt, error: pollError || (local.observation.error ? `本机会话状态不可用：${local.observation.error}` : ''), tasks: [...ctx.taskBoard.snapshot().tasks, ...remoteTasks].map(taskView),
       sessions: panelSessions(local.items).map(s => ({sessionId: s.sessionId, title: s.title || s.projections?.values?.title, running: s.running, updatedAt: s.updatedAt,
-        status: s.status, cwd: s.cwd})), devices: remoteState.map(deviceView), notifications: outbox?.snapshot(), followups: followups?.snapshot(),
+        status: s.status, cwd: s.cwd})), devices: remoteState.map(deviceView), notifications: outbox?.snapshot({full}), followups: followups?.snapshot({full}),
       localSessionsObservation: local.observation, coordination: coordinationState};
   }
+  /** The state a panel poll reads: summaries, never a receipt clone. */
+  const summaryStatus = () => status({records: 'summary'});
+  /** One complete record, for the detail read that shows it. */
+  const detailRecord = (section, id) => section === 'followups' ? followups?.record(id) : section === 'notifications' ? outbox?.record(id) : undefined;
   const toolHandlers = new Map();
   function registerTool(name, description, parameters, execute) {
     toolHandlers.set(name, execute);
@@ -331,7 +347,9 @@ export async function apply(ctx, config = {}) {
   followups = await createFollowUpQueue({statePath: settings.followUpStatePath || join(dirname(statePath), 'followups.json'),
     getTask: id => face.tasks.get(id), inspect: admission.inspect, guard: admission.guard, restore: admission.restore, observeExecution: admission.observeExecution, rework: (id, text, initiator) => face.tasks.rework(id, text, initiator)});
   const notificationTasks = () => {
-    const receipts = new Map(followups.snapshot().records.filter(row => row.executionId).map(row => [`${row.taskId}:${row.executionId}`, row]));
+    // Full rows on purpose: the map reads nested execution evidence
+    // (`row.execution.terminationConfirmed`) that a table summary does not carry.
+    const receipts = new Map(followups.snapshot({full: true}).records.filter(row => row.executionId).map(row => [`${row.taskId}:${row.executionId}`, row]));
     return [...ctx.taskBoard.snapshot().tasks.map(task => ({...task, executions: task.executions.map(execution => {
       const row = receipts.get(`${task.id}:${execution.id}`);
       return row ? {...execution, deliveryStatus: row.status, terminationConfirmed: row.execution?.terminationConfirmed, deliveryReason: row.reason} : execution;
@@ -357,7 +375,8 @@ export async function apply(ctx, config = {}) {
     res.writeHead(200, {'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store'});
     res.end(JSON.stringify(status()));
   }}));
-  return {status, refresh, panelHandler: createPanelHandler({getState: status,
+  return {status, refresh, summaryStatus, detailRecord, panelHandler: createPanelHandler({getState: summaryStatus,
+    getRecord: detailRecord,
     allowedDevices: (settings.remoteMachines || []).map(machine => machine.id),
     requestRejection: req => {
       const connection = ctx.get('connection');

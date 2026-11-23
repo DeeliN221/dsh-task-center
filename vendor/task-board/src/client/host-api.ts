@@ -2,13 +2,14 @@ import { degradedRowOf, ledgerOwnerPid } from '../core/degraded-reason.ts'
 import { isTaskAttachment, type TaskAttachment, type TaskAttachmentKind } from '../core/attachment.ts'
 import { TASK_BOARD_PACKAGE } from '../core/package-name.ts'
 import type { TaskRecord } from '../core/tasks.ts'
+import { HOST_NOT_MODIFIED, type TaskBoardStateRead, type TaskBoardAnnouncement } from '../core/remote-transport.ts'
+export { HOST_NOT_MODIFIED } from '../core/remote-transport.ts'
 import { t } from './locales.ts'
 import {
   isTaskParseDraft,
   TASK_BOARD_API_PREFIX,
   type TaskBoardAction,
   type TaskBoardActionEnvelope,
-  type TaskBoardEventPayload,
   type TaskBoardParseDraft,
   type TaskBoardParseRequest,
   type TaskBoardSnapshot,
@@ -23,6 +24,8 @@ import {
  * constant so host and client cannot drift.
  */
 const CLIENT_API_PREFIX = TASK_BOARD_API_PREFIX.slice(1)
+// LOCAL PATCH (MERGE-SPEC §本地补丁): retain document-relative URLs under proxy subpaths.
+const TASK_CENTER_API_PREFIX = 'plugins/dsh-task-center'
 
 const IMPORT_MARKER = 'dsh.taskBoard.v2.hostImported'
 const SOURCE_KEY = 'dsh.taskBoard.v2.sourceId'
@@ -59,8 +62,13 @@ export type HostApiFailure =
 
 /** Transport failure carrying a stable class next to its user-facing message. */
 export class HostApiError extends Error {
-  constructor(readonly failure: HostApiFailure, message: string, readonly status?: number) {
+  readonly failure: HostApiFailure
+  readonly status: number | undefined
+
+  constructor(failure: HostApiFailure, message: string, status?: number) {
     super(message)
+    this.failure = failure
+    this.status = status
     this.name = 'HostApiError'
   }
 }
@@ -194,9 +202,13 @@ async function readJson<T>(response: Response): Promise<T> {
 
 export interface TaskBoardHostTransport {
   bootstrap(legacy: readonly TaskRecord[]): Promise<TaskBoardSnapshot>
-  state(): Promise<TaskBoardSnapshot>
+  state(): Promise<TaskBoardStateRead>
+  delta?(since: number): Promise<unknown>
+  /** Commit a delta's validator only after the controller accepts its rows. */
+  acceptDelta?(etag: string): void
+  currentEtag?(): string | undefined
   action(action: TaskBoardAction, initiator?: string): Promise<TaskBoardSnapshot>
-  subscribe(listener: (event?: TaskBoardEventPayload) => void): () => void
+  subscribe(listener: (event?: TaskBoardAnnouncement) => void): () => void
   /** One-shot model parse of pasted text (issue #1540). */
   parseDraft(request: TaskBoardParseRequest, signal?: AbortSignal): Promise<TaskBoardParseDraft>
   /**
@@ -218,10 +230,23 @@ export function attachmentImageUrl(attachmentId: string): string {
 }
 
 export class HttpTaskBoardHostTransport implements TaskBoardHostTransport {
-  constructor(private readonly storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = globalThis.localStorage) {}
+  private etag: string | undefined
+
+  currentEtag(): string | undefined { return this.etag }
+
+  acceptDelta(etag: string): void { this.etag = etag }
+
+  private readonly storage: Pick<Storage, 'getItem' | 'setItem'> | undefined
+
+  constructor(storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = globalThis.localStorage) {
+    this.storage = storage
+  }
 
   async bootstrap(legacy: readonly TaskRecord[]): Promise<TaskBoardSnapshot> {
+    // A fresh mirror needs a document even if this transport was used before.
+    this.etag = undefined
     const initial = await this.state()
+    if (initial === HOST_NOT_MODIFIED) throw new HostApiError('unexpected', 'Unexpected conditional bootstrap response')
     const ledgerId = initial.scheduler.ledgerId
     if (legacy.length > 0 && ledgerId !== undefined && this.storage?.getItem(IMPORT_MARKER) !== ledgerId) {
       let sourceId = this.storage?.getItem(SOURCE_KEY)
@@ -241,8 +266,36 @@ export class HttpTaskBoardHostTransport implements TaskBoardHostTransport {
     return initial
   }
 
-  async state(): Promise<TaskBoardSnapshot> {
-    return await this.request(`${CLIENT_API_PREFIX}/state`, { cache: 'no-store' })
+  async state(): Promise<TaskBoardStateRead> {
+    // LOCAL PATCH (MERGE-SPEC §本地补丁): application-owned conditional reads.
+    const controller = new AbortController()
+    const timeout = globalThis.setTimeout(() => { controller.abort() }, REQUEST_TIMEOUT_MS)
+    try {
+      const response = await fetch(`${CLIENT_API_PREFIX}/state`, {
+        cache: 'no-store', signal: controller.signal,
+        ...(this.etag === undefined ? {} : { headers: { 'if-none-match': this.etag } }),
+      })
+      if (response.status === 304) {
+        if (this.etag === undefined) throw new HostApiError('unexpected', 'Unexpected conditional response without a cached document')
+        return HOST_NOT_MODIFIED
+      }
+      const snapshot = await readJson<TaskBoardSnapshot>(response)
+      // An error or unparsable body must never poison the last valid validator.
+      this.etag = response.headers.get('etag') || undefined
+      return snapshot
+    } catch (error) {
+      if (error instanceof HostApiError) throw error
+      if (controller.signal.aborted) throw new HostApiError('timeout', t('board.hostError.timeout', { seconds: String(REQUEST_TIMEOUT_MS / 1_000) }))
+      throw new HostApiError('unreachable', t('board.hostError.unreachable'))
+    } finally {
+      globalThis.clearTimeout(timeout)
+    }
+  }
+
+  async delta(since: number): Promise<unknown> {
+    // Validator adoption waits for acceptDelta, so a rejected delta's fallback
+    // still revalidates the document the mirror actually holds.
+    return await this.request<unknown>(`${TASK_CENTER_API_PREFIX}/board-delta?since=${encodeURIComponent(String(since))}`, { cache: 'no-store' })
   }
 
   async action(action: TaskBoardAction, initiator?: string): Promise<TaskBoardSnapshot> {
@@ -258,11 +311,11 @@ export class HttpTaskBoardHostTransport implements TaskBoardHostTransport {
     })
   }
 
-  private async request(url: string, init: RequestInit): Promise<TaskBoardSnapshot> {
+  private async request<T = TaskBoardSnapshot>(url: string, init: RequestInit): Promise<T> {
     const controller = new AbortController()
     const timeout = globalThis.setTimeout(() => { controller.abort() }, REQUEST_TIMEOUT_MS)
     try {
-      return await readJson<TaskBoardSnapshot>(await fetch(url, { ...init, signal: controller.signal }))
+      return await readJson<T>(await fetch(url, { ...init, signal: controller.signal }))
     } catch (error) {
       if (error instanceof HostApiError) throw error
       if (controller.signal.aborted) throw new HostApiError('timeout', t('board.hostError.timeout', { seconds: String(REQUEST_TIMEOUT_MS / 1_000) }))
@@ -368,25 +421,21 @@ export class HttpTaskBoardHostTransport implements TaskBoardHostTransport {
     }
   }
 
-  subscribe(listener: (event?: TaskBoardEventPayload) => void): () => void {
-    const events = new EventSource(`${CLIENT_API_PREFIX}/events`)
+  subscribe(listener: (event?: TaskBoardAnnouncement) => void): () => void {
+    const events = new EventSource(`${TASK_CENTER_API_PREFIX}/board-events`)
     let lastStreamErrorNotify = 0
     events.onmessage = (message: MessageEvent<string>): void => {
       try {
-        const parsed = JSON.parse(message.data) as TaskBoardEventPayload
+        const parsed = JSON.parse(message.data) as TaskBoardAnnouncement
         if (parsed === null || typeof parsed !== 'object' || typeof parsed.revision !== 'number') throw new Error('invalid event frame')
         listener(parsed)
       } catch {
         listener()
       }
     }
-    // Every connect and every reconnect is a resynchronization point: the route
-    // pushes one frame when it accepts a stream, but a frame whose revision
-    // already matches the mirrored one is what the panel applies without a
-    // read, so the connection itself asks for the snapshot. Without this, a
-    // stream that came back after an outage would only catch up if some later
-    // Host write happened to move the revision past the mirror.
-    events.onopen = (): void => { listener() }
+    // LOCAL PATCH (MERGE-SPEC §本地补丁): the hello frame confirms the current
+    // document; opening the socket must not cause another full read.
+    events.onopen = (): void => {}
     // A stream that cannot connect at all (unmounted route, refused socket) is
     // how a Host half that never mounted looks from the browser; nudge the
     // panel into one state read so the failure becomes visible (#1528).

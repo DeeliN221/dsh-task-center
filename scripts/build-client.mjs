@@ -20,6 +20,7 @@
  */
 import {readFileSync, writeFileSync} from 'node:fs';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {buildVendorAssets} from './build-vendor.mjs';
 
 const ROOT = new URL('../', import.meta.url);
 const SOURCES = ['client/src/translations.mjs', 'client/src/panel-poll.mjs', 'client/src/client.mjs'];
@@ -63,8 +64,9 @@ export function buildClientAsset() {
   return body.join('\n');
 }
 
-function main(argv) {
+async function main(argv) {
   const check = argv.includes('--check');
+  await buildVendorAssets({check});
   const generated = buildClientAsset();
   const target = fileURLToPath(new URL(OUTPUT, ROOT));
   if (check) {
@@ -97,5 +99,5 @@ function main(argv) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));
 }
