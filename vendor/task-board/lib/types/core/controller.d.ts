@@ -12,21 +12,25 @@
  * owns only the orchestration seam (state, persistence, notify, navigation).
  */
 import type { TaskStore } from './store.ts';
+import { type TaskBoardAnnouncement, type TaskBoardStateRead } from './remote-transport.ts';
 import { type NewTaskInput, type TaskRecord, type TaskStatus } from './tasks.ts';
 import type { TaskAttachment, TaskAttachmentKind } from './attachment.ts';
 import { type SetSchedulePatch } from './use-cases/task-schedule.ts';
 import { type TaskUpdatePatch } from './use-cases/task-update.ts';
-import type { TaskBoardAction, TaskBoardEventPayload, TaskBoardParseDraft, TaskBoardParseRequest, TaskBoardSnapshot } from '../protocol.ts';
+import type { TaskBoardAction, TaskBoardParseDraft, TaskBoardParseRequest, TaskBoardSnapshot } from '../protocol.ts';
 import type { TaskBoardExtensionActionRequest, TaskBoardGroupingSelector, TaskBoardVisibilityPredicate } from './extension.ts';
 export interface TaskBoardTransport {
     bootstrap(legacy: readonly TaskRecord[]): Promise<TaskBoardSnapshot>;
-    state(): Promise<TaskBoardSnapshot>;
+    state(): Promise<TaskBoardStateRead>;
+    delta?(since: number): Promise<unknown>;
+    acceptDelta?(etag: string): void;
+    currentEtag?(): string | undefined;
     /**
      * Submit one action; the optional initiator is the current DSH session id
      * (issue #6 audit origin), asserted by the client and recorded by the Host.
      */
     action(action: TaskBoardAction, initiator?: string): Promise<TaskBoardSnapshot>;
-    subscribe(listener: (event?: TaskBoardEventPayload) => void): () => void;
+    subscribe(listener: (event?: TaskBoardAnnouncement) => void): () => void;
     /**
      * One-shot model parse of pasted text (issue #1540). Optional: a deployment
      * that cannot parse simply omits it, and the form hides the section.
@@ -166,7 +170,6 @@ export declare function selectedTaskOf(snapshot: ControllerSnapshot): TaskRecord
  * persist through the store; UI and DOM mounts subscribe and re-render.
  */
 export declare class BoardController {
-    private readonly deps;
     private tasks;
     private boardOpen;
     private archiveView;
@@ -181,12 +184,18 @@ export declare class BoardController {
     private readonly taskQueues;
     private transportError;
     private hostState;
+    private remoteSync;
+    private remoteTarget;
+    private remoteFull;
+    private remoteUnknown;
+    private remotePreserveError;
     /** Provider visibility predicates (immutable array; replaced on change). */
     private visibility;
     /** Provider source-group selectors (immutable array; replaced on change). */
     private grouping;
     private remoteSubscribed;
     private remoteInitialization;
+    private readonly deps;
     /** @param deps - store and the sessions navigation face. */
     constructor(deps: ControllerDeps);
     /** Load the persisted ledger and start the navigation/status subscriptions. */
@@ -393,12 +402,7 @@ export declare class BoardController {
     private performRemote;
     private initializeRemote;
     private doInitializeRemote;
-    /**
-     * SSE frames carry revision/scheduler/power. When the revision matches the
-     * one already applied, apply the frame's scheduler/power in place and skip
-     * the full /state fetch; otherwise the 5 s heartbeat would re-clone and
-     * re-serialize the whole ledger per tab even while nothing changes.
-     */
+    /** Announcements describe documents, including mirror-only changes at one revision. */
     private onRemoteEvent;
     /**
      * Deployment subtask depth limit the browser mirrors from the last Host
@@ -417,6 +421,10 @@ export declare class BoardController {
      */
     private mirrorOf;
     private refreshRemote;
+    private syncRemote;
+    private readRemote;
+    private applyRemoteDelta;
     private acceptRemote;
     private notify;
 }
+//# sourceMappingURL=controller.d.ts.map

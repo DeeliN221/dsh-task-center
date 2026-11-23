@@ -65,10 +65,39 @@ export async function createFollowUpQueue({statePath, getTask, rework, inspect =
   let closed = false, queue = Promise.resolve();
   const persist = () => save(statePath, state);
   const serialize = operation => { const next = queue.then(operation); queue = next.catch(() => {}); return next; };
-  const snapshot = () => {
+  const countOf = rows => {
     const counts = Object.fromEntries(statuses.map(s => [s,0]));
-    for (const row of state.records) counts[row.status]++;
-    return {counts, records:copy(state.records)};
+    for (const row of rows) counts[row.status]++;
+    return counts;
+  };
+  /**
+   * The fields a queue table renders, with the instruction text clipped to what
+   * it shows. The whole instruction travels on {@link record} instead, so a
+   * status read does not clone every queued request.
+   */
+  const summaryOf = row => ({id: row.id, taskId: row.taskId, initiatedBy: row.initiatedBy, status: row.status,
+    text: typeof row.text === 'string' ? row.text.slice(0, 300) : row.text,
+    ...(typeof row.lastError === 'string' ? {lastError: row.lastError} : {}),
+    ...(typeof row.reason === 'string' ? {reason: row.reason} : {}),
+    ...(row.createdAt === undefined ? {} : {createdAt: row.createdAt}),
+    ...(row.startedAt === undefined ? {} : {startedAt: row.startedAt}),
+    ...(row.endedAt === undefined ? {} : {endedAt: row.endedAt}),
+    ...(row.dispatchedAt === undefined ? {} : {dispatchedAt: row.dispatchedAt}),
+    ...(row.failedAt === undefined ? {} : {failedAt: row.failedAt}),
+    ...(row.restoredAt === undefined ? {} : {restoredAt: row.restoredAt}),
+    ...(row.executionId === undefined ? {} : {executionId: row.executionId}),
+    ...(row.requestId === undefined ? {} : {requestId: row.requestId})});
+  const counts = () => countOf(state.records);
+  /**
+   * The queue snapshot.
+   * @param options - `full: false` answers summaries and counts only.
+   */
+  const snapshot = ({full = true} = {}) => ({counts: countOf(state.records),
+    records: full ? copy(state.records) : state.records.map(summaryOf)});
+  /** One complete queued request, for the surface that shows it. */
+  const record = id => {
+    const row = state.records.find(entry => entry.id === id);
+    return row === undefined ? undefined : copy(row);
   };
   const readTask = id => {
     const task = getTask(id);
@@ -123,6 +152,8 @@ export async function createFollowUpQueue({statePath, getTask, rework, inspect =
   }
   return {
     snapshot,
+    counts,
+    record,
     enqueue({id = randomUUID(), taskId, text, initiatedBy, restoreSessionId, authorization, source = 'follow-up'}) {
       return serialize(async () => {
         if (closed) throw new Error('follow-up queue is closed');

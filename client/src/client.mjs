@@ -453,6 +453,71 @@ window.__ModuleLoader__.load({
         .dtc button,.dtc select,.dtc input,.dtc-details>summary{min-height:44px}
         .dtc-task-line .dtc-caret,.dtc-task-line .dtc-icon{min-width:44px;min-height:44px}
       }
+      /* Layout refinement (2026-11-22): one aligned row per task, compact frame,
+         and a scroll container that survives every panel host. */
+      .dtc{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable;touch-action:pan-y;padding:14px 16px 26px}
+      .dtc::-webkit-scrollbar{width:9px;height:9px}
+      .dtc::-webkit-scrollbar-track{background:transparent}
+      .dtc::-webkit-scrollbar-thumb{background:color-mix(in srgb,currentColor 16%,transparent);background-clip:content-box;border:2px solid transparent;border-radius:999px}
+      .dtc-page-head{gap:8px;margin:0 0 10px;align-items:center}
+      .dtc-page-head h1{font-size:18px;line-height:1.25;font-weight:650;letter-spacing:-.01em}
+      .dtc-page-head>.dtc-actions{flex:none;gap:6px}
+      .dtc-page-head button{min-height:32px;padding:5px 10px;border-radius:7px;font-size:12px}
+.dtc-btn-group{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--tc-border);border-radius:10px;background:color-mix(in srgb,currentColor 3%,transparent);flex:none}
+.dtc-btn-group .dtc-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:30px;min-width:30px;height:30px;min-height:30px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--tc-muted);line-height:1}
+.dtc-btn-group .dtc-icon-btn:hover:not(:disabled){background:color-mix(in srgb,currentColor 8%,transparent);color:var(--tc-fg)}
+.dtc-btn-group .dtc-icon-btn[aria-pressed=true]{color:var(--tc-active);background:color-mix(in srgb,var(--tc-active) 10%,transparent)}
+.dtc-btn-group .dtc-icon-btn.dtc-accent{color:var(--tc-active)}
+      .dtc-section{margin-top:14px}
+      .dtc-section-head{margin:0 0 8px;gap:6px 8px;align-items:center;flex-wrap:nowrap}
+      .dtc-section-title{display:flex;align-items:center;gap:8px;min-width:0}
+      .dtc-section-head h2{font-size:14px;line-height:1.3;font-weight:650}
+      .dtc-section-head .dtc-actions{gap:4px;margin-left:auto;flex:none}
+      .dtc-section-head button{min-height:30px;padding:4px 8px;font-size:12px;border-radius:7px}
+      .dtc-count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:20px;padding:0 7px;border-radius:999px;background:color-mix(in srgb,currentColor 8%,transparent);color:var(--tc-muted);font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+      .dtc-tasks{margin:0;padding:0;gap:0;border:1px solid var(--tc-border);border-radius:10px;overflow:hidden;background:var(--tc-card)}
+      .dtc-task{border:0;border-bottom:1px solid var(--tc-border);border-radius:0;background:transparent}
+      .dtc-task:last-child{border-bottom:0}
+            .dtc-task[data-tone=active],.dtc-task[data-tone=wait],.dtc-task[data-tone=danger],.dtc-task[data-tone=success]{background:transparent}
+      .dtc-task[data-open=true]{background:color-mix(in srgb,var(--tc-active) 7%,var(--tc-card))}
+      .dtc-task-line{display:grid;grid-template-columns:24px 9px minmax(0,1fr) 32px;align-items:center;gap:8px;min-height:48px;padding:0 8px 0 6px;flex-wrap:nowrap}
+      .dtc-task-line .dtc-caret{width:24px;min-width:24px;height:32px;min-height:32px;padding:0;border-color:transparent;color:var(--tc-muted)}
+      .dtc-task-line .dtc-caret:hover{color:var(--tc-fg);background:transparent}
+      .dtc-task-title{min-width:0;font-size:13px;font-weight:600;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .dtc-task[data-open=true] .dtc-task-title{white-space:normal;overflow:visible;text-overflow:clip;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+      .dtc-status-dot{width:9px;height:9px;border-radius:50%;background:var(--tc-muted);justify-self:center}
+      .dtc-status-dot[data-tone=success]{background:var(--tc-success)}
+      .dtc-status-dot[data-tone=active]{background:var(--tc-active)}
+      .dtc-status-dot[data-tone=wait]{background:var(--tc-wait)}
+      .dtc-status-dot[data-tone=danger]{background:var(--tc-danger)}
+      .dtc-task-line .dtc-icon{width:32px;min-width:32px;height:32px;min-height:32px;justify-self:end}
+      .dtc-task-body{border-top:1px solid var(--tc-border);padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px}
+      .dtc-task-body .dtc-reply-text{max-height:min(42vh,420px);overscroll-behavior:contain}
+.dtc-details{padding:0 12px}
+      .dtc-details>summary{min-height:44px;display:flex;align-items:center;gap:8px;margin:0;list-style:none}
+      .dtc-details>summary::-webkit-details-marker{display:none}
+      .dtc-details>summary::before{content:'';width:0;height:0;border-left:5px solid currentColor;border-top:4px solid transparent;border-bottom:4px solid transparent;opacity:.55;flex:none;transition:transform .15s}
+      .dtc-details[open]>summary::before{transform:rotate(90deg)}
+      .dtc-details[open]{padding:10px 12px}
+      .dtc-details[open]>summary{margin-bottom:8px}
+      .dtc-exec button{min-height:30px;min-width:30px;padding:2px 6px;font-size:12px}
+      @container(max-width:600px){
+        .dtc{padding:10px 10px 22px}
+        .dtc-task-line .dtc-caret,.dtc-task-line .dtc-icon{position:relative}
+        .dtc-task-line .dtc-caret::after,.dtc-task-line .dtc-icon::after{content:'';position:absolute;inset:-8px;border-radius:8px}
+        .dtc-page-head{margin-bottom:8px}
+        .dtc-page-head h1{font-size:17px}
+        .dtc-page-head button{font-size:11.5px;padding:4px 8px}
+        .dtc-btn-group{padding:1px;gap:1px}
+        .dtc-btn-group .dtc-icon-btn{width:28px;min-width:28px;height:28px;min-height:28px}
+        .dtc-section{margin-top:12px}
+        .dtc-section-head{gap:4px 6px}
+        .dtc-section-head button{padding:4px 7px}
+        .dtc-task-line{gap:4px;padding:0 4px 0 2px;min-height:46px}
+        .dtc-task-title{font-size:12.5px}
+        .dtc-task-line .dtc-caret,.dtc-task-line .dtc-icon{min-width:28px;min-height:28px;width:28px;height:28px}
+        .dtc-task-body{padding:8px 10px 10px}
+      }
     `;
 
     async function request(path, options = {}) {
@@ -686,6 +751,12 @@ window.__ModuleLoader__.load({
         rerun:'M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5',
         follow:'M4 5h16v10H9l-5 4z',
         link:'M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1',
+        chevronDown:'M7 10l5 5 5-5',
+        chevronRight:'M10 7l5 5-5 5',
+        board:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+        back:'M19 12H5M12 19l-7-7 7-7',
+        refresh:'M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5',
+        archive:'M4 7h16v13H4zM2 4h20v3H2zM9 11h6',
       };
       return h('svg',{width:size,height:size,viewBox:'0 0 24 24',fill:name==='run'?'currentColor':'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d:paths[name]||paths.run}));
     }
@@ -738,7 +809,8 @@ window.__ModuleLoader__.load({
       ].filter(Boolean);
       return h('li',{className:'dtc-task','data-open':open?'true':'false','data-status':task.status||'','data-tone':statusTone(task.status),title:status(task.status)},
         h('div',{className:'dtc-task-line'},
-          h('button',{type:'button',className:'dtc-caret','aria-expanded':open,'aria-label':tr('任务详情'),onClick:()=>setOpen(value=>!value)},open?'▾':'▸'),
+          h('button',{type:'button',className:'dtc-caret','aria-expanded':open,'aria-label':tr('任务详情'),onClick:()=>setOpen(value=>!value)},Glyph(open?'chevronDown':'chevronRight',14)),
+          h('span',{className:'dtc-status-dot','data-tone':statusTone(task.status),title:status(task.status),'aria-hidden':'true'}),
           h('span',{className:'dtc-task-title',title:task.title||task.id},task.title||task.id),
           h('span',{className:'dtc-sr'},status(task.status)),
           sessionId?h('button',{type:'button',className:'dtc-icon','aria-label':tr('执行会话'),title:tr('执行会话'),onClick:navigate(()=>openSession(ctx,sessionId))},Glyph('link')):null),
@@ -757,7 +829,7 @@ window.__ModuleLoader__.load({
           follow?h('form',{onSubmit:sendFollow},h(Field,{label:tr('要求')},h('textarea',{value:followText,onChange:event=>setFollowText(event.target.value),maxLength:24000,required:true,disabled:action.busy})),h('div',{className:'dtc-actions'},h(Button,{type:'submit',primary:true,disabled:action.busy},tr('提交追加要求')),h(Button,{onClick:()=>setFollow(false),disabled:action.busy},tr('取消')))):null,
           executions.length?h('div',null,h('h3',null,tr('执行记录')),h('div',{className:'dtc-execs'},...executions.slice(-5).reverse().map(row=>h('div',{key:row.id,className:'dtc-exec'},
             h('span',{className:'dtc-muted'},stamp(row.startedAt)),
-            h(Badge,{value:row.timedOut?'timeout':row.result||row.ownResult||'unknown'}),
+            h('span',{className:'dtc-status-dot','data-tone':statusTone(row.timedOut?'timeout':row.result||row.ownResult||'unknown'),title:status(row.timedOut?'timeout':row.result||row.ownResult||'unknown'),'aria-hidden':'true'}),h('span',{className:'dtc-sr'},status(row.timedOut?'timeout':row.result||row.ownResult||'unknown')),
             row.sessionId?h('button',{type:'button','aria-label':tr('执行会话'),onClick:navigate(()=>openSession(ctx,row.sessionId))},'🔗'):null,
             row.summary?.text?h('details',null,h('summary',null,tr('结论')),h('pre',null,text(row.summary.text))):null,
             row.error?h('span',{className:'dtc-error'},oneLine(row.error,80)):null)))):null,
@@ -771,10 +843,11 @@ window.__ModuleLoader__.load({
       const order = {running:0,todo:1,failed:2,backlog:3,done:4};
       const sorted = visible.slice().sort((a,b)=>(order[a.status]??9)-(order[b.status]??9)||(b.updatedAt||0)-(a.updatedAt||0));
       return h('section',{className:'dtc-section'},
-        h('div',{className:'dtc-head'},h('h2',null,tr('任务')),h('div',{className:'dtc-actions'},
-          h('span',{className:'dtc-muted'},tr`${sorted.length} 个任务`),
-          h(Button,{onClick:source.refresh},tr('刷新')),
-          h(Button,{'aria-pressed':showArchived,onClick:()=>setShowArchived(value=>!value)},showArchived?tr('隐藏已归档'):tr('显示已归档')))),
+        h('div',{className:'dtc-head dtc-section-head'},
+          h('div',{className:'dtc-section-title'},h('h2',null,tr('任务')),h('span',{className:'dtc-count','aria-label':tr`${sorted.length} 个任务`},String(sorted.length))),
+          h('div',{className:'dtc-actions dtc-btn-group',role:'group','aria-label':tr('任务列表操作')},
+            h(Button,{className:'dtc-icon-btn',onClick:source.refresh,title:tr('刷新'),'aria-label':tr('刷新')},Glyph('refresh',16)),
+            h(Button,{className:'dtc-icon-btn','aria-pressed':showArchived,onClick:()=>setShowArchived(value=>!value),title:showArchived?tr('隐藏已归档'):tr('显示已归档'),'aria-label':showArchived?tr('隐藏已归档'):tr('显示已归档')},Glyph('archive',16)))),
         h(SourceState,{source}),
         sorted.length?h('ul',{className:'dtc-tasks'},...sorted.map(task=>h(TaskRow,{key:task.id,task,ctx,onChanged:source.refresh}))):h('p',{className:'dtc-empty'},tr('暂无任务')));
     }
@@ -942,7 +1015,7 @@ window.__ModuleLoader__.load({
       const back=()=>{try{service(ctx,'layout')?.selectPanel(null);}catch(e){setError(message(e));}};
       const board=()=>{try{openBoard(ctx);}catch(e){setError(message(e));}};
       return h(Active.Provider,{value:selection.activePanelId===PANEL},h(PreviewContext.Provider,{value:setPreview},h('main',{className:'dtc','data-dsh-task-center':'1'},h('style',null,CSS),
-        h('header',{className:'dtc-head'},h('h1',null,tr('任务中心')),h('div',{className:'dtc-actions'},h(Button,{onClick:board},tr('打开任务看板')),h(Button,{onClick:back},tr('返回对话')))),
+        h('header',{className:'dtc-head dtc-page-head'},h('h1',null,tr('任务中心')),h('div',{className:'dtc-actions dtc-btn-group',role:'group','aria-label':tr('页面操作')},h(Button,{className:'dtc-icon-btn dtc-accent',onClick:board,title:tr('打开任务看板'),'aria-label':tr('打开任务看板')},Glyph('board',18)),h(Button,{className:'dtc-icon-btn',onClick:back,title:tr('返回对话'),'aria-label':tr('返回对话')},Glyph('back',18)))),
         h(Notice,{error:true},error),
         h(Boundary,null,h(TasksSection,{ctx})),
         h('div',{className:'dtc-stack'},
@@ -970,7 +1043,7 @@ window.__ModuleLoader__.load({
        [data-dsh-taskboard-board] [data-dsh-part="card"] [class$="_cardMeta"]{flex-wrap:wrap;gap:4px 6px;height:auto}
        [data-dsh-taskboard-board] [data-dsh-part="card"] [class$="_cardTags"]{flex-wrap:wrap;gap:4px;height:auto}
        [data-dsh-taskboard-board] [data-dsh-part="card"] [data-dsh-part="tag-badge"]{max-width:100%;white-space:normal;overflow-wrap:break-word;height:auto}
-       @container task-board-view (max-width:768px){
+       @container (max-width:768px){
          [data-dsh-taskboard-board]{gap:6px;padding:8px}
          [data-dsh-taskboard-board] > header{gap:4px 8px}
          [data-dsh-taskboard-board] > header > h2{flex:0 0 auto;font-size:15px;white-space:normal}
@@ -991,7 +1064,77 @@ window.__ModuleLoader__.load({
          [data-dsh-taskboard-board] > header :is(input,select){font-size:16px}
          [data-dsh-taskboard-board] [data-dsh-part="tag-filter"] > summary{display:inline-flex;align-items:center}
        }`,
+      // Layout refinement (2026-11-22): a compact header and one reliable
+      // vertical scroll area per column on phones; the status stripe is already
+      // carried by the column and the result badge, so the card loses its
+      // 3px accent rail.
+      `@container (max-width:768px){
+         [data-dsh-taskboard-board]{padding:8px 10px 12px;gap:8px}
+         [data-dsh-taskboard-board] > header{gap:4px 8px;margin:0}
+         [data-dsh-taskboard-board] > header > h2{font-size:16px}
+         [data-dsh-taskboard-board] > header > [class$="_detailMeta"]{font-size:10px;line-height:1.2;margin:0;flex:1 0 100%;opacity:.72}
+         [data-dsh-taskboard-board] [class$="_columns"]{overscroll-behavior:contain}
+         [data-dsh-taskboard-board] [class$="_cards"]{overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+       }
+       [data-dsh-taskboard-board] [data-dsh-part="card"]{--dsh-tb-card-stripe:0px}
+       [data-dsh-taskboard-board] [class$="_cardResult"]{box-sizing:border-box;width:8px;height:8px;min-width:8px;padding:0;border:0;border-radius:50%;font-size:0;line-height:0;color:transparent!important;background:var(--dsw-alias-state-warn-primary,#b8860b)!important}
+       [data-dsh-taskboard-board] [class$="_cardResult"][data-result=succeeded]{background:var(--dsw-alias-state-success-primary,#18703b)!important}
+       [data-dsh-taskboard-board] [class$="_cardResult"][data-result=failed]{background:var(--dsw-alias-state-error-primary,#b32630)!important}
+       [data-dsh-taskboard-board] [class$="_cardResult"][data-result=cancelled]{background:var(--dsw-alias-label-tertiary,#777)!important}`,
+      // Phone header compaction (2026-11-22): one project/search row, one
+      // button row, a compact tag row, and no host-meta row. The board's own
+      // stylesheet loads after this one, so these layout overrides are marked
+      // important on purpose.
+      `@container (max-width:768px){
+         [data-dsh-taskboard-board]{padding:8px 10px 4px!important;gap:6px!important}
+         [data-dsh-taskboard-board] > header{gap:6px 8px!important;margin:0!important}
+         [data-dsh-taskboard-board] > header > button[data-dsh-center-view-back]{width:36px!important;min-width:36px!important;min-height:36px!important;padding:0!important;justify-content:center!important}
+         [data-dsh-taskboard-board] > header > button[data-dsh-center-view-back] > span{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important}
+         [data-dsh-taskboard-board] > header > h2{font-size:16px!important;line-height:1.25!important}
+         [data-dsh-taskboard-board] > header > [class$="_detailMeta"]{display:none!important}
+         [data-dsh-taskboard-board]{position:relative}
+         [data-dsh-taskboard-board] > header > [class$="_boardTools"]{display:flex!important;flex-wrap:wrap!important;gap:6px!important;width:100%!important;flex:1 0 100%!important;margin:0!important;align-items:center!important}
+         [data-dsh-taskboard-board] > header > [class$="_boardTools"] > label{flex:1 1 calc(50% - 3px)!important;min-width:0!important;display:block!important}
+         [data-dsh-taskboard-board] > header > [class$="_boardTools"] > label > span{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important}
+         [data-dsh-taskboard-board] [data-dsh-part="project-filter"]{width:100%!important;min-width:0!important;min-height:36px!important;font-size:13px!important;padding:0 8px!important}
+         [data-dsh-taskboard-board] > header > [class$="_boardTools"] > [class$="_search"]{flex:1 1 calc(50% - 3px)!important;width:0!important;min-width:0!important;min-height:36px!important;font-size:13px!important;padding:0 8px!important}
+         [data-dsh-taskboard-board] > header > [class$="_boardTools"] > button{flex:0 0 36px!important;width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important;padding:0!important;font-size:0!important;display:inline-flex!important;align-items:center!important;justify-content:center!important}
+         [data-dsh-taskboard-board] > header > [class$="_boardTools"] > button::before{content:'';width:16px;height:16px;background:currentColor;flex:none}
+         [data-dsh-taskboard-board] > header > [class$="_boardTools"] > button[data-dsh-part="subtask-filter"]::before{mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 6h16M4 12h10M4 18h7'/%3E%3C/svg%3E") center/16px 16px no-repeat}
+         [data-dsh-taskboard-board] > header > [class$="_boardTools"] > button:not([data-dsh-part="subtask-filter"]):not([class*="_primaryButton"])::before{mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Cpath d='M4 7h16v13H4zM2 4h20v3H2zM9 11h6'/%3E%3C/svg%3E") center/16px 16px no-repeat}
+         [data-dsh-taskboard-board] > header > [class$="_boardTools"] > button[class*="_primaryButton"]::before{display:none!important}
+         [data-dsh-taskboard-board] > header > [class$="_boardTools"] > button[class*="_primaryButton"] svg{width:16px!important;height:16px!important}
+         [data-dsh-taskboard-board] > header > [class$="_boardTools"] > button[data-dsh-part="subtask-filter"]{border-radius:8px 0 0 8px!important}
+         [data-dsh-taskboard-board] > header > [class$="_boardTools"] > button[data-dsh-part="subtask-filter"] + button{border-radius:0 8px 8px 0!important;margin-left:-1px!important}
+         [data-dsh-taskboard-board] > header > [class$="_boardTools"] > button[class*="_primaryButton"]{margin-left:6px!important}
+         [data-dsh-taskboard-board] > header > [class$="_boardTools"] > button[data-active=true],
+         [data-dsh-taskboard-board] > header > [class$="_boardTools"] > button[data-active=true]:hover{background:transparent!important;color:var(--dsw-alias-state-business-primary,#175cbb)!important;border-color:color-mix(in srgb,currentColor 45%,transparent)!important}
+         [data-dsh-taskboard-board] [data-dsh-part="tag-filter"]{position:relative!important;align-self:flex-end!important;width:36px!important;height:36px!important;margin:-42px 0 0 0!important;padding:0!important;flex:none!important;z-index:4!important}
+         [data-dsh-taskboard-board] [data-dsh-part="tag-filter"] > summary{width:36px!important;height:36px!important;padding:0!important;font-size:0!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;border:1px solid var(--dsw-alias-border-l2,color-mix(in srgb,currentColor 20%,transparent))!important;border-radius:8px!important;background:transparent!important;list-style:none!important}
+         [data-dsh-taskboard-board] [data-dsh-part="tag-filter"] > summary::-webkit-details-marker{display:none!important}
+         [data-dsh-taskboard-board] [data-dsh-part="tag-filter"] > summary::before{content:'';width:16px;height:16px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M3 5h18l-7 8v6l-4 2v-8z'/%3E%3C/svg%3E") center/16px 16px no-repeat}
+         [data-dsh-taskboard-board] [data-dsh-part="tag-filter"] > summary::after{display:none!important}
+         [data-dsh-taskboard-board] [data-dsh-part="tag-filter"][open]{position:fixed!important;left:10px!important;right:10px!important;bottom:10px!important;top:auto!important;width:auto!important;height:auto!important;max-height:min(60vh,520px)!important;overflow:auto!important;-webkit-overflow-scrolling:touch!important;margin:0!important;padding:8px!important;background:var(--dsw-alias-bg-layer-2,#fff)!important;border:1px solid var(--dsw-alias-border-l2,#ccc)!important;border-radius:12px!important;box-shadow:0 8px 28px color-mix(in srgb,#000 22%,transparent)!important;z-index:20!important}
+       }`,
     ].join('\n');
+    /** Label icon-only board controls from their own text, once, as a tooltip. */
+    function labelBoardControls() {
+      if (typeof document === 'undefined') return;
+      const board = document.querySelector('[data-dsh-taskboard-board]');
+      if (!board) return;
+      for (const control of board.querySelectorAll('header button, [data-dsh-part="tag-filter"] > summary')) {
+        if (control.title) continue;
+        const label = (control.textContent || '').replace(/\s+/g, ' ').trim();
+        if (label) control.title = label;
+      }
+    }
+    function watchBoardLabels() {
+      labelBoardControls();
+      if (typeof MutationObserver === 'undefined' || typeof document === 'undefined' || !document.body) return undefined;
+      const observer = new MutationObserver(labelBoardControls);
+      observer.observe(document.body, { childList: true, subtree: true });
+      return () => observer.disconnect();
+    }
     function ensureBoardStyle() {
       if (typeof document === 'undefined' || !document.head) return undefined;
       if (document.getElementById('dsh-task-center-board-style')) return undefined;
@@ -1004,6 +1147,7 @@ window.__ModuleLoader__.load({
     function apply(ctx) {
       ctx.plugin(require('dsh-session-links-navigation'));
       ctx.effect?.(()=>ensureBoardStyle(), 'task-center: board tag filter');
+      ctx.effect?.(()=>watchBoardLabels(), 'task-center: board control labels');
       ctx.effect?.(()=>service(ctx,'locale')?.register?.(PANEL,dictionaries));
       ctx.slots.inject('main',()=>ctx.slots.register({name:'main',key:PANEL,inject:()=>({ctx})},Page));
       ctx.slots.inject('sidebar.panellist',()=>ctx.slots.register({name:'sidebar.panellist',id:PANEL,order:8,label:()=>translate(service(ctx,'locale')?.getSnapshot?.()?.active||'en','任务中心')},Icon));
