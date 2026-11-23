@@ -12,6 +12,7 @@
  * owns only the orchestration seam (state, persistence, notify, navigation).
  */
 import type { TaskStore } from './store.ts'
+import { HOST_NOT_MODIFIED, mergeTaskDelta, type TaskBoardAnnouncement, type TaskBoardStateRead, type TaskBoardDelta } from './remote-transport.ts'
 import { hasOpenExecution, withStatus, type NewTaskInput, type TaskRecord, type TaskStatus } from './tasks.ts'
 import type { TaskAttachment, TaskAttachmentKind } from './attachment.ts'
 import { applyArchiveTask, applyRestoreTask } from './use-cases/task-archive.ts'
@@ -25,7 +26,6 @@ import { applyUpdateTask, type TaskUpdatePatch } from './use-cases/task-update.t
 import { DEFAULT_SUBTASK_DEPTH } from './subtask.ts'
 import type {
   TaskBoardAction,
-  TaskBoardEventPayload,
   TaskBoardParseDraft,
   TaskBoardParseRequest,
   TaskBoardSnapshot,
@@ -38,13 +38,16 @@ import type {
 
 export interface TaskBoardTransport {
   bootstrap(legacy: readonly TaskRecord[]): Promise<TaskBoardSnapshot>
-  state(): Promise<TaskBoardSnapshot>
+  state(): Promise<TaskBoardStateRead>
+  delta?(since: number): Promise<unknown>
+  acceptDelta?(etag: string): void
+  currentEtag?(): string | undefined
   /**
    * Submit one action; the optional initiator is the current DSH session id
    * (issue #6 audit origin), asserted by the client and recorded by the Host.
    */
   action(action: TaskBoardAction, initiator?: string): Promise<TaskBoardSnapshot>
-  subscribe(listener: (event?: TaskBoardEventPayload) => void): () => void
+  subscribe(listener: (event?: TaskBoardAnnouncement) => void): () => void
   /**
    * One-shot model parse of pasted text (issue #1540). Optional: a deployment
    * that cannot parse simply omits it, and the form hides the section.
@@ -236,6 +239,12 @@ export class BoardController {
   private readonly taskQueues = new Map<string, Promise<void>>()
   private transportError: string | undefined
   private hostState: HostMirror | undefined
+  // LOCAL PATCH (MERGE-SPEC §本地补丁): one read loop owns all remote refreshes.
+  private remoteSync: Promise<boolean> | undefined
+  private remoteTarget: TaskBoardAnnouncement | undefined
+  private remoteFull = false
+  private remoteUnknown = false
+  private remotePreserveError: string | undefined
   /** Provider visibility predicates (immutable array; replaced on change). */
   private visibility: readonly TaskBoardVisibilityPredicate[] = []
   /** Provider source-group selectors (immutable array; replaced on change). */
@@ -243,8 +252,11 @@ export class BoardController {
   private remoteSubscribed = false
   private remoteInitialization: Promise<boolean> | undefined
 
+  private readonly deps: ControllerDeps
+
   /** @param deps - store and the sessions navigation face. */
-  constructor(private readonly deps: ControllerDeps) {
+  constructor(deps: ControllerDeps) {
+    this.deps = deps
     this.now = deps.now ?? (() => Date.now())
     this.uuid = deps.uuid ?? randomUuid
   }
@@ -846,21 +858,9 @@ export class BoardController {
     }
   }
 
-  /**
-   * SSE frames carry revision/scheduler/power. When the revision matches the
-   * one already applied, apply the frame's scheduler/power in place and skip
-   * the full /state fetch; otherwise the 5 s heartbeat would re-clone and
-   * re-serialize the whole ledger per tab even while nothing changes.
-   */
-  private onRemoteEvent(event: TaskBoardEventPayload | undefined): void {
-    if (event !== undefined && this.hostState !== undefined && event.revision === this.hostState.revision
-      && typeof event.scheduler === 'object' && event.scheduler !== null
-      && typeof event.power === 'object' && event.power !== null) {
-      this.hostState = { ...this.hostState, revision: event.revision, scheduler: event.scheduler, power: event.power }
-      this.notify()
-      return
-    }
-    void this.refreshRemote()
+  /** Announcements describe documents, including mirror-only changes at one revision. */
+  private onRemoteEvent(event: TaskBoardAnnouncement | undefined): void {
+    void this.syncRemote(event === undefined ? {} : { event })
   }
 
   /**
@@ -909,10 +909,59 @@ export class BoardController {
   }
 
   private async refreshRemote(preserveError?: string): Promise<boolean> {
+    return await this.syncRemote({ full: true, ...(preserveError === undefined ? {} : { preserveError }) })
+  }
+
+  private async syncRemote(request: { event?: TaskBoardAnnouncement; full?: boolean; preserveError?: string } = {}): Promise<boolean> {
+    if (this.deps.transport === undefined) return true
+    if (request.event !== undefined) this.remoteTarget = request.event
+    if (request.full === true) this.remoteFull = true
+    if (request.preserveError !== undefined) this.remotePreserveError = request.preserveError
+    if (request.event === undefined && request.full !== true && this.remoteSync === undefined) this.remoteUnknown = true
+    // Keep both known and revision-less announcements while the tab is hidden.
+    if (request.full !== true && globalThis.document?.visibilityState === 'hidden') return true
+    if (this.remoteSync !== undefined) return await this.remoteSync
+    const running = Promise.resolve().then(async (): Promise<boolean> => {
+      try {
+        for (;;) {
+          // A tab hidden during a read retains the next announcement until shown.
+          if (globalThis.document?.visibilityState === 'hidden' && !this.remoteFull) return true
+          const target = this.remoteTarget
+          const full = this.remoteFull
+          const unknown = this.remoteUnknown
+          const preserveError = this.remotePreserveError
+          this.remoteTarget = undefined
+          this.remoteFull = false
+          this.remoteUnknown = false
+          this.remotePreserveError = undefined
+          let ok = true
+          if (full || (unknown && target === undefined)) ok = await this.readRemote(preserveError)
+          else if (target !== undefined) {
+            const etag = this.deps.transport?.currentEtag?.()
+            if (this.hostState === undefined || target.revision !== this.hostState.revision
+              || (target.etag !== undefined && target.etag !== etag)) ok = await this.applyRemoteDelta()
+          }
+          if (!ok) return false
+          if (this.remoteTarget === undefined && !this.remoteFull && !this.remoteUnknown) return true
+        }
+      } finally {
+        this.remoteSync = undefined
+      }
+    })
+    this.remoteSync = running
+    return await running
+  }
+
+  private async readRemote(preserveError?: string): Promise<boolean> {
     const transport = this.deps.transport
     if (transport === undefined) return true
     try {
-      this.acceptRemote(await transport.state())
+      const snapshot = await transport.state()
+      if (snapshot !== HOST_NOT_MODIFIED) this.acceptRemote(snapshot)
+      else if (this.transportError !== undefined && preserveError === undefined) {
+        this.transportError = undefined
+        this.notify()
+      }
       if (preserveError !== undefined) {
         this.transportError = preserveError
         this.notify()
@@ -923,6 +972,37 @@ export class BoardController {
       this.notify()
       return false
     }
+  }
+
+  private async applyRemoteDelta(): Promise<boolean> {
+    const transport = this.deps.transport
+    const base = this.hostState
+    if (typeof transport?.delta !== 'function' || base === undefined) return await this.readRemote()
+    let answer: unknown
+    try {
+      answer = await transport.delta(base.revision)
+    } catch (error) {
+      this.transportError = messageOf(error)
+      this.notify()
+      return false
+    }
+    if (answer === null || typeof answer !== 'object' || Array.isArray(answer)) return await this.readRemote()
+    const delta = answer as Partial<TaskBoardDelta> & { fallback?: unknown }
+    const mirror = delta.mirror
+    const merged = mergeTaskDelta(this.tasks, answer)
+    // A concurrent action changed the base while the delta was travelling.
+    // Never apply a gap computed for a different mirror or ledger generation.
+    if (this.hostState !== base || delta.fallback === true || merged === undefined
+      || !Number.isSafeInteger(delta.revision) || delta.revision! < base.revision
+      || typeof delta.etag !== 'string' || delta.etag === ''
+      || mirror === undefined || mirror === null || typeof mirror !== 'object' || Array.isArray(mirror)
+      || mirror.schemaVersion !== 7 || mirror.scheduler === undefined || mirror.scheduler === null
+      || typeof mirror.scheduler !== 'object' || mirror.scheduler.ledgerId !== base.scheduler.ledgerId
+      || mirror.power === undefined || mirror.power === null || typeof mirror.power !== 'object') return await this.readRemote()
+    const snapshot: TaskBoardSnapshot = { ...mirror, revision: delta.revision!, tasks: merged }
+    if (!this.acceptRemote(snapshot)) return await this.readRemote()
+    transport.acceptDelta?.(delta.etag)
+    return true
   }
 
   private acceptRemote(snapshot: TaskBoardSnapshot): boolean {

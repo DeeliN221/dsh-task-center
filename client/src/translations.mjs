@@ -1,5 +1,7 @@
 // Native locale dictionaries. Chinese keys keep source text auditable.
 export const english = {
+"页面操作":"Page actions",
+"任务列表操作":"Task list actions",
 "等待执行":"Waiting",
 "安排中":"Arranging",
 "次数用完":"Run limit reached",
