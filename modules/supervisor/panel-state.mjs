@@ -144,8 +144,21 @@ export function panelSummary(state) {
 }
 
 const fullText = value => typeof value === 'string' ? value : undefined;
-export function panelDetail(state, section, id) {
-  const row = array(state[section]?.records).find(row => row.id === id);
+/**
+ * One record as the detail view shows it.
+ *
+ * The summary state a panel poll reads carries delivery state but not the
+ * composed payload, so the surface asks the record's owner for the complete
+ * row by id and passes it in here; which fields the view exposes is still
+ * decided by the allowlists below, never by the record's own shape.
+ * @param state - the (possibly summary) panel state.
+ * @param section - the section the record belongs to.
+ * @param id - the record id.
+ * @param complete - the full record when the caller could resolve one.
+ * @returns the projected detail, or undefined when the record does not exist.
+ */
+export function panelDetail(state, section, id, complete) {
+  const row = complete ?? array(state[section]?.records).find(row => row.id === id);
   if (!row) return undefined;
   const common = {id: text(row.id), taskId: text(row.taskId), ...times(row)};
   const observation = {sessionId:text(row.sessionId),executionId:text(row.executionId),reason:text(row.reason,500),action:text(row.action,500),
@@ -159,7 +172,7 @@ export function panelDetail(state, section, id) {
 }
 
 /** Cache bounded serialized pages. Only successful local source time is semantic; tick times stay in headers. */
-export function createPanelHandler({getState, requestRejection, allowedDevices = []}) {
+export function createPanelHandler({getState, getRecord, requestRejection, allowedDevices = []}) {
   const deviceIds = new Set(allowedDevices);
   let semantic = '', revision = '', summary;
   const pages = new Map();
@@ -183,7 +196,10 @@ export function createPanelHandler({getState, requestRejection, allowedDevices =
       pages.set(key, value); return value;
     };
     if (query.id !== undefined) {
-      const detail = panelDetail(state, query.section, query.id);
+      // The full row is resolved by id on demand: the state behind a poll is a
+      // summary, and cloning every receipt to answer one detail would undo it.
+      const complete = typeof getRecord === 'function' ? getRecord(query.section, query.id) : undefined;
+      const detail = panelDetail(state, query.section, query.id, complete);
       if (!detail) {res.writeHead(404, {'cache-control': 'no-store'}); res.end(); return;}
       const data = {device: text(state.device), section: query.section, localSessionsObservation: localObservation(state), detail};
       const encoded = JSON.stringify(data);

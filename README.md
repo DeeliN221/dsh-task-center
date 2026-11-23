@@ -35,6 +35,10 @@ The current release removes the bottom “新建会话继续” continuation act
 - **One client bundle**: `client/index.js` registers both `dsh-task-center` (including `dsh-session-links-navigation`) and `@linxin666/dsh-client-ui-task-board`.
 - **One patch row**: `cordis.patch.yml` declares only `dsh-task-center` (`ui-task-board` is no longer mounted separately).
 
+## Network transport
+
+Board state supports strong ETags and bodyless conditional 304 responses. The board SSE sends revision and changed IDs; proven deltas update the client mirror, while unknown bases fall back to a conditional full read. Supervisor status and panel reads return receipt summaries by default; explicit record/detail requests preserve complete data. The compact task-center layout and the reviewed board toolbar are retained in source, and the build regenerates vendor JavaScript, maps, declarations and the combined client. See [validation and source ownership](docs/network-transport-validation.md). This source port does not publish or deploy a release; the 0.2.13 candidate requires the complete core 0.2.3 peer set and a separate installation closure test.
+
 ## Features
 
 - **Task Board (`vendor/task-board`)**

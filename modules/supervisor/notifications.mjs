@@ -96,14 +96,44 @@ export async function createNotificationOutbox({
     queue = next.catch(() => {});
     return next;
   };
-  const snapshot = () => {
-    const records = Object.values(state.records);
+  const countOf = rows => {
     const counts = { watching: 0, pending: 0, retry: 0, uncertain: 0, failed: 0, sent: 0, skipped: 0, archived: 0 };
-    for (const row of records) {
+    for (const row of rows) {
       if (!row.result) counts.watching++;
       for (const channel of [row.chat, row.push]) if (channel && channel.status in counts) counts[channel.status]++;
     }
-    return { activatedAt: state.activatedAt, baselineDone: state.baselineDone, counts, records: clone(records) };
+    return counts;
+  };
+  /**
+   * The fields a delivery table renders, without the payload it would deliver.
+   *
+   * Every record carries its composed `message` (a multi-kilobyte template of
+   * the run result). A status read that clones those receipts makes one panel
+   * poll cost more than the board document, so the summary keeps identity and
+   * delivery state — all a table and a count need — and the full record stays
+   * available one id at a time through {@link record}.
+   */
+  const summaryOf = row => ({ id: row.id, taskId: row.taskId, title: row.title, result: row.result,
+    ...(row.observedAt === undefined ? {} : { observedAt: row.observedAt }),
+    ...(row.startedAt === undefined ? {} : { startedAt: row.startedAt }),
+    ...(row.endedAt === undefined ? {} : { endedAt: row.endedAt }),
+    chat: row.chat ? { status: row.chat.status } : row.chat,
+    push: row.push ? { status: row.push.status } : row.push });
+  const counts = () => countOf(Object.values(state.records));
+  /**
+   * The delivery snapshot.
+   * @param options - `full: false` answers summaries and counts instead of one
+   *   clone of every receipt with its composed message.
+   */
+  const snapshot = ({ full = true } = {}) => {
+    const records = Object.values(state.records);
+    return { activatedAt: state.activatedAt, baselineDone: state.baselineDone, counts: countOf(records),
+      records: full ? clone(records) : records.map(summaryOf) };
+  };
+  /** One complete receipt, cloned, for the surface that shows a record. */
+  const record = id => {
+    const row = state.records[id];
+    return row === undefined ? undefined : clone(row);
   };
   const delay = attempts => Math.min(retryMaxMs, retryBaseMs * 2 ** Math.min(20, Math.max(0, attempts - 1)));
 
@@ -212,6 +242,8 @@ export async function createNotificationOutbox({
 
   return {
     snapshot,
+    counts,
+    record,
     tick(tasks) {
       return serialize(async () => {
         if (closed) return snapshot();

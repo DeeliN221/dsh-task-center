@@ -24,7 +24,7 @@
 
 ## 本地补丁（vendor）
 
-`vendor/task-board/lib/client.js` 原则上保持上游逐字，唯一例外是标签栏折叠：
+`vendor/task-board/src` 是嵌入看板的维护入口；生成物只允许经 `node scripts/build-client.mjs` 重建。PR #5 的 toolbar 源码（`src/client/board/TaskBoard.tsx`、`src/client/board.module.css`）是本地布局基线，移植网络优化时保持逐字不变。任务中心自身的完整 layout 维护在 `client/src/client.mjs`，本次从只读基线 `4a3ae76` 精确保留（blob `359cafe8af3f1a0ed4c6c7164a7887344d3cd936`）；不重放 `layout.patch`，不手改 `client/index.js`。既有布局语义：
 
 | 位置 | 上游 | 本地 |
 |---|---|---|
@@ -32,7 +32,9 @@
 | 标签栏标题 | `jsx("span", {className: tagFilterLabel})` | `jsx("summary", …)` |
 | 看板列 | `COLUMNS` 五列（含 backlog） | `COLUMNS` 四列（backlog 保留在账本枚举里，只是不展示） |
 
-配套样式由 `client/src/client.mjs` 的 `BOARD_CSS` 注入（`details[data-dsh-part="tag-filter"]`），不写在 vendor 里。合并上游新版本时，这两处改动需要重新施加；除此之外 vendor 必须逐字一致，`scripts/verify-bundle.mjs` 的 `vendor.board-entry` 检查覆盖入口导出。
+网络补丁落在 `src/host-routes.ts`（强 ETag、条件 GET、无体 304）、`src/client/host-api.ts`（条件读取、插件 SSE/增量路径）、`src/core/controller.ts` 和 `src/core/remote-transport.ts`（严格增量合并、单飞、可见性与验证器）。Host 的 `lib/board-validator.mjs` 由状态路由和插件增量路由共享；无法证明 revision 间隙时显式 fallback 到条件整读。
+
+`build-client` 先调用 `scripts/build-vendor.mjs`，从 TS/TSX 与 CSS Modules 生成 `vendor/task-board/lib/{index,client}.js` 和对应 source maps，并为修改的四个 transport 源文件生成声明及声明 map（共 12 个 vendor 产物），再拼接插件 `client/index.js`；`--check` 重建到内存并逐字比较全部资产。构建工具使用 rolldown 1.2.19、lightningcss 1.33.0、marked 18.1.1、TypeScript 6.0.3，可经 `DSH_BUILD_MODULE_ROOT` 指向独立工具目录的 node_modules；不新增运行时依赖、不修改包版本。CSS 映射顺序固定、marked 使用稳定虚拟模块路径，构建产物不依赖工具目录位置。`verify-bundle` 继续核对嵌入入口导出。
 
 ## 工作流与写范围
 

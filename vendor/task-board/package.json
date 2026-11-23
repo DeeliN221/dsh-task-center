@@ -67,7 +67,7 @@
   },
   "x-dsh-task-center-embedding": {
     "upstreamManifest": "./upstream-package.json",
-    "runtimeCodeModified": false,
+    "runtimeCodeModified": true,
     "bundledDependencies": {
       "marked": "18.1.1"
     },

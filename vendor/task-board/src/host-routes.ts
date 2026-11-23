@@ -1,4 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
+// LOCAL PATCH (MERGE-SPEC §本地补丁): share validators with the enclosing plugin's delta routes.
+// @ts-expect-error The enclosing plugin supplies this JavaScript module at runtime.
+import { boardEtag, isConditionalMiss } from '../../../lib/board-validator.mjs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 import type { TaskBoardHostService } from './host-service.ts'
@@ -288,7 +291,15 @@ export function makeTaskBoardRoutes(
     handler: (req, res): void => {
       if (req.method !== 'GET') return writeJson(res, 405, { ok: false, error: 'method-not-allowed' }, { 'cache-control': 'no-store' })
       if (!guard(req, res)) return
-      writeJson(res, 200, service.snapshot(), { 'cache-control': 'no-store' })
+      const snapshot = service.snapshot()
+      const etag: string = boardEtag(snapshot)
+      const headers = { 'cache-control': 'no-cache', etag }
+      if (isConditionalMiss(req, etag)) {
+        res.writeHead(304, headers)
+        res.end()
+        return
+      }
+      writeJson(res, 200, snapshot, headers)
     },
   }
   const action: WebRoute = {
