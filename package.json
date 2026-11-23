@@ -1,6 +1,6 @@
 {
   "name": "dsh-task-center",
-  "version": "0.2.12",
+  "version": "0.2.13",
   "private": false,
   "license": "MIT",
   "author": "zzl",
@@ -51,9 +51,9 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": ">=4.1.0 <5",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-tools": "0.2.3",
     "react": "^18.2.0",
-    "@deepseek-ai/dsh-llm": "0.2.2-rc.1"
+    "@deepseek-ai/dsh-llm": "0.2.3"
   },
   "engines": {
     "dsh": ">=0.2.2-rc.1 <0.3.0-0",
