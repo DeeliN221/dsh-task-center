@@ -2774,3 +2774,138 @@
   overflow-wrap: anywhere;
 }
 
+
+
+/* Compact toolbar layout. Scoped above legacy bundle overrides so wrapping
+   happens between complete controls instead of inside their labels. */
+[data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardHeader {
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+
+[data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools {
+  display: flex !important;
+  align-items: center !important;
+  flex: 1 1 auto !important;
+  flex-wrap: wrap !important;
+  inline-size: auto !important;
+  min-inline-size: 0 !important;
+  gap: 8px !important;
+  margin: 0 !important;
+}
+
+[data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > button {
+  flex: 0 0 auto !important;
+  inline-size: auto !important;
+  min-inline-size: max-content !important;
+  min-block-size: var(--dsh-tb-control-h) !important;
+  block-size: auto !important;
+  padding: 0 12px !important;
+  font-size: 13px !important;
+  white-space: nowrap !important;
+}
+
+[data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > label {
+  flex: 0 1 160px !important;
+  min-inline-size: 120px !important;
+}
+
+[data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > input {
+  flex: 1 1 160px !important;
+  min-inline-size: 120px !important;
+  max-inline-size: 280px;
+}
+
+[data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .toolbarTagFilter {
+  position: relative !important;
+  flex: 0 0 auto !important;
+  align-self: center !important;
+  inline-size: auto !important;
+  block-size: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  overflow: visible !important;
+}
+
+[data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .toolbarTagFilter > summary {
+  display: inline-flex !important;
+  align-items: center !important;
+  box-sizing: border-box;
+  inline-size: auto !important;
+  block-size: var(--dsh-tb-control-h) !important;
+  padding: 0 10px !important;
+  gap: 6px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsh-tb-control-radius);
+  cursor: pointer;
+  list-style: none;
+  font-size: 12px !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+}
+
+[data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .toolbarTagFilter > summary::before {
+  display: none !important;
+}
+
+.toolbarTagOptions {
+  position: absolute;
+  z-index: 30;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  inline-size: min(320px, calc(100cqw - 32px));
+  max-block-size: min(50dvh, 400px);
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-base));
+  box-shadow: 0 6px 20px color-mix(in srgb, #000 16%, transparent);
+}
+
+@container task-board-view (max-width: 768px) {
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools {
+    flex-basis: 100% !important;
+    justify-content: flex-start !important;
+    gap: 6px !important;
+  }
+
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > label,
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > input {
+    flex: 1 1 calc(50% - 3px) !important;
+    min-inline-size: 0 !important;
+    max-inline-size: none;
+    box-sizing: border-box;
+  }
+
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > button {
+    padding-inline: 8px !important;
+  }
+
+  .toolbarTagOptions {
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+  }
+}
+
+@media (pointer: coarse) {
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > button,
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .toolbarTagFilter > summary {
+    min-block-size: 44px !important;
+  }
+}
+
+[data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .toolbarTagFilter > summary svg {
+  transform: rotate(-90deg);
+  flex: none;
+}
+
+[data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .toolbarTagFilter > summary::after {
+  display: none !important;
+}

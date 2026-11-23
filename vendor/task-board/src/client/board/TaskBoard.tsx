@@ -325,7 +325,7 @@ export function TaskBoard({ controller }: { controller: BoardController }) {
   }
 
   return (
-    <div className={css.board} data-dsh-taskboard-board="" data-dsh-plugin="task-board">
+    <div className={css.board} data-dsh-taskboard-board="" data-dsh-plugin="task-board" data-dsh-toolbar-layout="compact">
       <header className={css.boardHeader}>
         {/* Shared hook: dsh-web-all offsets center-view back controls beside the collapsed mobile sidebar. */}
         <button
@@ -339,19 +339,11 @@ export function TaskBoard({ controller }: { controller: BoardController }) {
           <span>{t('board.close')}</span>
         </button>
         <h2 className={css.boardTitle}>{t('board.title')}</h2>
-        {snapshot.host !== undefined && (
-          <span className={css.detailMeta}>
-            {t('board.hostMeta', {
-              revision: String(snapshot.host.revision),
-              timeZone: snapshot.host.scheduler.timeZone,
-            })}
-          </span>
-        )}
         {/* Filters, view toggles and the create action share one toolbar group so
             the header reads as identity + tools instead of one long strip. The
             toggles keep the outlined control and only change role colour when
             they are on, so pressing one never resizes the row. */}
-        <div className={css.boardTools}>
+        <div className={css.boardTools} data-dsh-part="board-toolbar">
           {(projects.length > 0 || canCreateProject) && (
             <label className={css.projectFilter}>
               <span className={css.projectFilterLabel}>{t('board.project')}</span>
@@ -386,6 +378,51 @@ export function TaskBoard({ controller }: { controller: BoardController }) {
             onChange={event => { setFilter(event.target.value) }}
             aria-label={t('board.search')}
           />
+          {!archiveView && knownTags.length > 0 && (
+            <details className={css.toolbarTagFilter} data-dsh-part="tag-filter"
+              onKeyDown={event => {
+                if (event.key !== 'Escape') return
+                event.currentTarget.open = false
+                event.currentTarget.querySelector('summary')?.focus()
+              }}>
+              <summary>{t('board.tagFilter')}{tagFilter.length > 0 ? ` (${tagFilter.length})` : ''}<IconChevronLeft size={12} /></summary>
+              <div className={css.toolbarTagOptions}>
+              {knownTags.map(tag => {
+                const active = tagFilter.includes(tag.name)
+                return (
+                  <button
+                    key={tag.name}
+                    type="button"
+                    className={css.tagChip}
+                    data-dsh-part="tag-chip"
+                    data-tag-tone={tagTone(tag.name)}
+                    data-active={active ? 'true' : undefined}
+                    aria-pressed={active}
+                    title={tag.promptPrefix === undefined ? tag.name : tag.promptPrefix}
+                    onClick={() => { toggleTag(tag.name) }}
+                  >
+                    {tag.name}
+                  </button>
+                )
+              })}
+              {/* The row can only shrink through the manager: without it a label
+                  created once stays on the board forever. */}
+              <button
+                type="button"
+                className={css.linkButton}
+                data-dsh-part="tag-manage"
+                onClick={() => { setShowTagManager(true) }}
+              >
+                {t('board.tagManage')}
+              </button>
+              {tagFilter.length > 0 && (
+                <button type="button" className={css.linkButton} onClick={() => { setTagFilter([]) }}>
+                  {t('board.tagFilterClear')}
+                </button>
+              )}
+              </div>
+            </details>
+          )}
           {hasSubtasks && (
             <button
               type="button"
@@ -451,45 +488,6 @@ export function TaskBoard({ controller }: { controller: BoardController }) {
               {t('board.projectCreate')}
             </button>
           </div>
-        </div>
-      )}
-
-      {!archiveView && knownTags.length > 0 && (
-        <div className={css.tagFilter} data-dsh-part="tag-filter">
-          <span className={css.tagFilterLabel}>{t('board.tagFilter')}</span>
-          {knownTags.map(tag => {
-            const active = tagFilter.includes(tag.name)
-            return (
-              <button
-                key={tag.name}
-                type="button"
-                className={css.tagChip}
-                data-dsh-part="tag-chip"
-                data-tag-tone={tagTone(tag.name)}
-                data-active={active ? 'true' : undefined}
-                aria-pressed={active}
-                title={tag.promptPrefix === undefined ? tag.name : tag.promptPrefix}
-                onClick={() => { toggleTag(tag.name) }}
-              >
-                {tag.name}
-              </button>
-            )
-          })}
-          {/* The row can only shrink through the manager: without it a label
-              created once stays on the board forever. */}
-          <button
-            type="button"
-            className={css.linkButton}
-            data-dsh-part="tag-manage"
-            onClick={() => { setShowTagManager(true) }}
-          >
-            {t('board.tagManage')}
-          </button>
-          {tagFilter.length > 0 && (
-            <button type="button" className={css.linkButton} onClick={() => { setTagFilter([]) }}>
-              {t('board.tagFilterClear')}
-            </button>
-          )}
         </div>
       )}
 
