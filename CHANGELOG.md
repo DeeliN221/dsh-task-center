@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.15 — 2026-11-24
+
+- Forward the WebServer-admitted live owner Peer through shared HTTP guards instead of re-authenticating from a strict consumer scope.
+- Reproduce 0.2.14/FTS 0.3.10 failures and corrected routes with real token-provider cookies and the actual WebServer; preserve legacy guards and fail closed for missing, foreign or aborted peers.
+
 ## 0.2.14 — 2026-11-24
 
 - Admit authenticated live owner requests through the core Connection API while retaining legacy requestRejection support.

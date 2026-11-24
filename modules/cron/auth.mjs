@@ -3,7 +3,7 @@
 // Two layers, in this order:
 //
 //  1. The host's own `connection` service. When it is mounted, its
-//     `admit(req)` applies source policy plus authentication; only a live owner
+//     WebServer supplies its admitted Peer; only a live owner
 //     Peer is accepted, matching core owner-only HTTP routes. Older Hosts use
 //     `requestRejection(req)` for the
 //     Web GUI: `undefined` means the request carries the deployment's
@@ -121,7 +121,7 @@ function connectionOf(getConnection) {
  * @param {() => any} getConnection returns the host's `connection` service (or undefined)
  * @returns {{allowed:boolean, status:number, reason:string}}
  */
-export function authorizeRequest(req, getConnection) {
+export function authorizeRequest(req, getConnection, peer) {
   // Reject browser cross-site calls before consulting a host auth adapter.
   if (req.headers['sec-fetch-site'] === 'cross-site') return {allowed: false, status: 403, reason: 'cross-site'};
   if (req.headers.origin) {
@@ -136,17 +136,12 @@ export function authorizeRequest(req, getConnection) {
   catch { return {allowed: false, status: 403, reason: 'connection-unavailable'}; }
   if (admit !== undefined && typeof admit !== 'function') return {allowed: false, status: 403, reason: 'invalid-admission-interface'};
   if (typeof admit === 'function') {
+    // WebServer already applied source policy and authentication. Reading the
+    // server-supplied Peer avoids re-entering scoped authentication services.
     try {
-      const admission = admit.call(connection, req);
-      if (admission === null || typeof admission !== 'object') return {allowed: false, status: 403, reason: 'invalid-admission'};
-      if ('rejection' in admission) {
-        const status = admission.rejection;
-        return {allowed: false, status: [401, 403, 503].includes(status) ? status : 403, reason: 'connection-rejected'};
-      }
-      const peer = admission.peer;
       if (peer?.principal?.kind !== 'owner' || peer?.signal?.aborted !== false) return {allowed: false, status: 403, reason: 'owner-required'};
       return {allowed: true, status: 200, reason: 'connection-session'};
-    } catch { return {allowed: false, status: 403, reason: 'connection-admission-threw'}; }
+    } catch { return {allowed: false, status: 403, reason: 'invalid-peer'}; }
   }
   let legacy;
   try { legacy = connection?.requestRejection; }
