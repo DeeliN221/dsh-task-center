@@ -408,11 +408,9 @@ export const DEFAULT_TRUST_FORWARDED_PROXY = false
 export function resolveConnectionTrust(ctx: Context): TaskBoardConnectionTrust | undefined {
   try {
     const connection = ctx.get('connection') as Partial<TaskBoardConnectionTrust> | undefined
-    return connection !== undefined && typeof connection.requestRejection === 'function'
-      ? connection as TaskBoardConnectionTrust
-      : undefined
+    return connection as TaskBoardConnectionTrust | undefined
   } catch {
-    return undefined
+    return {} as TaskBoardConnectionTrust
   }
 }
 

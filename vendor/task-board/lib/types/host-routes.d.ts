@@ -1,3 +1,4 @@
+import type { PeerScope } from '@deepseek-ai/dsh-typert-protocol';
 import type { IncomingMessage } from 'node:http';
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver';
 import type { TaskBoardHostService } from './host-service.ts';
@@ -21,9 +22,10 @@ export declare const TASK_BOARD_PROXY_TOKEN_HEADER = "x-dsh-task-board-proxy-tok
  * import.
  */
 export interface TaskBoardConnectionTrust {
-    requestRejection(request: {
+    admit?: (request: unknown) => unknown;
+    requestRejection?: (request: {
         readonly headers: IncomingMessage['headers'];
-    }): 401 | 403 | undefined;
+    }) => 401 | 403 | undefined;
 }
 /** Optional authenticated reverse-proxy access layered over the loopback default. */
 export interface TaskBoardRouteAccess {
@@ -94,7 +96,7 @@ interface ResolvedRouteAccess {
  * and every direct client the service does not admit, keeps exactly the
  * pre-existing decision.
  */
-export declare function isTrustedTaskBoardRequest(req: IncomingMessage, access: ResolvedRouteAccess): boolean;
+export declare function isTrustedTaskBoardRequest(req: IncomingMessage, access: ResolvedRouteAccess, peer?: PeerScope): boolean;
 export declare function makeTaskBoardRoutes(service: TaskBoardHostService, access?: TaskBoardRouteAccess, options?: TaskBoardRouteOptions): WebRoute[];
 export {};
 //# sourceMappingURL=host-routes.d.ts.map
