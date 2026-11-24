@@ -1,8 +1,10 @@
 # dsh-task-center（任务中心）
 
+Core 0.2.3 兼容：cron 与任务中心 HTTP 防护复用 Connection 的来源与身份准入，只接受存活的 owner。保留旧核心请求拒绝接口；未知或失败的准入一律拒绝。无需新增调度器或修改监听。
+
 <img src="icon.svg" width="56" height="56" alt="任务中心图标" align="right" />
 
-**`0.2.4` 当前版** DeepSeek Harness (DSH) 标准插件包：将 **任务看板**（吸收自 `@linxin666/dsh-client-ui-task-board` `0.4.15`）、**任务主管（Supervisor）**、**脚本定时调度（Cron）** 与 **托管通知（Managed Notifications）** 合并为一个仓库、一行 bundle 声明与单个客户端资产。
+**`0.2.14` 当前版** DeepSeek Harness (DSH) 标准插件包：将 **任务看板**（吸收自 `@linxin666/dsh-client-ui-task-board` `0.4.15`）、**任务主管（Supervisor）**、**脚本定时调度（Cron）** 与 **托管通知（Managed Notifications）** 合并为一个仓库、一行 bundle 声明与单个客户端资产。
 
 [English](README.md)
 

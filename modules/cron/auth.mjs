@@ -3,7 +3,9 @@
 // Two layers, in this order:
 //
 //  1. The host's own `connection` service. When it is mounted, its
-//     `requestRejection(req)` is the single authority DSH itself uses for the
+//     `admit(req)` applies source policy plus authentication; only a live owner
+//     Peer is accepted, matching core owner-only HTTP routes. Older Hosts use
+//     `requestRejection(req)` for the
 //     Web GUI: `undefined` means the request carries the deployment's
 //     authenticated browser session, `401`/`403` mean it does not. This works
 //     for the public https origin, a tunnel and a direct loopback client alike.
@@ -110,11 +112,7 @@ export function isLoopbackRequest(req) {
 
 function connectionOf(getConnection) {
   if (typeof getConnection !== 'function') return undefined;
-  try {
-    return getConnection();
-  } catch {
-    return undefined;
-  }
+  return getConnection();
 }
 
 /**
@@ -130,11 +128,33 @@ export function authorizeRequest(req, getConnection) {
     try {if (new URL(req.headers.origin).host !== req.headers.host) return {allowed: false, status: 403, reason: 'cross-origin'};}
     catch {return {allowed: false, status: 403, reason: 'bad-origin'};}
   }
-  const connection = connectionOf(getConnection);
-  if (connection !== undefined && connection !== null && typeof connection.requestRejection === 'function') {
+  let connection;
+  try { connection = connectionOf(getConnection); }
+  catch { return {allowed: false, status: 403, reason: 'connection-unavailable'}; }
+  let admit;
+  try { admit = connection?.admit; }
+  catch { return {allowed: false, status: 403, reason: 'connection-unavailable'}; }
+  if (admit !== undefined && typeof admit !== 'function') return {allowed: false, status: 403, reason: 'invalid-admission-interface'};
+  if (typeof admit === 'function') {
+    try {
+      const admission = admit.call(connection, req);
+      if (admission === null || typeof admission !== 'object') return {allowed: false, status: 403, reason: 'invalid-admission'};
+      if ('rejection' in admission) {
+        const status = admission.rejection;
+        return {allowed: false, status: [401, 403, 503].includes(status) ? status : 403, reason: 'connection-rejected'};
+      }
+      const peer = admission.peer;
+      if (peer?.principal?.kind !== 'owner' || peer?.signal?.aborted !== false) return {allowed: false, status: 403, reason: 'owner-required'};
+      return {allowed: true, status: 200, reason: 'connection-session'};
+    } catch { return {allowed: false, status: 403, reason: 'connection-admission-threw'}; }
+  }
+  let legacy;
+  try { legacy = connection?.requestRejection; }
+  catch { return {allowed: false, status: 403, reason: 'connection-unavailable'}; }
+  if (typeof legacy === 'function') {
     let rejection;
     try {
-      rejection = connection.requestRejection(req);
+      rejection = legacy.call(connection, req);
     } catch {
       return { allowed: false, status: 403, reason: 'connection-rejection-threw' };
     }
@@ -142,6 +162,7 @@ export function authorizeRequest(req, getConnection) {
     const status = rejection === 401 ? 401 : 403;
     return { allowed: false, status, reason: 'connection-rejected' };
   }
+  if (connection !== undefined && connection !== null) return {allowed: false, status: 403, reason: 'unsupported-connection'};
   if (isLoopbackRequest(req)) return { allowed: true, status: 200, reason: 'loopback-fence' };
   return { allowed: false, status: 403, reason: 'not-trusted' };
 }
