@@ -61,8 +61,8 @@ export async function readJsonBody(req, limit) {
   }
 }
 
-export function guard(req, res, getConnection) {
-  const verdict = authorizeRequest(req, getConnection);
+export function guard(req, res, getConnection, peer) {
+  const verdict = authorizeRequest(req, getConnection, peer);
   if (verdict.allowed) return true;
   writeJson(res, verdict.status, { ok: false, error: verdict.status === 401 ? 'unauthorized' : 'forbidden' });
   return false;
@@ -80,12 +80,12 @@ export function makeCronRoutes(options) {
   const state = {
     kind: 'exact',
     path: `${ROOT}/state`,
-    handler: (req, res) => {
+    handler: (req, res, peer) => {
       if (req.method !== 'GET') {
         writeJson(res, 405, { ok: false, error: 'method-not-allowed' }, { allow: 'GET' });
         return;
       }
-      if (!guard(req, res, getConnection)) return;
+      if (!guard(req, res, getConnection, peer)) return;
       try {
         writeJson(res, 200, service.snapshot());
       } catch (error) {
@@ -97,12 +97,12 @@ export function makeCronRoutes(options) {
   const action = {
     kind: 'exact',
     path: `${ROOT}/action`,
-    handler: async (req, res) => {
+    handler: async (req, res, peer) => {
       if (req.method !== 'POST') {
         writeJson(res, 405, { ok: false, error: 'method-not-allowed' }, { allow: 'POST' });
         return;
       }
-      if (!guard(req, res, getConnection)) return;
+      if (!guard(req, res, getConnection, peer)) return;
       const contentType = String(req.headers['content-type'] || '').toLowerCase();
       if (!contentType.startsWith('application/json')) {
         writeJson(res, 415, { ok: false, error: 'content-type-must-be-application-json' });

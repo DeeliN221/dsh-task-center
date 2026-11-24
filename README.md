@@ -1,12 +1,14 @@
 # dsh-task-center
 
+Use the WebServer-admitted owner Peer supplied to the route handler; do not re-enter scoped Connection authentication. Reproduce the real-token Cookie E2E using DSH_CORE_ROOT, TC_ROOT and FTS_ROOT with the committed admitted-cookie.e2e.mjs. Version 0.2.14 missed the strict consumer dependency boundary; this patch verifies actual Cookie exchange and HTTP routes.
+
 Core 0.2.3 compatibility: cron and task-center HTTP guards use Connection source-and-identity admission and accept only a live owner. Older core request-rejection guards remain supported; unknown or failed admission is refused. No scheduler or listener changes are required.
 
-仓库：[DeeliN221/dsh-task-center](https://github.com/DeeliN221/dsh-task-center) · 安装：`dsh plugin --profile web add ./dsh-task-center-0.2.14.tgz`（Release 产物）。
+仓库：[DeeliN221/dsh-task-center](https://github.com/DeeliN221/dsh-task-center) · 安装：`dsh plugin --profile web add ./dsh-task-center-0.2.15.tgz`（Release 产物）。
 
 <img src="icon.svg" width="56" height="56" alt="Task Center plugin icon" align="right" />
 
-Unified **Task Center** bundle (`0.2.14`) for DeepSeek Harness (DSH), combining the **Task Board** (absorbed from `@linxin666/dsh-client-ui-task-board` `0.4.15`), **Task Supervisor**, **Script Cron Scheduler**, and **Managed Notifications** into a single repository, a single bundle patch, and a single client asset.
+Unified **Task Center** bundle (`0.2.15`) for DeepSeek Harness (DSH), combining the **Task Board** (absorbed from `@linxin666/dsh-client-ui-task-board` `0.4.15`), **Task Supervisor**, **Script Cron Scheduler**, and **Managed Notifications** into a single repository, a single bundle patch, and a single client asset.
 
 [中文说明](README.zh.md)
 
