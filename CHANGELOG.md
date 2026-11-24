@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.16 — 2026-11-24
+
+- Pass the WebServer-admitted Peer through every vendored board HTTP route and reuse the shared owner guard. Keep the actual Connection service instead of filtering out the modern contract.
+- Regenerate vendor assets from source and cover actual packaged board state/action with real token-provider cookies and fail-closed controls.
+
 ## 0.2.15 — 2026-11-24
 
 - Forward the WebServer-admitted live owner Peer through shared HTTP guards instead of re-authenticating from a strict consumer scope.

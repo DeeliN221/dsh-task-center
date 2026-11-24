@@ -8889,6 +8889,183 @@ function visibleToolText(tools, toolNames, text) {
 		return "";
 	};
 }
+// ../../modules/cron/auth.mjs
+/** IPv4 127/8 predicate. */
+function isIPv4Loopback$1(address) {
+	let parts = String(address).split(".");
+	return parts.length === 4 && parts[0] === "127" && parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+}
+/** Whether a socket remote address names the loopback range (127/8, ::1, IPv4-mapped). */
+function isLoopbackAddress$1(address) {
+	if (typeof address != "string" || address === "") return !1;
+	let normalized = address.toLowerCase();
+	return normalized === "::1" ? !0 : normalized.startsWith("::ffff:") ? isIPv4Loopback$1(normalized.slice(7)) : isIPv4Loopback$1(normalized);
+}
+/** Whether a URL hostname names the loopback authority (localhost, [::1], 127/8). */
+function isLoopbackHostname$1(hostname) {
+	return hostname === "localhost" || hostname === "[::1]" || isIPv4Loopback$1(hostname);
+}
+/** Whether a proxy stood between client and host: it stamps one of these. */
+function isProxiedRequest$1(req) {
+	return req.headers["cf-connecting-ip"] !== void 0 || req.headers["x-forwarded-for"] !== void 0;
+}
+function parseAuthority$1(host) {
+	if (typeof host == "string" && host !== "") try {
+		let url = new URL(`http://${host}`);
+		if (url.username !== "" || url.password !== "" || url.pathname !== "/") return;
+		let rawPort = url.port === "" ? void 0 : url.port;
+		return {
+			url,
+			canonical: url.hostname.toLowerCase() + (rawPort === void 0 ? "" : `:${rawPort}`),
+			hostname: url.hostname.toLowerCase(),
+			host: url.host.toLowerCase()
+		};
+	} catch {
+		return;
+	}
+}
+function carriesBrowserAuthCookie$1(header) {
+	return typeof header == "string" && header.split(";").some((segment) => segment.trim().startsWith("dsh-auth-"));
+}
+/** Browser signal: a first-party page, a first-party cookie, or a desktop shell. */
+function hasBrowserSameOriginMarker(req) {
+	return req.headers["sec-fetch-site"] === "same-origin" || typeof req.headers.origin == "string" || carriesBrowserAuthCookie$1(req.headers.cookie);
+}
+function sameAuthority$1(req, authority) {
+	if (req.headers["sec-fetch-site"] === "cross-site") return !1;
+	let origin = req.headers.origin;
+	if (origin === void 0) return !0;
+	try {
+		return new URL(origin).host === authority.host;
+	} catch {
+		return !1;
+	}
+}
+/**
+* Fallback fence: a direct request that reached this machine's loopback
+* listener, addressed to a loopback authority, carrying browser same-origin
+* markers and an Origin equal to the Host.
+*/
+function isLoopbackRequest$1(req) {
+	if (!isLoopbackAddress$1(req.socket && req.socket.remoteAddress) || isProxiedRequest$1(req)) return !1;
+	let authority = parseAuthority$1(req.headers.host);
+	return authority === void 0 || authority.canonical !== String(req.headers.host).toLowerCase() || !isLoopbackHostname$1(authority.hostname) || req.headers["sec-fetch-site"] === "cross-site" || !hasBrowserSameOriginMarker(req) ? !1 : sameAuthority$1(req, authority);
+}
+function connectionOf(getConnection) {
+	if (typeof getConnection == "function") return getConnection();
+}
+/**
+* Decide one request.
+* @param {import('node:http').IncomingMessage} req
+* @param {() => any} getConnection returns the host's `connection` service (or undefined)
+* @returns {{allowed:boolean, status:number, reason:string}}
+*/
+function authorizeRequest(req, getConnection, peer) {
+	if (req.headers["sec-fetch-site"] === "cross-site") return {
+		allowed: !1,
+		status: 403,
+		reason: "cross-site"
+	};
+	if (req.headers.origin) try {
+		if (new URL(req.headers.origin).host !== req.headers.host) return {
+			allowed: !1,
+			status: 403,
+			reason: "cross-origin"
+		};
+	} catch {
+		return {
+			allowed: !1,
+			status: 403,
+			reason: "bad-origin"
+		};
+	}
+	let connection;
+	try {
+		connection = connectionOf(getConnection);
+	} catch {
+		return {
+			allowed: !1,
+			status: 403,
+			reason: "connection-unavailable"
+		};
+	}
+	let admit;
+	try {
+		admit = connection?.admit;
+	} catch {
+		return {
+			allowed: !1,
+			status: 403,
+			reason: "connection-unavailable"
+		};
+	}
+	if (admit !== void 0 && typeof admit != "function") return {
+		allowed: !1,
+		status: 403,
+		reason: "invalid-admission-interface"
+	};
+	if (typeof admit == "function") try {
+		return peer?.principal?.kind !== "owner" || peer?.signal?.aborted !== !1 ? {
+			allowed: !1,
+			status: 403,
+			reason: "owner-required"
+		} : {
+			allowed: !0,
+			status: 200,
+			reason: "connection-session"
+		};
+	} catch {
+		return {
+			allowed: !1,
+			status: 403,
+			reason: "invalid-peer"
+		};
+	}
+	let legacy;
+	try {
+		legacy = connection?.requestRejection;
+	} catch {
+		return {
+			allowed: !1,
+			status: 403,
+			reason: "connection-unavailable"
+		};
+	}
+	if (typeof legacy == "function") {
+		let rejection;
+		try {
+			rejection = legacy.call(connection, req);
+		} catch {
+			return {
+				allowed: !1,
+				status: 403,
+				reason: "connection-rejection-threw"
+			};
+		}
+		return rejection == null ? {
+			allowed: !0,
+			status: 200,
+			reason: "connection-session"
+		} : {
+			allowed: !1,
+			status: rejection === 401 ? 401 : 403,
+			reason: "connection-rejected"
+		};
+	}
+	return connection == null ? isLoopbackRequest$1(req) ? {
+		allowed: !0,
+		status: 200,
+		reason: "loopback-fence"
+	} : {
+		allowed: !1,
+		status: 403,
+		reason: "not-trusted"
+	} : {
+		allowed: !1,
+		status: 403,
+		reason: "unsupported-connection"
+	};
+}
 // src/http.ts
 /** Family-default JSON response headers; callers may append or override. */
 const JSON_HEADERS = {
@@ -9085,9 +9262,13 @@ function matchesToken(candidate, expected) {
 * and every direct client the service does not admit, keeps exactly the
 * pre-existing decision.
 */
-function isTrustedTaskBoardRequest(req, access) {
-	let connection = access.connection?.();
-	if (connection !== void 0 && connection.requestRejection(req) === void 0) return !0;
+function isTrustedTaskBoardRequest(req, access, peer) {
+	try {
+		let connection = access.connection?.();
+		if (connection !== void 0) return authorizeRequest(req, () => connection, peer).allowed;
+	} catch {
+		return !1;
+	}
 	if (!browserSameOriginMarker(req)) return !1;
 	if (isLoopbackRequest(req) || access.trustForwardedProxy() && req.headers["sec-fetch-site"] !== "cross-site" && isForwardedLoopbackRequest(req)) return !0;
 	if (!isLoopbackAddress(req.socket.remoteAddress)) return !1;
@@ -9121,7 +9302,7 @@ function requestQuery(req) {
 	}
 }
 function makeTaskBoardRoutes(service, access = {}, options = {}) {
-	let resolvedAccess = resolveAccess(access), guard = (req, res) => isTrustedTaskBoardRequest(req, resolvedAccess) ? !0 : (writeJson(res, 403, {
+	let resolvedAccess = resolveAccess(access), guard = (req, res, peer) => isTrustedTaskBoardRequest(req, resolvedAccess, peer) ? !0 : (writeJson(res, 403, {
 		ok: !1,
 		error: "forbidden"
 	}, { "cache-control": "no-store" }), !1);
@@ -9129,12 +9310,12 @@ function makeTaskBoardRoutes(service, access = {}, options = {}) {
 		{
 			kind: "exact",
 			path: `${TASK_BOARD_API_PREFIX}/state`,
-			handler: (req, res) => {
+			handler: (req, res, peer) => {
 				if (req.method !== "GET") return writeJson(res, 405, {
 					ok: !1,
 					error: "method-not-allowed"
 				}, { "cache-control": "no-store" });
-				if (!guard(req, res)) return;
+				if (!guard(req, res, peer)) return;
 				let snapshot = service.snapshot(), etag = boardEtag(snapshot), headers = {
 					"cache-control": "no-cache",
 					etag
@@ -9145,12 +9326,12 @@ function makeTaskBoardRoutes(service, access = {}, options = {}) {
 		{
 			kind: "exact",
 			path: `${TASK_BOARD_API_PREFIX}/action`,
-			handler: async (req, res) => {
+			handler: async (req, res, peer) => {
 				if (req.method !== "POST") return writeJson(res, 405, {
 					ok: !1,
 					error: "method-not-allowed"
 				}, { "cache-control": "no-store" });
-				if (guard(req, res)) {
+				if (guard(req, res, peer)) {
 					if (!(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return writeJson(res, 415, {
 						ok: !1,
 						error: "json-required"
@@ -9187,12 +9368,12 @@ function makeTaskBoardRoutes(service, access = {}, options = {}) {
 		{
 			kind: "exact",
 			path: `${TASK_BOARD_API_PREFIX}/events`,
-			handler: (req, res) => {
+			handler: (req, res, peer) => {
 				if (req.method !== "GET") {
 					res.writeHead(405), res.end();
 					return;
 				}
-				if (!guard(req, res)) return;
+				if (!guard(req, res, peer)) return;
 				res.writeHead(200, {
 					"content-type": "text/event-stream; charset=utf-8",
 					"cache-control": "no-cache",
@@ -9221,12 +9402,12 @@ function makeTaskBoardRoutes(service, access = {}, options = {}) {
 		{
 			kind: "exact",
 			path: `${TASK_BOARD_API_PREFIX}/parse`,
-			handler: async (req, res) => {
+			handler: async (req, res, peer) => {
 				if (req.method !== "POST") return writeJson(res, 405, {
 					ok: !1,
 					error: "method-not-allowed"
 				}, { "cache-control": "no-store" });
-				if (!guard(req, res)) return;
+				if (!guard(req, res, peer)) return;
 				if (!(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return writeJson(res, 415, {
 					ok: !1,
 					error: "json-required"
@@ -9280,12 +9461,12 @@ function makeTaskBoardRoutes(service, access = {}, options = {}) {
 		{
 			kind: "exact",
 			path: `${TASK_BOARD_API_PREFIX}/verification`,
-			handler: async (req, res) => {
+			handler: async (req, res, peer) => {
 				if (req.method !== "GET") return writeJson(res, 405, {
 					ok: !1,
 					error: "method-not-allowed"
 				}, { "cache-control": "no-store" });
-				if (guard(req, res)) try {
+				if (guard(req, res, peer)) try {
 					writeJson(res, 200, await service.verificationOptions(), { "cache-control": "no-store" });
 				} catch (error) {
 					writeJson(res, 500, {
@@ -9298,12 +9479,12 @@ function makeTaskBoardRoutes(service, access = {}, options = {}) {
 		{
 			kind: "exact",
 			path: `${TASK_BOARD_API_PREFIX}/attachments/upload`,
-			handler: async (req, res) => {
+			handler: async (req, res, peer) => {
 				if (req.method !== "POST") return writeJson(res, 405, {
 					ok: !1,
 					error: "method-not-allowed"
 				}, { "cache-control": "no-store" });
-				if (!guard(req, res)) return;
+				if (!guard(req, res, peer)) return;
 				let store = options.attachments?.();
 				if (store === void 0) return writeJson(res, 503, {
 					ok: !1,
@@ -9348,12 +9529,12 @@ function makeTaskBoardRoutes(service, access = {}, options = {}) {
 		{
 			kind: "exact",
 			path: `${TASK_BOARD_API_PREFIX}/attachments/image`,
-			handler: async (req, res) => {
+			handler: async (req, res, peer) => {
 				if (req.method !== "GET") return writeJson(res, 405, {
 					ok: !1,
 					error: "method-not-allowed"
 				}, { "cache-control": "no-store" });
-				if (!guard(req, res)) return;
+				if (!guard(req, res, peer)) return;
 				let store = options.attachments?.();
 				if (store === void 0) return writeJson(res, 503, {
 					ok: !1,
@@ -10351,10 +10532,9 @@ const DEFAULT_TRUST_FORWARDED_PROXY = !1;
 */
 function resolveConnectionTrust(ctx) {
 	try {
-		let connection = ctx.get("connection");
-		return connection !== void 0 && typeof connection.requestRejection == "function" ? connection : void 0;
+		return ctx.get("connection");
 	} catch {
-		return;
+		return {};
 	}
 }
 /** The lookup half of a resolved registry, when it exposes one. */
