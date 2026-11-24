@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.14 — 2026-11-24
+
+- Admit authenticated live owner requests through the core Connection API while retaining legacy requestRejection support.
+- Preserve source checks and fail closed on refused, malformed, unavailable or throwing admission; an unrecognized mounted Connection never falls back to loopback.
+
 ## 0.2.11-betterdsh.5 — 2026-11-22
 
 - Supervisor device liveness is layered: a ping (SSH plus loopback bootstrap) decides online/offline, while `session/list` keeps its own 50-180 s budget and a list timeout degrades to 在线（列表超时） with `sessionsAvailable`/`listError` instead of flipping the device offline; authentication failures report 认证失败.
