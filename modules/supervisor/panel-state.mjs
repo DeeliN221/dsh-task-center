@@ -176,9 +176,9 @@ export function createPanelHandler({getState, getRecord, requestRejection, allow
   const deviceIds = new Set(allowedDevices);
   let semantic = '', revision = '', summary;
   const pages = new Map();
-  return (req, res) => {
+  return (req, res, peer) => {
     if (req.method !== 'GET') {res.writeHead(405, {allow: 'GET'}); res.end(); return;}
-    const rejection = requestRejection(req);
+    const rejection = requestRejection(req, peer);
     if (rejection) {res.writeHead(rejection); res.end(); return;}
     let query;
     try {
