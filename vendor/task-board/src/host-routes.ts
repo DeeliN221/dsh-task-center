@@ -1,3 +1,6 @@
+// @ts-expect-error The enclosing plugin supplies this shared JavaScript guard.
+import { authorizeRequest } from '../../../modules/cron/auth.mjs'
+import type { PeerScope } from '@deepseek-ai/dsh-typert-protocol'
 import { timingSafeEqual } from 'node:crypto'
 // LOCAL PATCH (MERGE-SPEC §本地补丁): share validators with the enclosing plugin's delta routes.
 // @ts-expect-error The enclosing plugin supplies this JavaScript module at runtime.
@@ -50,7 +53,8 @@ export const TASK_BOARD_PROXY_TOKEN_HEADER = 'x-dsh-task-board-proxy-token'
  * import.
  */
 export interface TaskBoardConnectionTrust {
-  requestRejection(request: { readonly headers: IncomingMessage['headers'] }): 401 | 403 | undefined
+  admit?: (request: unknown) => unknown
+  requestRejection?: (request: { readonly headers: IncomingMessage['headers'] }) => 401 | 403 | undefined
 }
 
 /** Optional authenticated reverse-proxy access layered over the loopback default. */
@@ -227,9 +231,11 @@ function matchesToken(candidate: string | string[] | undefined, expected: string
  * and every direct client the service does not admit, keeps exactly the
  * pre-existing decision.
  */
-export function isTrustedTaskBoardRequest(req: IncomingMessage, access: ResolvedRouteAccess): boolean {
-  const connection = access.connection?.()
-  if (connection !== undefined && connection.requestRejection(req) === undefined) return true
+export function isTrustedTaskBoardRequest(req: IncomingMessage, access: ResolvedRouteAccess, peer?: PeerScope): boolean {
+  try {
+    const connection = access.connection?.()
+    if (connection !== undefined) return authorizeRequest(req, () => connection, peer).allowed
+  } catch { return false }
   if (!browserSameOriginMarker(req)) return false
   if (isLoopbackRequest(req)) return true
   // The tunnel makes the socket and the Host describe the proxy, so the
@@ -280,17 +286,17 @@ export function makeTaskBoardRoutes(
   options: TaskBoardRouteOptions = {},
 ): WebRoute[] {
   const resolvedAccess = resolveAccess(access)
-  const guard = (req: IncomingMessage, res: ServerResponse): boolean => {
-    if (isTrustedTaskBoardRequest(req, resolvedAccess)) return true
+  const guard = (req: IncomingMessage, res: ServerResponse, peer?: PeerScope): boolean => {
+    if (isTrustedTaskBoardRequest(req, resolvedAccess, peer)) return true
     writeJson(res, 403, { ok: false, error: 'forbidden' }, { 'cache-control': 'no-store' })
     return false
   }
   const state: WebRoute = {
     kind: 'exact',
     path: `${TASK_BOARD_API_PREFIX}/state`,
-    handler: (req, res): void => {
+    handler: (req, res, peer): void => {
       if (req.method !== 'GET') return writeJson(res, 405, { ok: false, error: 'method-not-allowed' }, { 'cache-control': 'no-store' })
-      if (!guard(req, res)) return
+      if (!guard(req, res, peer)) return
       const snapshot = service.snapshot()
       const etag: string = boardEtag(snapshot)
       const headers = { 'cache-control': 'no-cache', etag }
@@ -305,9 +311,9 @@ export function makeTaskBoardRoutes(
   const action: WebRoute = {
     kind: 'exact',
     path: `${TASK_BOARD_API_PREFIX}/action`,
-    handler: async (req, res): Promise<void> => {
+    handler: async (req, res, peer): Promise<void> => {
       if (req.method !== 'POST') return writeJson(res, 405, { ok: false, error: 'method-not-allowed' }, { 'cache-control': 'no-store' })
-      if (!guard(req, res)) return
+      if (!guard(req, res, peer)) return
       if (!(req.headers['content-type'] ?? '').toLowerCase().startsWith('application/json')) {
         return writeJson(res, 415, { ok: false, error: 'json-required' }, { 'cache-control': 'no-store' })
       }
@@ -338,13 +344,13 @@ export function makeTaskBoardRoutes(
   const events: WebRoute = {
     kind: 'exact',
     path: `${TASK_BOARD_API_PREFIX}/events`,
-    handler: (req, res): void => {
+    handler: (req, res, peer): void => {
       if (req.method !== 'GET') {
         res.writeHead(405)
         res.end()
         return
       }
-      if (!guard(req, res)) return
+      if (!guard(req, res, peer)) return
       res.writeHead(200, {
         'content-type': 'text/event-stream; charset=utf-8',
         'cache-control': 'no-cache',
@@ -398,9 +404,9 @@ export function makeTaskBoardRoutes(
   const parse: WebRoute = {
     kind: 'exact',
     path: `${TASK_BOARD_API_PREFIX}/parse`,
-    handler: async (req, res): Promise<void> => {
+    handler: async (req, res, peer): Promise<void> => {
       if (req.method !== 'POST') return writeJson(res, 405, { ok: false, error: 'method-not-allowed' }, { 'cache-control': 'no-store' })
-      if (!guard(req, res)) return
+      if (!guard(req, res, peer)) return
       if (!(req.headers['content-type'] ?? '').toLowerCase().startsWith('application/json')) {
         return writeJson(res, 415, { ok: false, error: 'json-required' }, { 'cache-control': 'no-store' })
       }
@@ -442,9 +448,9 @@ export function makeTaskBoardRoutes(
   const verification: WebRoute = {
     kind: 'exact',
     path: `${TASK_BOARD_API_PREFIX}/verification`,
-    handler: async (req, res): Promise<void> => {
+    handler: async (req, res, peer): Promise<void> => {
       if (req.method !== 'GET') return writeJson(res, 405, { ok: false, error: 'method-not-allowed' }, { 'cache-control': 'no-store' })
-      if (!guard(req, res)) return
+      if (!guard(req, res, peer)) return
       try {
         writeJson(res, 200, await service.verificationOptions(), { 'cache-control': 'no-store' })
       } catch (error) {
@@ -455,9 +461,9 @@ export function makeTaskBoardRoutes(
   const attachmentUpload: WebRoute = {
     kind: 'exact',
     path: `${TASK_BOARD_API_PREFIX}/attachments/upload`,
-    handler: async (req, res): Promise<void> => {
+    handler: async (req, res, peer): Promise<void> => {
       if (req.method !== 'POST') return writeJson(res, 405, { ok: false, error: 'method-not-allowed' }, { 'cache-control': 'no-store' })
-      if (!guard(req, res)) return
+      if (!guard(req, res, peer)) return
       const store = options.attachments?.()
       if (store === undefined) {
         return writeJson(res, 503, { ok: false, code: 'storage-unavailable', error: 'this deployment serves no attachment storage' }, { 'cache-control': 'no-store' })
@@ -500,9 +506,9 @@ export function makeTaskBoardRoutes(
   const attachmentImage: WebRoute = {
     kind: 'exact',
     path: `${TASK_BOARD_API_PREFIX}/attachments/image`,
-    handler: async (req, res): Promise<void> => {
+    handler: async (req, res, peer): Promise<void> => {
       if (req.method !== 'GET') return writeJson(res, 405, { ok: false, error: 'method-not-allowed' }, { 'cache-control': 'no-store' })
-      if (!guard(req, res)) return
+      if (!guard(req, res, peer)) return
       const store = options.attachments?.()
       if (store === undefined) {
         return writeJson(res, 503, { ok: false, code: 'storage-unavailable', error: 'this deployment serves no attachment storage' }, { 'cache-control': 'no-store' })
