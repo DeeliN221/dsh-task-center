@@ -18,10 +18,16 @@ const Token=await import(pathToFileURL(core+'/packages/host/authentication-token
 const {WebServer}=await import(pathToFileURL(core+'/packages/host/webserver/lib/index.js'));
 const Cron=await import(pathToFileURL(tc+'/modules/cron/index.js'));
 const Fts=await import(pathToFileURL(fts+'/index.js'));
+const Supervisor=await import(pathToFileURL(tc+'/modules/supervisor/index.mjs'));
 const ctx=new Context(),root=mkdtempSync(join(tmpdir(),'dsh-real-cookie-'));
 let record;
 ctx.provide('credentials',{async readRecord(){return record},async modifyRecord(key,mutate){record=await mutate(record);return record},async deleteRecord(){record=undefined}});
 ctx.provide('sessions',{get(){}});ctx.provide('sessionQuery',{async listSessions(){return[]}});ctx.provide('tools',{register(){return()=>{}}});
+ctx.provide('taskBoard',{snapshot:()=>({tasks:[],revision:0}),subscribe:()=>()=>{},registerExtension:()=>()=>{}});
+ctx.provide('typertGateway',{async invoke(){return {items:[]}}});
+ctx.provide('systemPrompt',{section:()=>()=>{}});
+ctx.provide('workspaceRegistry',{archivedSessionIds:[],snapshot:()=>({workspaces:[]})});
+ctx.provide('agents',{get(){}});
 const results=[];
 try{
  const server=ctx.plugin(WebServer,{host:'127.0.0.1',port:0});await server.await();
@@ -34,6 +40,10 @@ try{
  // Real browser cookie is exchanged by the actual token provider. Never log it.
  const cronFiber=ctx.plugin({inject:['webServer','connection'],apply(c){Cron.apply(c,{dir:join(root,'cron'),pollMs:600000})}});await cronFiber.await();
  const ftsFiber=ctx.plugin(Fts,{path:join(root,'fts.sqlite'),startupDelayMs:600000,refreshIntervalMs:0,semantic:{enabled:false}});await ftsFiber.await();
+ const supervisorFiber=ctx.plugin({inject:[...Supervisor.inject,'connection'],async apply(c){
+  const supervisor=await Supervisor.apply(c,{statePath:join(root,'supervisor','notifications.json'),settingsFile:join(root,'missing-settings.json'),pollMs:600000,localListMs:300000,settingsOverrides:{coordination:{enabled:false}}});
+  c.effect(()=>c.webServer.register({kind:'exact',path:'/plugins/dsh-task-center/panel',handler:supervisor.panelHandler}),'fixture: actual task-center panel alias');
+ }});await supervisorFiber.await();
  await new Promise(setImmediate);
  // A strict consumer has only connection, never its nested authentication service.
  let strictPeerResult;
@@ -53,15 +63,18 @@ try{
   return {status:response.status,payload,text};
  }
  const routes=[['/plugins/dsh-cron/state',{}],['/plugins/dsh-cron/action',{method:'POST',body:{action:'validate',job:{id:'fixture',enabled:false,cron:'* * * * *',timeZone:'UTC',command:['true'],timeoutSeconds:1,catchUp:false}}}],['/session-fts/api/status',{}],['/session-fts/api/search',{method:'POST',body:{query:'DEPLOYMENT_OK',scope:'all',days:0,limit:5}}]];
+ if(process.env.INCLUDE_SUPERVISOR!=='0') routes.push(['/plugins/dsh-supervisor/state',{}],['/plugins/dsh-task-center/panel',{}]);
+ if(process.env.ONLY_SUPERVISOR==='1') routes.splice(0,4);
  const expectOld=process.env.EXPECT_OLD==='1';
+ const expectSupervisorOld=process.env.EXPECT_SUPERVISOR_OLD==='1';
  for(const [path,options] of routes){
-  for(const origin of [null,base]){const r=await request(path,{...options,origin});assert.equal(r.status,expectOld?403:200,JSON.stringify({path,body:r.text}));}
+  for(const origin of [null,base]){const r=await request(path,{...options,origin});assert.equal(r.status,expectSupervisorOld?401:expectOld?403:200,JSON.stringify({path,body:r.text}));}
   assert.equal((await request(path,{...options,auth:'dsh-auth-invalid=invalid'})).status,401);
   assert.equal((await request(path,{...options,origin:'https://attacker.invalid'})).status,403);
   assert.equal((await request(path,{...options,origin:null,host:'attacker.invalid'})).status,403);
  }
  const peerControls=[];
- if(!expectOld){
+ if(!expectOld&&!expectSupervisorOld){
   const guest=ctx.connection.createPeer({principal:{kind:'test-guest'}});
   const stopped=ctx.connection.createPeer({principal:{kind:'owner'}});await stopped.dispose();
   for(const [path,options] of routes){
