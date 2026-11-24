@@ -141,3 +141,12 @@ test('authentication and GET restriction precede snapshot access, invalid query 
   assert.equal(request(allowed, '/panel?limit=99999').status, 400);
   assert.equal(reads, 0);
 });
+
+test('panel forwards only the server handler Peer to its authorization callback',()=>{
+ const peer={principal:{kind:'owner'},signal:new AbortController().signal};let observed;
+ const handler=createPanelHandler({getState:()=>fixture(0),requestRejection:(req,value)=>{observed=value;return value===peer?undefined:403}});
+ const req={method:'GET',url:'/plugins/dsh-task-center/panel',headers:{},body:{peer}};
+ const res={writeHead(code){this.status=code},end(){}};
+ handler(req,res,peer);assert.equal(res.status,200);assert.equal(observed,peer);
+ handler(req,res);assert.equal(res.status,403);assert.equal(observed,undefined);
+});
