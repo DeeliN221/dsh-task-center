@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.18 — 2026-11-29
+
+- Merge the board toolbar into the header row: the back control, the title and every filter/view/create control now share one row at every width, and a narrow panel keeps that row instead of wrapping into three (search line, picker line, actions line). The create action stays on the same row instead of moving to its own line.
+- Give each tool an icon form: the label filter, subtask switch, archive view and create action render a 16px glyph on a narrow panel, and the back control drops to its chevron; the wide layout still shows the labels it shows today. The narrow strip never wraps — it scrolls inline with the scrollbar hidden — and every icon-only control keeps its `aria-label` and `title`, so no control loses its name. Hit areas stay at least 32×32 (44px tall on a coarse pointer).
+- Collapse the per-column source-group header when there is only one source (the ordinary case): cards render straight into the column instead of under a "本地任务 14 / 收起" row. Two or more sources keep the header, and with it the per-source fold.
+- The label panel becomes a bottom sheet on a narrow panel; an anchored dropdown would be clipped by the scrolling strip. It remains the same `<details>` element and the same chips.
+- Tighten column density: card gap 8px → 6px, card vertical padding 10px → 8px, source-group gap 8px → 6px; horizontal insets are unchanged so no card gains a line wrap.
+- Keep every `data-dsh-part` hook and the existing client asset contract unchanged; the builder is deterministic and injects no version, so the widened `client/index.js` carries no version string.
+
 ## 0.2.17 — 2026-11-29
 
 - Add per-device probe backoff: consecutive failures cool a device down for 30s → 60s → 120s → 300s → 600s (the last step repeats), and no SSH connection is opened while it cools — the last error is replayed instead. One success resets the device to the normal poll cadence immediately, so a recovered device is not stuck on a slow poll.
