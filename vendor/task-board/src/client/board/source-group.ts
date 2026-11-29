@@ -56,6 +56,20 @@ export function groupTasksBySource(tasks: readonly TaskRecord[], selectors: read
   })
 }
 
+/**
+ * Whether a column's source split earns its own header row.
+ *
+ * One source is the ordinary case: every card in the column came from the same
+ * place, so a header over it repeats the column it already sits in ("本地任务
+ * 14") and, with only one group to fold, offers a fold that hides the whole
+ * column behind a one-line summary. Two or more sources are the opposite: the
+ * split is what tells the reader where the cards came from, so the header (and
+ * with it the per-source fold) stays.
+ */
+export function needsSourceGroupHeader(bucketCount: number): boolean {
+  return bucketCount > 1
+}
+
 /** Compound key keeps a fold choice scoped to one column/view and one source. */
 export function sourceGroupFoldKey(view: SourceGroupView, sourceId: string): string {
   return `${view}:${sourceId}`
