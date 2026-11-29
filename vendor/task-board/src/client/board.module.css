@@ -3037,12 +3037,12 @@
   }
 
   [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > label {
-    min-inline-size: 58px !important;
+    min-inline-size: 60px !important;
     max-inline-size: 96px !important;
   }
 
   [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > input {
-    min-inline-size: 76px !important;
+    min-inline-size: 64px !important;
   }
 }
 
