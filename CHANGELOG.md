@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.17 — 2026-11-29
+
+- Add per-device probe backoff: consecutive failures cool a device down for 30s → 60s → 120s → 300s → 600s (the last step repeats), and no SSH connection is opened while it cools — the last error is replayed instead. One success resets the device to the normal poll cadence immediately, so a recovered device is not stuck on a slow poll.
+- Enforce at most one probe per device in flight and share one refresh between concurrent callers, so a slow or dead device can never be probed twice at once. Devices are still probed in parallel.
+- Keep the online/offline row shape unchanged; add an additive `probeCooldown` field (`failures`, `cooldownMs`, `retryAt`, `remainingMs`) that the panel ignores. A failed session enumeration (list timeout) never starts a cooldown and keeps its existing degraded, still-online semantics.
+- Make the ladder configurable through `remoteProbeBackoffMs` (supervisor settings or row config); an absent, empty or out-of-range ladder falls back to the shipped policy, and entries are clamped to 1s-600s.
+- Add 7 backoff state-machine tests (ladder escalation and ceiling, success reset, configured ladder, one probe per device, parallel devices, and list failure without cooldown) and document the behaviour in README.md / README.zh.md.
+
 ## 0.2.16 — 2026-11-24
 
 - Pass the WebServer-admitted Peer through every vendored board HTTP route and reuse the shared owner guard. Keep the actual Connection service instead of filtering out the modern contract.
