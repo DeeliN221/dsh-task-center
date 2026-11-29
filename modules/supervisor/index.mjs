@@ -49,6 +49,7 @@ export const Config = Schema.object({
   localListTimeoutMs: Schema.number().default(12000),
   remoteWaitMs: Schema.number().default(60000),
   remoteIdleMs: Schema.number().default(60000),
+  remoteProbeBackoffMs: Schema.array(Schema.number()).description('Probe cooldown ladder in milliseconds after consecutive failures (default 30s, 60s, 120s, 300s, 600s).'),
 });
 
 const ROOT = '/plugins/dsh-supervisor';
@@ -77,6 +78,7 @@ export async function apply(ctx, config = {}) {
   const dshRoot = process.env.DSH_HOME || join(homedir(), '.dsh');
   const settings = {...await readSettings(config.settingsFile), ...config.settingsOverrides};
   if (config.remoteWaitMs !== undefined) settings.remoteWaitMs = config.remoteWaitMs;
+  if (Array.isArray(config.remoteProbeBackoffMs) && config.remoteProbeBackoffMs.length) settings.remoteProbeBackoffMs = config.remoteProbeBackoffMs;
   const statePath = config.statePath || join(dshRoot, 'supervisor', 'notifications.json');
   const disposers = [];
   const controller = new AbortController();
