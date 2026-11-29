@@ -6,7 +6,7 @@ Core 0.2.3 兼容：cron 与任务中心 HTTP 防护复用 Connection 的来源�
 
 <img src="icon.svg" width="56" height="56" alt="任务中心图标" align="right" />
 
-**`0.2.16` 当前版** DeepSeek Harness (DSH) 标准插件包：将 **任务看板**（吸收自 `@linxin666/dsh-client-ui-task-board` `0.4.15`）、**任务主管（Supervisor）**、**脚本定时调度（Cron）** 与 **托管通知（Managed Notifications）** 合并为一个仓库、一行 bundle 声明与单个客户端资产。
+**`0.2.17` 当前版** DeepSeek Harness (DSH) 标准插件包：将 **任务看板**（吸收自 `@linxin666/dsh-client-ui-task-board` `0.4.15`）、**任务主管（Supervisor）**、**脚本定时调度（Cron）** 与 **托管通知（Managed Notifications）** 合并为一个仓库、一行 bundle 声明与单个客户端资产。
 
 [English](README.md)
 
@@ -115,6 +115,7 @@ dsh plugin add git+ssh://git@gitea/zzl/dsh-task-center.git
 - `online` 仅由 `ping` 决定。`session/list` 失败或超时仍保持 `online: true`，带 `sessionsAvailable: false` 与有界的 `listError {code, message, at}`，并保留 `lastSuccessfulListAt` 与上次会话数作为过期数据（`sessionsStale: true`）。
 - SSH 或 bootstrap 凭据失败单独报 `status: "auth-failed"`，不再笼统算离线。
 - 超时分层：`remoteTimeoutMs`（5-45s，默认 25s）约束 `prompt`、`history`、`status`、`create`、`wait` 等交互动作；`remotePingTimeoutMs`（6-8s，默认 7s）约束探针；`remoteListTimeoutMs`（50-180s，默认 60s）约束 `session/list`，而 helper 自身给该调用 45s，外层不得低于此契约。
+- 按设备探活退避：可达设备复用系统 ControlMaster socket；不可达设备建不起 master，每次探活都是全新 SSH 握手，因此连续失败后按 30s→60s→120s→300s→600s 冷却（停在 600s 重复），冷却期内不再发起 SSH、只回放上次错误（`probeCooldown` 给出重试时刻与剩余时间），一次成功立即回到正常轮询节奏。阶梯可用 `remoteProbeBackoffMs`（`settings.json` 或 supervisor 配置）覆盖；同一设备同一时刻只允许一个探活在途。
 - 派发的 prompt 与追加要求文本经过纯函数扫描：已加载的凭据值与不透明 bearer-like 串会脱敏，未替换的 `{{NAME}}` 占位符直接拒绝；只记录类型与位置，不记录值。
 
 ## 数据位置

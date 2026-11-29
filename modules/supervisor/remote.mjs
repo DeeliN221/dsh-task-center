@@ -36,6 +36,41 @@ export function resolveRemoteBudgets(settings = {}) {
   });
 }
 
+/**
+ * Per-device probe backoff.
+ *
+ * A reachable device reuses the system ControlMaster socket, so its probe is one
+ * cheap round trip. A device that cannot be reached never keeps a master: every
+ * probe is a fresh SSH handshake, and retrying it on the normal cadence turns
+ * one dead device into an unbroken stream of new connections — three devices at
+ * once, which is exactly what a remote side may classify as connection flooding.
+ * Consecutive probe failures therefore escalate the wait (30s → 60s → 120s →
+ * 300s → 600s, then the last step repeats); the first success resets the ladder
+ * so a recovered device returns to the normal poll cadence immediately.
+ */
+export const REMOTE_PROBE_BACKOFF = Object.freeze({
+  stepsMs: Object.freeze([30000, 60000, 120000, 300000, 600000]),
+  minStepMs: 1000,
+  maxStepMs: 600000,
+  maxSteps: 8,
+});
+
+/**
+ * Resolve the cooldown ladder from settings (`remoteProbeBackoffMs`, an array of
+ * increasing waits in ms). An absent, empty or entirely out-of-range ladder is
+ * the default: a device must never be retried faster than the shipped policy.
+ * @param settings - supervisor settings.
+ * @returns a frozen ladder used by the probe state machine.
+ */
+export function resolveProbeBackoff(settings = {}) {
+  const configured = Array.isArray(settings.remoteProbeBackoffMs) ? settings.remoteProbeBackoffMs : [];
+  const steps = configured
+    .filter(value => configuredNumber(value) !== undefined && value >= REMOTE_PROBE_BACKOFF.minStepMs && value <= REMOTE_PROBE_BACKOFF.maxStepMs)
+    .map(value => Math.round(value))
+    .slice(0, REMOTE_PROBE_BACKOFF.maxSteps);
+  return steps.length ? Object.freeze({stepsMs: Object.freeze(steps)}) : REMOTE_PROBE_BACKOFF;
+}
+
 // Only used to classify an SSH failure; the text is never returned or persisted.
 const SSH_AUTH_FAILURE = /permission denied|authentication failed|no such identity|host key verification failed|too many authentication failures/i;
 
@@ -104,6 +139,15 @@ export function createRemoteBridge(settings = {}, dependencies = {}) {
   // Last successful enumeration per device: a slow or failed list must mark the
   // snapshot stale instead of erasing the device or claiming it is offline.
   const lastList = new Map();
+  const backoff = resolveProbeBackoff(settings);
+  // Injectable clock: the cooldown ladder is a state machine over time, so tests
+  // advance it instead of sleeping.
+  const clock = typeof dependencies.now === 'function' ? dependencies.now : Date.now;
+  // Per-device probe state: consecutive failures, the instant the next SSH
+  // attempt is allowed, and the failure to replay while cooling down.
+  const probeState = new Map();
+  const probeInFlight = new Map();
+  const listInFlight = new Map();
   const statePath = settings.remoteStatePath;
   let state = { version: 1, tasks: [], creations: [] }, loadPromise, writeChain = Promise.resolve();
   const helper = readFile(new URL('./remote-helper.py', import.meta.url), 'utf8');
@@ -142,16 +186,50 @@ export function createRemoteBridge(settings = {}, dependencies = {}) {
   /**
    * Liveness probe: SSH + authenticated remote DSH loopback only.
    * Deliberately does not enumerate sessions, so it stays inside the 6-8s budget.
+   *
+   * At most one probe per device is in flight, and a device inside its cooldown
+   * is answered from the recorded failure without opening another connection.
    */
   async function probe(machine) {
-    const startedAt = Date.now();
+    const running = probeInFlight.get(machine.id);
+    if (running) return running;
+    const cooling = probeState.get(machine.id);
+    const askedAt = clock();
+    if (cooling && askedAt < cooling.retryAt) return coolingVerdict(cooling, askedAt);
+    const pending = probeDevice(machine).finally(() => probeInFlight.delete(machine.id));
+    probeInFlight.set(machine.id, pending);
+    return pending;
+  }
+  /**
+   * Replay the last failure while the device cools down. The verdict (offline,
+   * the recorded error) is unchanged; only the next attempt is deferred, so the
+   * panel keeps showing the reason it already had instead of a blank row.
+   */
+  function coolingVerdict(cooling, at) {
+    return {...cooling.failure, cooled: true,
+      cooldown: {failures: cooling.failures, cooldownMs: cooling.cooldownMs,
+        retryAt: new Date(cooling.retryAt).toISOString(), remainingMs: Math.max(0, cooling.retryAt - at)}};
+  }
+  /** One SSH attempt: record the failure and move the device down the ladder. */
+  async function probeDevice(machine) {
+    const startedAt = clock();
     try {
       const value = await call(machine.id, 'ping', {}, budgets.pingMs);
-      return {ok: true, durationMs: Date.now() - startedAt, at: isoNow(),
+      // A single success is proof the device is back: reset to the normal cadence.
+      probeState.delete(machine.id);
+      return {ok: true, durationMs: clock() - startedAt, at: isoNow(),
         ...(Number.isInteger(value?.protocol) ? {protocol: value.protocol} : {}),
         ...(Number.isInteger(value?.latencyMs) ? {helperLatencyMs: value.latencyMs} : {})};
     } catch (error) {
-      return {ok: false, durationMs: Date.now() - startedAt, at: isoNow(), error: {code: error.code || 'unavailable', message: error.message}};
+      const failure = {ok: false, durationMs: clock() - startedAt, at: isoNow(), error: {code: error.code || 'unavailable', message: error.message}};
+      const failures = (probeState.get(machine.id)?.failures || 0) + 1;
+      const steps = backoff.stepsMs;
+      const cooldownMs = steps[Math.min(failures - 1, steps.length - 1)];
+      const retryAt = clock() + cooldownMs;
+      probeState.set(machine.id, {failures, cooldownMs, retryAt, failure});
+      // The row carries the cooldown even on the attempt that opened it, so a
+      // panel can say when the next probe is allowed without waiting for a replay.
+      return {...failure, cooldown: {failures, cooldownMs, retryAt: new Date(retryAt).toISOString(), remainingMs: cooldownMs}};
     }
   }
   /**
@@ -160,6 +238,15 @@ export function createRemoteBridge(settings = {}, dependencies = {}) {
    * the last successful enumeration as explicitly stale data.
    */
   async function listDevice(machine) {
+    // One refresh per device in flight: a second caller shares it instead of
+    // opening a duplicate SSH connection to a device that is already slow.
+    const running = listInFlight.get(machine.id);
+    if (running) return running;
+    const pending = listDeviceOnce(machine).finally(() => listInFlight.delete(machine.id));
+    listInFlight.set(machine.id, pending);
+    return pending;
+  }
+  async function listDeviceOnce(machine) {
     const identity = identityOf(machine);
     const observedAt = isoNow();
     const ping = await probe(machine);
@@ -168,7 +255,8 @@ export function createRemoteBridge(settings = {}, dependencies = {}) {
       const authFailed = ping.error.code === 'authentication' || ping.error.code === 'ssh_auth';
       return {...identity, online: false, status: authFailed ? 'auth-failed' : 'offline', authFailed,
         sessionsAvailable: false, sessionCount: cached?.sessionCount ?? 0,
-        lastSuccessfulListAt: cached?.lastSuccessfulListAt ?? null, sessions: [], observedAt, ping, error: ping.error};
+        lastSuccessfulListAt: cached?.lastSuccessfulListAt ?? null, sessions: [], observedAt, ping, error: ping.error,
+        ...(ping.cooldown ? {probeCooldown: ping.cooldown} : {})};
     }
     try {
       const value = await call(machine.id, 'list', {}, budgets.listMs);
@@ -238,7 +326,9 @@ export function createRemoteBridge(settings = {}, dependencies = {}) {
   }
   return {
     list,
-    ping: device => call(device, 'ping', {}, budgets.pingMs),
+    // An explicit probe goes through the same per-device guard, so a caller
+    // cannot bypass a device's cooldown with an extra connection attempt.
+    ping: device => probe(machineOf(device)),
     status: (device, sessionId) => call(device, 'status', { sessionId }),
     history,
     async create(device, cwd, options = {}) {

@@ -4,11 +4,11 @@ Use the WebServer-admitted owner Peer supplied to the route handler; do not re-e
 
 Core 0.2.3 compatibility: cron and task-center HTTP guards use Connection source-and-identity admission and accept only a live owner. Older core request-rejection guards remain supported; unknown or failed admission is refused. No scheduler or listener changes are required.
 
-仓库：[DeeliN221/dsh-task-center](https://github.com/DeeliN221/dsh-task-center) · 安装：`dsh plugin --profile web add ./dsh-task-center-0.2.16.tgz`（Release 产物）。
+仓库：[DeeliN221/dsh-task-center](https://github.com/DeeliN221/dsh-task-center) · 安装：`dsh plugin --profile web add ./dsh-task-center-0.2.17.tgz`（Release 产物）。
 
 <img src="icon.svg" width="56" height="56" alt="Task Center plugin icon" align="right" />
 
-Unified **Task Center** bundle (`0.2.16`) for DeepSeek Harness (DSH), combining the **Task Board** (absorbed from `@linxin666/dsh-client-ui-task-board` `0.4.15`), **Task Supervisor**, **Script Cron Scheduler**, and **Managed Notifications** into a single repository, a single bundle patch, and a single client asset.
+Unified **Task Center** bundle (`0.2.17`) for DeepSeek Harness (DSH), combining the **Task Board** (absorbed from `@linxin666/dsh-client-ui-task-board` `0.4.15`), **Task Supervisor**, **Script Cron Scheduler**, and **Managed Notifications** into a single repository, a single bundle patch, and a single client asset.
 
 [中文说明](README.zh.md)
 
@@ -122,6 +122,7 @@ The device list separates *liveness* from *enumeration*:
 - `online` is decided by `ping` alone. A failed or slow `session/list` keeps `online: true` and reports `sessionsAvailable: false` with a bounded `listError {code, message, at}`, retaining `lastSuccessfulListAt` and the previous session count as stale data (`sessionsStale: true`).
 - An SSH or bootstrap credential failure reports `status: "auth-failed"` instead of a generic offline.
 - Timeouts are layered: `remoteTimeoutMs` (5-45s, default 25s) caps interactive actions (`prompt`, `history`, `status`, `create`, `wait`); `remotePingTimeoutMs` (6-8s, default 7s) caps the probe; `remoteListTimeoutMs` (50-180s, default 60s) caps `session/list`, which the helper itself bounds at 45s. A list call is never cut below the helper contract.
+- Per-device probe backoff: a reachable device reuses the system ControlMaster socket, while an unreachable one keeps no master and pays a fresh SSH handshake per probe. Consecutive failures therefore cool the device down for 30s → 60s → 120s → 300s → 600s (the last step repeats); while cooling down no SSH is opened, the last error is replayed and `probeCooldown` reports the retry instant. One success restores the normal poll cadence immediately. The ladder is configurable through `remoteProbeBackoffMs` (settings or supervisor config), and at most one probe per device is ever in flight.
 - Dispatched prompt and follow-up text passes a pure scanner: loaded credential values and opaque bearer-like tokens are masked, and an unresolved `{{NAME}}` placeholder is refused. Only kinds and offsets are recorded, never values.
 
 ## Data Locations
