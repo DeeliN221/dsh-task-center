@@ -107,6 +107,28 @@
   gap: 4px;
 }
 
+/* One tool, two readings. Every header tool renders both a 16px glyph and its
+   label; the wide layout shows the label (the glyph stays in the tree but
+   takes no space) and the narrow container query at the bottom of this file
+   swaps them, so a phone reads the same markup as one icon strip without a
+   second component. */
+.toolGlyph {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.toolGlyph svg {
+  width: 16px;
+  height: 16px;
+}
+
+.toolLabel {
+  display: inline;
+  white-space: nowrap;
+}
+
 .search {
   flex: 0 1 260px;
   min-width: 120px;
@@ -227,7 +249,7 @@
 .cards {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   padding: 2px var(--dsh-tb-rail) 10px;
   overflow-y: auto;
   flex: 1;
@@ -262,7 +284,7 @@
   row-gap: var(--dsh-tb-card-gap);
   align-content: start;
   flex: none;
-  padding: 10px calc(var(--dsh-tb-card-stripe) + var(--dsh-tb-card-inset)) 10px 0;
+  padding: 8px calc(var(--dsh-tb-card-stripe) + var(--dsh-tb-card-inset)) 8px 0;
   text-align: left;
   background: var(--dsw-alias-bg-base);
   border: 1px solid var(--dsw-alias-border-l2);
@@ -568,7 +590,7 @@
    semantic part. Long owner/repository labels wrap instead of pushing the
    count and disclosure beyond a narrow column. */
 .sourceGroup {
-  gap: 8px;
+  gap: 6px;
 }
 
 .sourceGroupHeader {
@@ -2063,23 +2085,33 @@
     padding: 10px;
   }
 
-  /* The header stacks in source order: identity (back control + title), then the
-     host stamp on its own line, then the toolbar, which wraps inside itself —
-     the search takes a full line, the picker and the actions share the next. No
-     order overrides: the toolbar is one group now, and reordering its children
-     from outside the group is what would break this layout. */
+  /* ONE header row. The back control and the title sit on the single line the
+     shell's sidebar toggle occupies; the tool strip takes the remaining width
+     and, instead of wrapping onto a second and third line, scrolls inline with
+     its scrollbar hidden. The strip's flex geometry is set with the compact
+     toolbar rules at the bottom of this file — the same properties are
+     hardened there against legacy bundle overrides, so all the `!important`
+     versions belong in one place. */
   .boardHeader {
     align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
   }
 
   .backButton {
     flex: 0 0 auto;
+    padding-inline: 6px;
+  }
+
+  /* Icon form of the back control: the chevron already says it, and its
+     `aria-label` keeps "返回会话" as the accessible name. */
+  .backButton > .toolLabel {
+    display: none;
   }
 
   .boardTitle {
-    flex: 1 1 auto;
+    flex: 0 0 auto;
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .boardHeader > .detailMeta {
@@ -2088,25 +2120,46 @@
   }
 
   .boardTools {
-    flex: 1 0 100%;
-    margin-left: 0;
-    flex-wrap: wrap;
-    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
   }
 
-  .boardTools > .search {
-    flex: 1 0 100%;
-    min-width: 0;
+  .boardTools::-webkit-scrollbar {
+    display: none;
   }
 
-  .boardTools > .projectFilter {
-    flex: 1 1 auto;
-    min-width: 0;
+  /* The picker stays a picker (its options are the feature) but gives up the
+     "项目" caption; the select takes the box the label freed. */
+  .projectFilter > .projectFilterLabel {
+    display: none;
   }
 
-  .boardTools > button {
-    flex: 1 1 0;
-    min-width: 0;
+  .projectFilter > .select {
+    inline-size: 100%;
+    min-inline-size: 0;
+    padding-inline: 6px;
+  }
+
+  /* The icon form: the glyph takes the label's place in a square target that
+     still clears the 32px minimum. The label does not disappear from the
+     accessible name — every tool names itself with `aria-label`/`title` in
+     TaskBoard.tsx, so the swap costs no control its name. */
+  .toolLabel {
+    display: none;
+  }
+
+  .toolGlyph {
+    display: inline-flex;
+  }
+
+  /* A label filter that is on has to stay visible when its label is hidden. */
+  .boardTools > .toolbarTagFilter[data-active='true'] > summary {
+    color: var(--dsw-alias-label-primary-foreground);
+    background: var(--dsw-alias-button-primary-fill);
+    border-color: transparent;
   }
 
   .columns {
@@ -2850,6 +2903,17 @@
   display: none !important;
 }
 
+[data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .toolbarTagChevron {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  transform: rotate(-90deg);
+}
+
+[data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .toolbarTagFilter > summary::after {
+  display: none !important;
+}
+
 .toolbarTagOptions {
   position: absolute;
   z-index: 30;
@@ -2869,28 +2933,116 @@
   box-shadow: 0 6px 20px color-mix(in srgb, #000 16%, transparent);
 }
 
+/* Narrow panel: the same header, read as one row of icons.
+   This is the row that used to become three (search on its own line, then the
+   picker, then the actions): it is now `nowrap` and scrolls inline once the
+   controls no longer fit, so its height is always one control. The properties
+   below repeat what the compact block above already hardens, so they carry
+   `!important` as well — being later in the file, they win the tie. */
 @container task-board-view (max-width: 768px) {
-  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools {
-    flex-basis: 100% !important;
-    justify-content: flex-start !important;
-    gap: 6px !important;
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardHeader {
+    flex-wrap: nowrap !important;
+    gap: 8px !important;
   }
 
-  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > label,
-  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > input {
-    flex: 1 1 calc(50% - 3px) !important;
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools {
+    flex: 1 1 auto !important;
+    flex-wrap: nowrap !important;
+    justify-content: flex-start !important;
+    gap: 6px !important;
     min-inline-size: 0 !important;
-    max-inline-size: none;
+    margin: 0 !important;
+  }
+
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > * {
+    flex: 0 0 auto !important;
+  }
+
+  /* The search is the one control that keeps its input: it shrinks last and
+     keeps a 64px floor, then the strip scrolls instead of squeezing it away. */
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > input {
+    flex: 1 1 84px !important;
+    min-inline-size: 64px !important;
+    max-inline-size: 180px !important;
     box-sizing: border-box;
   }
 
-  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > button {
-    padding-inline: 8px !important;
+  /* The picker keeps its options and gives up the caption (`项目`) and the
+     width a long project title would need. */
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > label {
+    flex: 0 1 auto !important;
+    min-inline-size: 0 !important;
+    max-inline-size: 116px !important;
+    box-sizing: border-box;
   }
 
-  .toolbarTagOptions {
-    inset-inline-start: 0;
-    inset-inline-end: auto;
+  /* Square icon targets. Height stays on the board's control track (44px on a
+     coarse pointer from the media query below), width is 34px: the smallest
+     size that still clears the 32px minimum hit area while leaving the whole
+     strip readable on a phone. */
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > button,
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .toolbarTagFilter > summary {
+    inline-size: 34px !important;
+    min-inline-size: 34px !important;
+    min-block-size: 34px !important;
+    padding-inline: 0 !important;
+    gap: 0 !important;
+    justify-content: center !important;
+  }
+
+  /* The create action leads the strip: it is the one control that must never
+     be the one left off the right edge when the row has to scroll. DOM order is
+     unchanged — the wide layout keeps the primary action on the trailing edge
+     where it belongs — so only the visual order moves on a narrow panel. */
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > .primaryButton {
+    order: -1 !important;
+  }
+
+  /* No room for the disclosure chevron next to a 16px tag glyph; the summary
+     is still a button and still opens the same label panel. */
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .toolbarTagChevron {
+    display: none !important;
+  }
+
+  /* The label panel is the strip's only popover, and a scroll container clips
+     whatever leaves its box — including an anchored dropdown under a 44px
+     tall row. On a narrow panel it becomes a bottom sheet instead: fixed
+     positioning keeps it out of that clipping box, and the sheet is where a
+     thumb already is. */
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .toolbarTagOptions {
+    position: fixed !important;
+    inset-block: auto 0 !important;
+    inset-inline: 0 !important;
+    inline-size: auto !important;
+    max-block-size: min(50dvh, 420px) !important;
+    padding: 14px 14px max(14px, env(safe-area-inset-bottom)) !important;
+    border-radius: 14px 14px 0 0;
+  }
+}
+
+/* A phone-width panel is the tightest reading of the same row: the seven
+   controls plus the search still have to fit beside the back control and the
+   title. One step tighter — 32px targets on a 4px pitch — buys exactly that,
+   and 32px is the floor this layout is allowed to go to. */
+@container task-board-view (max-width: 480px) {
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools {
+    gap: 4px !important;
+  }
+
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > button,
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .toolbarTagFilter > summary {
+    inline-size: 32px !important;
+    min-inline-size: 32px !important;
+    min-block-size: 32px !important;
+  }
+
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > label {
+    min-inline-size: 58px !important;
+    max-inline-size: 96px !important;
+  }
+
+  [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .boardTools > input {
+    min-inline-size: 76px !important;
   }
 }
 
@@ -2899,13 +3051,4 @@
   [data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .toolbarTagFilter > summary {
     min-block-size: 44px !important;
   }
-}
-
-[data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .toolbarTagFilter > summary svg {
-  transform: rotate(-90deg);
-  flex: none;
-}
-
-[data-dsh-taskboard-board][data-dsh-toolbar-layout='compact'] .toolbarTagFilter > summary::after {
-  display: none !important;
 }

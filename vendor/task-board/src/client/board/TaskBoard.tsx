@@ -3,12 +3,12 @@
  * active. Cards open the task detail (never execute directly); the header
  * offers filter, new-task, and a back-to-chat escape.
  */
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useEffect, useRef, useState } from 'react'
 import { selectedTaskOf, type BoardController } from '../../core/controller.ts'
 import { COLUMNS, MANUAL_STATUSES, canMoveTask, collectKnownTags, hasOpenExecution, tagTone, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
-import { IconChevronLeft, IconCompactRows, IconExpandRows, IconPlus } from './icons.tsx'
+import { IconArchive, IconChevronLeft, IconCompactRows, IconExpandRows, IconPlus, IconSubtasks, IconTag } from './icons.tsx'
 import { NewTaskModal } from './NewTaskModal.tsx'
 import { usePresence } from './overlay.tsx'
 import { STATUS_KEY } from './status-key.ts'
@@ -16,7 +16,7 @@ import { TagManagerModal } from './TagManagerModal.tsx'
 import { cardTimeline, groupByRecency, readCompactColumns, RECENCY_KEY, writeCompactColumns, type RecencyGroup } from './card-view.ts'
 import { TaskCard } from './TaskCard.tsx'
 import { TaskDetail } from './TaskDetail.tsx'
-import { groupTasksBySource, isSourceGroupFolded, readSourceGroupFolds, sourceGroupFoldKey, writeSourceGroupFolds, type SourceGroupView } from './source-group.ts'
+import { groupTasksBySource, isSourceGroupFolded, needsSourceGroupHeader, readSourceGroupFolds, sourceGroupFoldKey, writeSourceGroupFolds, type SourceGroupBucket, type SourceGroupView } from './source-group.ts'
 
 /** Sentinel option value of the project row's "register a new project" entry. */
 export const NEW_PROJECT_VALUE = '__dsh_new_project__'
@@ -235,6 +235,20 @@ export function TaskBoard({ controller }: { controller: BoardController }) {
     })
   }, [])
   const timeZone = snapshot.host?.scheduler.timeZone
+  const archivedCount = snapshot.tasks.filter(task => task.archivedAt !== undefined).length
+  // One header row on every width: the identity block (back + title) keeps its
+  // place, and the tools ride beside it. Each tool renders both an icon and a
+  // label; the container query at the bottom of the stylesheet swaps the icon
+  // in for the label on a narrow panel, so a phone gets one compact strip that
+  // scrolls sideways instead of three wrapped rows. The label stays in the DOM
+  // for the wide layout, and every icon-only control keeps an `aria-label` and
+  // a `title`, so the swap never costs a control its name.
+  const tagFilterLabel = t('board.tagFilter')
+  const tagFilterTitle = tagFilter.length > 0 ? `${tagFilterLabel} (${tagFilter.length})` : tagFilterLabel
+  const archiveLabel = archiveView
+    ? t('board.backToBoard')
+    : t('board.archiveView', { count: String(archivedCount) })
+  const subtaskLabel = hidingSubtasks ? t('board.showSubtasks') : t('board.hideSubtasks')
   const now = Date.now()
   const renderCard = (task: TaskRecord, compact: boolean) => (
     <MemoTaskCard
@@ -290,7 +304,17 @@ export function TaskBoard({ controller }: { controller: BoardController }) {
   /** Every column and the archive first split by provider-owned source. */
   const renderSourceGroups = (view: SourceGroupView, tasks: TaskRecord[], compact: boolean, archived: boolean) => {
     const recency = archived || GROUPED_COLUMNS.includes(view as TaskStatus)
-    return groupTasksBySource(tasks, snapshot.grouping ?? []).map(bucket => {
+    const buckets = groupTasksBySource(tasks, snapshot.grouping ?? [])
+    const body = (bucket: SourceGroupBucket) => recency
+      ? renderRecencyGroups(sourceGroupFoldKey(view, bucket.id), bucket.items, compact, archived)
+      : bucket.items.map(task => renderCard(task, compact))
+    // One source is the ordinary case and gets no header row of its own (see
+    // `needsSourceGroupHeader`): the cards render straight into the column
+    // under one keyed fragment, which adds no element to the column.
+    const [first] = buckets
+    if (first === undefined) return null
+    if (!needsSourceGroupHeader(buckets.length)) return <Fragment key={first.id}>{body(first)}</Fragment>
+    return buckets.map(bucket => {
       const foldKey = sourceGroupFoldKey(view, bucket.id)
       const folded = isSourceGroupFolded(sourceFolds, view, bucket.id, searchActive)
       const label = bucket.local ? t('board.source.local') : bucket.label
@@ -316,9 +340,7 @@ export function TaskBoard({ controller }: { controller: BoardController }) {
               {folded ? t('board.group.expand', { count: String(bucket.items.length) }) : t('board.group.collapse')}
             </button>
           </div>
-          {!folded && (recency
-            ? renderRecencyGroups(foldKey, bucket.items, compact, archived)
-            : bucket.items.map(task => renderCard(task, compact)))}
+          {!folded && body(bucket)}
         </div>
       )
     })
@@ -333,16 +355,21 @@ export function TaskBoard({ controller }: { controller: BoardController }) {
           className={`${css.ghostButton} ${css.backButton}`}
           data-dsh-center-view-back=""
           aria-label={t('board.close')}
+          title={t('board.close')}
           onClick={() => { controller.closeBoard() }}
         >
           <IconChevronLeft size={15} />
-          <span>{t('board.close')}</span>
+          <span className={css.toolLabel}>{t('board.close')}</span>
         </button>
         <h2 className={css.boardTitle}>{t('board.title')}</h2>
         {/* Filters, view toggles and the create action share one toolbar group so
             the header reads as identity + tools instead of one long strip. The
             toggles keep the outlined control and only change role colour when
-            they are on, so pressing one never resizes the row. */}
+            they are on, so pressing one never resizes the row. Every tool below
+            carries a glyph (`.toolGlyph`) next to its label (`.toolLabel`): the
+            wide layout shows the label and the narrow container query swaps in
+            the glyph, which is why each control names itself in `aria-label`
+            and `title` instead of relying on the label element it hides. */}
         <div className={css.boardTools} data-dsh-part="board-toolbar">
           {(projects.length > 0 || canCreateProject) && (
             <label className={css.projectFilter}>
@@ -380,12 +407,17 @@ export function TaskBoard({ controller }: { controller: BoardController }) {
           />
           {!archiveView && knownTags.length > 0 && (
             <details className={css.toolbarTagFilter} data-dsh-part="tag-filter"
+              data-active={tagFilter.length > 0 ? 'true' : undefined}
               onKeyDown={event => {
                 if (event.key !== 'Escape') return
                 event.currentTarget.open = false
                 event.currentTarget.querySelector('summary')?.focus()
               }}>
-              <summary>{t('board.tagFilter')}{tagFilter.length > 0 ? ` (${tagFilter.length})` : ''}<IconChevronLeft size={12} /></summary>
+              <summary aria-label={tagFilterTitle} title={tagFilterTitle}>
+                <span className={css.toolGlyph}><IconTag size={16} /></span>
+                <span className={css.toolLabel}>{tagFilterTitle}</span>
+                <span className={css.toolbarTagChevron}><IconChevronLeft size={12} /></span>
+              </summary>
               <div className={css.toolbarTagOptions}>
               {knownTags.map(tag => {
                 const active = tagFilter.includes(tag.name)
@@ -430,10 +462,12 @@ export function TaskBoard({ controller }: { controller: BoardController }) {
               data-dsh-part="subtask-filter"
               data-active={hidingSubtasks ? 'true' : undefined}
               aria-pressed={hidingSubtasks}
+              aria-label={subtaskLabel}
               title={t('board.subtaskFilterHint')}
               onClick={() => { setHideSubtasks(value => !value) }}
             >
-              {hidingSubtasks ? t('board.showSubtasks') : t('board.hideSubtasks')}
+              <span className={css.toolGlyph}><IconSubtasks size={16} /></span>
+              <span className={css.toolLabel}>{subtaskLabel}</span>
             </button>
           )}
           <button
@@ -441,19 +475,22 @@ export function TaskBoard({ controller }: { controller: BoardController }) {
             className={css.ghostButton}
             data-active={archiveView ? 'true' : undefined}
             aria-pressed={archiveView}
+            aria-label={archiveLabel}
+            title={archiveLabel}
             onClick={() => { controller.toggleArchiveView() }}
           >
-            {archiveView
-              ? t('board.backToBoard')
-              : t('board.archiveView', { count: String(snapshot.tasks.filter(task => task.archivedAt !== undefined).length) })}
+            <span className={css.toolGlyph}><IconArchive size={16} /></span>
+            <span className={css.toolLabel}>{archiveLabel}</span>
           </button>
           <button
             type="button"
             className={css.primaryButton}
+            aria-label={t('board.new')}
+            title={t('board.new')}
             onClick={() => { setShowNew(true) }}
           >
             <IconPlus size={15} />
-            {t('board.new')}
+            <span className={css.toolLabel}>{t('board.new')}</span>
           </button>
         </div>
       </header>
