@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.19 — 2026-11-30
+
+### 变更
+
+- **看板头部精简**（用户 2026-11-30 要求）：移除「返回会话」按钮与「任务看板」标题，工具组（全部/搜索/标签筛选/筛选任务/新建等）与左侧栏折叠按钮**同一行**，不再另起一行；头部改为 sticky 并去掉面板顶部 padding，窄屏下工具条横向滚动。
+
 ## 0.2.18 — 2026-11-29
 
 - Merge the board toolbar into the header row: the back control, the title and every filter/view/create control now share one row at every width, and a narrow panel keeps that row instead of wrapping into three (search line, picker line, actions line). The create action stays on the same row instead of moving to its own line.
