@@ -349,27 +349,8 @@ export function TaskBoard({ controller }: { controller: BoardController }) {
   return (
     <div className={css.board} data-dsh-taskboard-board="" data-dsh-plugin="task-board" data-dsh-toolbar-layout="compact">
       <header className={css.boardHeader}>
-        {/* Shared hook: dsh-web-all offsets center-view back controls beside the collapsed mobile sidebar. */}
-        <button
-          type="button"
-          className={`${css.ghostButton} ${css.backButton}`}
-          data-dsh-center-view-back=""
-          aria-label={t('board.close')}
-          title={t('board.close')}
-          onClick={() => { controller.closeBoard() }}
-        >
-          <IconChevronLeft size={15} />
-          <span className={css.toolLabel}>{t('board.close')}</span>
-        </button>
-        <h2 className={css.boardTitle}>{t('board.title')}</h2>
-        {/* Filters, view toggles and the create action share one toolbar group so
-            the header reads as identity + tools instead of one long strip. The
-            toggles keep the outlined control and only change role colour when
-            they are on, so pressing one never resizes the row. Every tool below
-            carries a glyph (`.toolGlyph`) next to its label (`.toolLabel`): the
-            wide layout shows the label and the narrow container query swaps in
-            the glyph, which is why each control names itself in `aria-label`
-            and `title` instead of relying on the label element it hides. */}
+        {/* 工具条与左侧栏折叠按钮同一行：不放返回按钮与标题（2026-11-30 用户要求），
+            只保留工具组，交由头部固定在面板顶部。 */}
         <div className={css.boardTools} data-dsh-part="board-toolbar">
           {(projects.length > 0 || canCreateProject) && (
             <label className={css.projectFilter}>
