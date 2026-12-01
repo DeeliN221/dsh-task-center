@@ -1,53 +1,64 @@
 # 受审计的旧路径迁移（task-center 官方 action）
 
-本目录是 `allin/pathmigration-20261202` 分支的交付说明：一个**受审计、最小、可预览**的看板 action，用来把已执行卡冻结文本里的三个旧绝对路径前缀迁到新路径。它不重建卡片、不改 schedule、不改执行历史，也不开放任意解冻编辑。
+本目录是 `allin/pathmigration-20261202` 的交付说明：一个**受审计、可预览、可恢复**的看板 action，用来把已执行卡冻结文本里的三个旧绝对目录迁到新路径。它不重建卡片、不改 schedule、不改执行历史，也不开放任意解冻编辑。
+
+> 样例 `samples/*.json` 由隔离测试 Host 生成，**不是真实生产回执**；生产执行后的回执以 `path-migration-audit/` 与 ledger 顶层记录为准。
 
 ## 1. 范围与不变量
 
 **只改三个字段**：`prompt`、`description`、`tags`（含 `tags[].name` 与 `tags[].promptPrefix`）。
-**只改三个前缀**（字面量、带尾斜杠）：
 
-| 旧前缀 | 新前缀 |
+**三个旧目录根**（存储时不带尾斜杠，匹配同时接受裸根和子路径）：
+
+| 旧目录根 | 新目录根 |
 |---|---|
-| `/home/xbugs/dsh/zzl/workspace/state/` | `/home/xbugs/dsh/zzl/workspace/var/state/` |
-| `/home/xbugs/dsh/zzl/workspace/scheduled/` | `/home/xbugs/dsh/zzl/workspace/var/scheduled/` |
-| `/home/xbugs/dsh/zzl/workspace/advisors/` | `/home/xbugs/dsh/zzl/workspace/config/advisors/` |
+| `/home/xbugs/dsh/zzl/workspace/state` | `/home/xbugs/dsh/zzl/workspace/var/state` |
+| `/home/xbugs/dsh/zzl/workspace/scheduled` | `/home/xbugs/dsh/zzl/workspace/var/scheduled` |
+| `/home/xbugs/dsh/zzl/workspace/advisors` | `/home/xbugs/dsh/zzl/workspace/config/advisors` |
 
-**绝不改动**：`executions`（历史正文/摘要/验收）、owner/发起人、`permission`、`permissionConfirmedAt`、`schedule`、`workspaceId`、`mode`、`model`、`reasoningEffort`、`reuseSession`、`goalRun`、`skipVerification`、`title`、`updatedAt`、父子关系、附件、冻结快照、交接包。除上述三个字段外，卡片对象逐字段不变（测试断言）。
+匹配规则（两侧都按目录 segment 边界）：
+- 裸根可修：`"…/workspace/state"`、行末、markdown 链接目标 `[x](…/state)`、`file:///…/state`；
+- 子路径可修：`…/workspace/state/a.json`、`…/scheduled/b.md`、`…/advisors/c.md`；
+- 不误伤：`stateful/`、`state.json`、`state-backup/`、`my-state/`、`not/home/.../state`；
+- 前一个字符不能是路径 segment 字符（字母/数字/`_`/`.`/`-`），后一个字符必须是 `/`、字符串结束，或不能延长 segment 名的终止符（引号/空白/`)`/`]`/反引号/中文标点/换行等）。斜杠本身不被消费，子路径保持原斜杠。
 
-**资格**：仅当前**未运行**、**未归档**的卡。运行 = 有未结算 execution，或人为停在 `running` 列；归档卡只读。命中不满足时跳过并记录 `reason`，不报错、不写。
+**绝不改动**：`executions`（历史正文/摘要/验收）、owner/发起人、`permission`、`permissionConfirmedAt`、`schedule`、`workspaceId`、`mode`、`model`、`reasoningEffort`、`reuseSession`、`goalRun`、`skipVerification`、`title`、`updatedAt`、父子关系、附件、冻结快照、交接包。测试逐字段断言。
 
-**边界匹配**：前缀自带尾斜杠，且匹配前有路径段边界断言；`stateful/`、`my-state/`、`not/home/.../state/` 不会被替换。引用、引号、`file:///`、行首、markdown 链接中的真实旧路径会替换。
+**资格**：仅当前**未运行**（无未结算 execution，且不在 `running` 列）、**未归档**的卡；不满足时跳过并记录 `reason`。
 
-**防并发**：请求必须带 `expectedRevision`（预览返回的 revision）。revision 不一致 → `stale-revision`；另可带逐字段 SHA-256（`expected`）做内容级 pin，不一致 → `stale-content`。两种拒绝都在任何写入之前发生。
+**防并发**：`expectedRevision` 必须等于预览返回的 revision；可选逐字段 SHA-256（`expected`）做内容级 pin。两者任一不符都在写入前拒绝（`stale-revision` / `stale-content`）。
 
-**原子与幂等**：整个迁移是一次 ledger 提交（现有 `commit()`：0600 临时文件 + fsync + rename）。全部无可迁移内容时**不提交、不涨 revision**，只记一条 `applied:false` 审计。同一 `requestId` 复用走既有 fingerprint 幂等缓存。
+**冻结语义不变**：普通 `update` 对已执行卡的 `title/description/prompt/attachments` 仍然拒绝；本 action 是唯一的受审计文本修复入口，且只认三个前缀。
 
-**审计**：每次成功/显式 no-op 追加一条 JSONL 到 `$DSH_HOME/task-board/path-migration-audit.jsonl`（0600，原子重写）。回执含 `auditId/requestId/initiator/expectedRevision/revisionBefore/revisionAfter/summary`，以及**字段级**条目：`field`、`replacements[{from,to,count}]`、`beforeSha256`、`afterSha256`、`beforeBytes`、`afterBytes`。**不记录卡片正文**。
+## 2. 事务与恢复（不声称跨文件整体原子）
 
-## 2. 接口
+两个持久面：
+1. **authoritative**：ledger 顶层 `migrationCommits`（有界，最多 20 条，与迁移后的卡片字段在**同一次 ledger 原子提交**里写入；只含 auditId、revision、逐字段前后哈希/字节数/替换计数，无正文）。
+2. **projection/export**：`$DSH_HOME/task-board/path-migration-audit/<auditId>.json`（0600、fsync、tmp+rename）。它只是导出，不是判定依据。
 
-### 预览（只读，不写）
+状态机：
+
+| 步骤 | 持久事实 | 崩溃/失败后的结果 |
+|---|---|---|
+| 1 写 pending 投影 | 投影 `status=pending` | 投影写失败 → action 直接失败，ledger 未动 |
+| 2 改内存 + 追加 ledger commit 记录 + `commit()` | ledger 原子包含任务字段与该次 `migrationCommits` | commit 失败 → 内存回滚到迁移前（tasks/revision/commits），投影改写 `failed`；卡不会被写成半迁移 |
+| 3 投影改写 `committed` | 投影与 ledger 一致 | 投影写失败/崩溃 → 投影留 `pending`；boot/读取按 **auditId + 逐字段 afterHash** 从 ledger 匹配：匹配→`committed`，不匹配/无记录→`failed` |
+| no-op（无可迁移内容） | 不提交、不涨 revision，只写 `no-op` 投影 | 投影写失败 → action 失败，ledger 未动 |
+
+**恢复判定不使用 revision 大小**。反例（已测试）：pending 投影写入后 ledger 失败、failed 投影也写失败/崩溃；之后无关 action 把 revision 推过 `revisionAfter`。此时 ledger 里没有该 auditId 的 commit 记录，恢复必须判 `failed`，不能因为 revision 够大就误报 `committed`。
+
+`readMigrationAudit` 会把 ledger 中有、投影缺失的 commit 记录即时投影出来；boot 时 `reconcilePendingMigrationAudits` 也会把缺失投影补齐，因此「ledger 成功、投影丢失」仍可判定。反过来，投影自称 `committed` 但 ledger 无对应 auditId 或 afterHash 不符时，读取结果判 `failed`——投影不能伪造 commit。
+
+## 3. 接口
+
+### 预览（只读）
 
 ```sh
-# 指定卡片；省略 taskId 则预览全部卡
 curl -sS --cookie "$DSH_AUTH_COOKIE" \
   "http://$AUTHORITY/api/task-board/path-migration/preview?taskId=<card-id>&taskId=<card-id2>"
 ```
 
-返回：
-
-```json
-{
-  "ok": true,
-  "revision": 2029,
-  "entries": [{"taskId": "...", "fields": [{"field": "prompt", "replacements": [{"from": ".../state/", "to": ".../var/state/", "count": 1}], "beforeSha256": "...", "afterSha256": "...", "beforeBytes": 120, "afterBytes": 128}]}],
-  "skipped": [{"taskId": "...", "reason": "no-legacy-paths"}],
-  "summary": {"selected": 1, "changed": 1, "skipped": 0, "fields": {"prompt": 1, "description": 0, "tags": 0}, "replacements": 1}
-}
-```
-
-样本：[preview.json](samples/preview.json)。
+返回 `{ok, revision, entries, skipped, summary}`；省略 `taskId` 则预览全部卡（>500 卡以 `too-many-tasks` 拒绝，需分批）。样本：[preview.json](samples/preview.json)。
 
 ### 应用（官方 action，与其它看板动作同一入口）
 
@@ -67,58 +78,60 @@ curl -sS --cookie "$DSH_AUTH_COOKIE" \
   }'
 ```
 
-成功返回**看板快照**（与所有 action 一致），revision 前进 1；应用后的字段在快照里可见。样本：[apply-response.json](samples/apply-response.json)。
+成功返回看板快照；`taskIds` 重复会保序去重；单请求 ≤500 卡。样本：[apply-response.json](samples/apply-response.json)。
 
-> 建议按 `taskIds` 分批（单请求上限 500 卡），每批用该批预览的 revision；批次之间重新预览。
-
-### 审计回执（只读）
+### 审计回执（只读，ledger 权威 + 投影合并）
 
 ```sh
 curl -sS --cookie "$DSH_AUTH_COOKIE" \
   "http://$AUTHORITY/api/task-board/path-migration/audit?limit=20"
 ```
 
-返回 `{ok:true, records:[...]}`，按时间序。样本：[audit.json](samples/audit.json)。
+返回 `{ok:true, records:[…]}`，`status ∈ pending|committed|failed|no-op`；`failed` 带 `failure`。字段级：`replacements[{from,to,count}]`、`beforeSha256/afterSha256`、`beforeBytes/afterBytes`，**不含正文**。样本：[audit.json](samples/audit.json)。
 
-## 3. 上线后的执行顺序（主管）
+## 4. 上线后的执行顺序（主管）
 
-1. 备份 `$DSH_HOME/task-board/ledger-v2.json`（迁移没有回滚 action；审计只存哈希，不存正文，恢复依赖备份）。
-2. `preview` 全量或分批 → 核对 `summary.changed`、`skipped` 与卡集合。
-3. 记下 `revision`，逐批 `action`（每批同一 revision；失败重试要重新预览）。
-4. `audit?limit=N` 核对每批 `applied/revisionBefore/revisionAfter/summary`。
-5. 抽查一张卡真实执行：session 首条 user 消息的卡片正文应只剩新路径；`executions` 与 schedule 未变。
+1. 备份 `$DSH_HOME/task-board/ledger-v2.json` 与 `path-migration-audit/`。
+2. `preview` 分批核对 `summary.changed/skipped` 与卡集合。
+3. 每批用该批预览的 `revision` 执行 `action`；失败后重新预览（不要复用旧 revision）。
+4. `audit` 核对 `status/revisionBefore/After/summary`；若有 `pending`，重启或再次读取即按 ledger 判定。
+5. 抽查一张真实执行：正文只剩新路径，`executions` 与 schedule 未变。
 6. `verify-layout.py` 断言 14 的 WARN 归零（历史 `executions` 不计入 active）。
 
-## 4. 源码路径与设计
+## 5. 源码路径（完整）
 
 | 文件 | 作用 |
 |---|---|
-| `vendor/task-board/src/core/path-migration.ts` | 纯计划/应用/审计：前缀表、边界匹配、digest、资格、计划与回执 |
+| `vendor/task-board/src/core/path-migration.ts` | 前缀表、裸根/segment 边界匹配、digest、资格、计划、回执、ledger 记录校验与精确匹配 |
 | `vendor/task-board/src/protocol.ts` | action 联合、严格线协议（字段/上限/SHA-256），拒绝额外字段（如 `unfreeze`） |
-| `vendor/task-board/src/host-ledger.ts` | revision 门、原子提交、no-op 不涨 revision、JSONL 审计（0600 原子重写） |
+| `vendor/task-board/src/host-ledger.ts` | revision/digest 门、ledger 顶层 `migrationCommits` 原子记录、投影状态机、boot/读取恢复 |
 | `vendor/task-board/src/host-service.ts` | 注册 action kind、预览方法、审计读取 |
 | `vendor/task-board/src/host-routes.ts` | `GET /path-migration/preview`、`GET /path-migration/audit`，复用同一认证围栏 |
-| `modules/board/path-migration.test.mjs` | 9 项端到端测试 |
+| `modules/board/path-migration.test.mjs` | 14 项端到端测试（含故障注入与恢复反例） |
 | `vendor/task-board/lib/**`、`client/index.js` | `node scripts/build-client.mjs` 确定性重建产物 |
 
-生命周期：action 只在显式调用时运行；执行后卡回到普通冻结语义（普通 `update` 仍然拒绝改文本，测试保护）；本 action 可重复调用但第二次为 no-op。产品层面没有新增工具/UI，浏览器不感知；移除该分支即回滚代码。
+生命周期：action 只显式调用时运行；执行后卡回到普通冻结语义（普通 `update` 仍拒绝文本，测试保护）；重复调用为 no-op。移除该分支即回滚代码。
 
-## 5. 验证证据
+## 6. 验证证据（证据在 workspace，PR 不携带日志）
 
-| 命令 | 结果 | 日志 |
-|---|---|---|
-| `node --test modules/board/path-migration.test.mjs` | 9/9 PASS | [tests-migration.txt](tests-migration.txt) |
-| `node --test modules/board/{state,routes,validator,delta}.test.mjs` | 34/34 PASS | [tests-board.txt](tests-board.txt) |
-| 全量 `npm test` | 253 项 / 245 通过 / 8 失败；失败均为已知环境项（`ctx.inject` 协作/Supervisor 夹具、`panel-sampling`、`remote-probe`、`session-admission`、`unified-index`），与本改动无关 | [tests-full.txt](tests-full.txt) |
-| `node scripts/build-client.mjs --check` | 12 产物 + 客户端资产一致 | [build-check.txt](build-check.txt) |
-| `node scripts/replay-board.mjs --fixture …` | PASS | [replay.txt](replay.txt) |
-| `node scripts/verify-bundle.mjs` | 22/22 PASS | [verify-bundle.txt](verify-bundle.txt) |
+本轮证据目录：`/home/xbugs/dsh/zzl/workspace/var/state/dsh-allin-20261202/layout/c2/`
 
-## 6. 已知限制
+| 命令 | 结果 |
+|---|---|
+| `node --test modules/board/path-migration.test.mjs` | 14/14 PASS |
+| `node --test modules/board/{state,routes,validator,delta}.test.mjs` | 34/34 PASS |
+| 全量 `npm test`（本分支） | 258 项 / 250 通过 / 8 失败（`tests-full-branch.txt`） |
+| 全量 `npm test`（master 249522d 基线，独立 detached worktree） | 244 项 / 236 通过 / **同样 8 项失败**（`tests-full-baseline-master.txt`）：coordination-wiring×4、panel-sampling、remote-probe、session-admission、unified-index —— 与本改动无关，非猜测 |
+| `node scripts/build-client.mjs --check` | 12 产物 + 客户端资产一致 |
+| `node scripts/replay-board.mjs --fixture …` | PASS |
+| `node scripts/verify-bundle.mjs` | 22/22 PASS |
+| TypeScript 6.0.3 `--strict --noEmit`（`path-migration.ts` + `protocol.ts` + `host-ledger.ts`） | exit 0（`typecheck-core.txt`） |
+| `host-service.ts` + `host-routes.ts` | 仅缺 peer 类型声明（`TS2307`）与由此产生的 `TS7006`；无本改动新增类型错误（`typecheck-service-routes.txt`） |
 
-- 迁移只替换三个字面前缀；其它旧路径（如旧 `/data/workspace`）不处理，避免泛化。
-- 审计回执在 ledger 提交**之后**写；若两步之间进程崩溃，迁移已生效但该条回执缺失（ledger 本身原子）。执行前备份可覆盖该窗口。
-- 没有 UI 按钮；这是运维 action，预览与审计是只读路由。若需要页面入口，后续单独评审。
-- `expected` 摘要与 `expectedRevision` 二选一即可用，但建议同时带：revision 挡住整库变化，digest 挡住同 revision 内容被别处改写的极端情况。
-- 请求最多 500 张卡；省略 `taskIds` 且看板超过 500 张时，preview/apply 会以 `too-many-tasks` 拒绝，必须分批传 `taskIds`（选择在预览时就确定）。
-- 审计 sidecar 只保留最新 1000 条，超过后旧的被裁掉；需要长期留档时在执行前把 `path-migration-audit.jsonl` 复制出去。
+## 7. 已知限制
+
+- 只处理三个明确前缀；旧 `/data/workspace` 等不处理，避免泛化。
+- ledger 与投影是两个文件：只有 ledger 提交是原子的；投影靠 `pending → committed/failed` + auditId/afterHash 恢复，不声称跨文件原子。
+- `migrationCommits` 有界保留 20 条；更老的只剩投影，需要长期留档请在执行前复制 `path-migration-audit/`。
+- 没有 UI 按钮；这是运维 action，预览与审计是只读路由。
+- 单请求 ≤500 卡；省略 `taskIds` 且看板超过 500 张会拒绝，必须分批。

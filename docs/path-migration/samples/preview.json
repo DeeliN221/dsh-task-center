@@ -9,48 +9,48 @@
           "field": "prompt",
           "replacements": [
             {
-              "from": "/home/xbugs/dsh/zzl/workspace/state/",
-              "to": "/home/xbugs/dsh/zzl/workspace/var/state/",
+              "from": "/home/xbugs/dsh/zzl/workspace/state",
+              "to": "/home/xbugs/dsh/zzl/workspace/var/state",
               "count": 1
             },
             {
-              "from": "/home/xbugs/dsh/zzl/workspace/advisors/",
-              "to": "/home/xbugs/dsh/zzl/workspace/config/advisors/",
+              "from": "/home/xbugs/dsh/zzl/workspace/advisors",
+              "to": "/home/xbugs/dsh/zzl/workspace/config/advisors",
               "count": 1
             }
           ],
           "beforeSha256": "eba3aa3b37df22f1b52844836f41b1f76424db2ae2cc66534bd21bb8207d4fc0",
-          "afterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "2140060346ebd9a579544b9e720903abee66079fb8b1be68f2b61d65eb586e73",
           "beforeBytes": 94,
-          "afterBytes": 0
+          "afterBytes": 105
         },
         {
           "field": "description",
           "replacements": [
             {
-              "from": "/home/xbugs/dsh/zzl/workspace/scheduled/",
-              "to": "/home/xbugs/dsh/zzl/workspace/var/scheduled/",
+              "from": "/home/xbugs/dsh/zzl/workspace/scheduled",
+              "to": "/home/xbugs/dsh/zzl/workspace/var/scheduled",
               "count": 1
             }
           ],
           "beforeSha256": "67d4630faf93b2ca88489e1b9760485fcc1ffc00f4f2c392b9d946b59240b340",
-          "afterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "afterSha256": "2f7e332741515564f563722251d8392d5333527252e916c37a3da555a1a9fae6",
           "beforeBytes": 52,
-          "afterBytes": 0
+          "afterBytes": 56
         },
         {
           "field": "tags",
           "replacements": [
             {
-              "from": "/home/xbugs/dsh/zzl/workspace/state/",
-              "to": "/home/xbugs/dsh/zzl/workspace/var/state/",
+              "from": "/home/xbugs/dsh/zzl/workspace/state",
+              "to": "/home/xbugs/dsh/zzl/workspace/var/state",
               "count": 1
             }
           ],
           "beforeSha256": "0fe66ea30592fb19023c521afa1f1c1006eb4a38ec9164ffe27b52f387ca1ded",
-          "afterSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "afterSha256": "694e99a0b0745f419a594543dcd78da788a722b7a66a3696e14ec709758cb9b6",
           "beforeBytes": 79,
-          "afterBytes": 2
+          "afterBytes": 83
         }
       ]
     }

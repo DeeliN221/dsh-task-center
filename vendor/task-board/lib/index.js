@@ -3243,19 +3243,27 @@ function applyUpdateTask(tasks, id, patch, now) {
 *
 * @module dsh-task-board/core/path-migration
 */
-/** The three legacy absolute prefixes and their canonical replacements. */
+/**
+* The three legacy absolute directory roots and their canonical replacements.
+*
+* The roots are stored WITHOUT a trailing slash: the matcher accepts both the
+* bare directory reference (`"…/workspace/state"`, a line end, a markdown
+* link target, a quoting parenthesis) and any child path (`…/state/a.json`).
+* A following path-segment character (letter, digit, `_`, `.`, `-`) refuses
+* the match, so `stateful/`, `state.json` and `state-backup` are untouched.
+*/
 const LEGACY_PATH_MIGRATIONS = [
 	{
-		from: "/home/xbugs/dsh/zzl/workspace/state/",
-		to: "/home/xbugs/dsh/zzl/workspace/var/state/"
+		from: "/home/xbugs/dsh/zzl/workspace/state",
+		to: "/home/xbugs/dsh/zzl/workspace/var/state"
 	},
 	{
-		from: "/home/xbugs/dsh/zzl/workspace/scheduled/",
-		to: "/home/xbugs/dsh/zzl/workspace/var/scheduled/"
+		from: "/home/xbugs/dsh/zzl/workspace/scheduled",
+		to: "/home/xbugs/dsh/zzl/workspace/var/scheduled"
 	},
 	{
-		from: "/home/xbugs/dsh/zzl/workspace/advisors/",
-		to: "/home/xbugs/dsh/zzl/workspace/config/advisors/"
+		from: "/home/xbugs/dsh/zzl/workspace/advisors",
+		to: "/home/xbugs/dsh/zzl/workspace/config/advisors"
 	}
 ], LEGACY_MIGRATION_FIELDS = [
 	"prompt",
@@ -3276,17 +3284,22 @@ function escapeRegExp(text) {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 /**
-* Replace one legacy prefix at a path boundary.
+* Replace one legacy directory root at a path-segment boundary.
 *
-* The prefix itself starts with `/home/…`; the lookbehind only refuses a match
-* whose preceding character is still part of a path segment name, so
-* `not/home/x/workspace/state/` is not rewritten while a quoted, line-leading,
-* markdown-link or `file:///` occurrence is. The trailing slash in every
-* prefix is what makes `stateful/` and `my-state/` non-matches; no separate
-* word-boundary check can weaken that.
+* Two sides are enforced:
+* - the character BEFORE the root must not be a path-segment character, so a
+*   longer path that merely ends with the same text is not rewritten;
+* - the character AFTER the root must be a directory separator, the end of the
+*   string, or a terminator that cannot extend a segment name (quote, space,
+*   `)`, `]`, backtick, CJK punctuation, newline, …). A letter/digit/`_`/`.`/`-`
+*   refuses the match, which is what keeps `stateful/`, `state.json` and
+*   `state-backup` intact while a bare `…/workspace/state` at a line end or in
+*   quotes is still repaired.
+*
+* The separator itself is not consumed, so a child path keeps its slash.
 */
 function replacePrefix(text, from, to) {
-	let pattern = RegExp(`(?<![A-Za-z0-9_.-])${escapeRegExp(from)}`, "g"), count = 0;
+	let pattern = RegExp(`(?<![A-Za-z0-9_.-])${escapeRegExp(from)}(?=/|$|[^A-Za-z0-9_.-])`, "g"), count = 0;
 	return {
 		text: text.replace(pattern, () => (count += 1, to)),
 		count
@@ -3339,7 +3352,18 @@ function migrateLegacyPathTags(tags) {
 }
 /** The field value a plan would write for one task and field. */
 function migratedValue(task, field) {
-	return field === "tags" ? migrateLegacyPathTags(task.tags ?? []) : migrateLegacyPathText(field === "prompt" ? task.prompt : task.description);
+	if (field === "tags") {
+		let migrated = migrateLegacyPathTags(task.tags ?? []);
+		return {
+			value: migrated.tags,
+			replacements: migrated.replacements
+		};
+	}
+	let migrated = migrateLegacyPathText(field === "prompt" ? task.prompt : task.description);
+	return {
+		value: migrated.text,
+		replacements: migrated.replacements
+	};
 }
 /** Eligibility gate shared by preview and apply: never touch a live or archived card. */
 function migrationSkipReason(task) {
@@ -3365,7 +3389,15 @@ function planLegacyPathMigration(tasks, options = {}) {
 		tags: 0
 	}, replacements = 0;
 	for (let taskId of selected) {
-		let task = byId.get(taskId), reason = migrationSkipReason(task);
+		let task = byId.get(taskId);
+		if (task === void 0) {
+			skipped.push({
+				taskId,
+				reason: "missing"
+			});
+			continue;
+		}
+		let reason = migrationSkipReason(task);
 		if (reason !== void 0) {
 			skipped.push({
 				taskId,
@@ -3446,12 +3478,63 @@ function legacyPathAudit(plan, meta) {
 		expectedRevision: meta.expectedRevision,
 		revisionBefore: meta.revisionBefore,
 		revisionAfter: meta.revisionAfter,
-		applied: meta.applied,
+		status: meta.status,
 		...meta.reason === void 0 ? {} : { reason: meta.reason },
+		...meta.failure === void 0 ? {} : { failure: meta.failure },
+		...meta.resolvedAt === void 0 ? {} : { resolvedAt: meta.resolvedAt },
 		summary: plan.summary,
 		tasks: plan.entries,
 		skipped: plan.skipped
 	};
+}
+const AUDIT_STATUSES = [
+	"pending",
+	"committed",
+	"failed",
+	"no-op"
+];
+/**
+* Whether a persisted receipt has the shape this build can trust. Used when
+* loading the authoritative ledger-side copy; unknown/malformed records are
+* dropped rather than trusted, and no card body ever appears here.
+*/
+function isPathMigrationAudit(value) {
+	if (typeof value != "object" || !value || Array.isArray(value)) return !1;
+	let row = value;
+	if (typeof row.auditId != "string" || row.auditId === "" || row.auditId.length > 128 || typeof row.appliedAt != "number" || !Number.isFinite(row.appliedAt) || typeof row.requestId != "string" || row.requestId === "" || typeof row.expectedRevision != "number" || !Number.isInteger(row.expectedRevision) || typeof row.revisionBefore != "number" || !Number.isInteger(row.revisionBefore) || typeof row.revisionAfter != "number" || !Number.isInteger(row.revisionAfter) || !AUDIT_STATUSES.includes(row.status)) return !1;
+	let summary = row.summary;
+	if (typeof summary != "object" || !summary || typeof summary.selected != "number" || typeof summary.changed != "number" || typeof summary.skipped != "number" || typeof summary.replacements != "number") return !1;
+	let fields = summary.fields;
+	if (typeof fields != "object" || !fields || typeof fields.prompt != "number" || typeof fields.description != "number" || typeof fields.tags != "number" || !Array.isArray(row.tasks) || !Array.isArray(row.skipped)) return !1;
+	for (let task of row.tasks) {
+		if (typeof task != "object" || !task) return !1;
+		let entry = task;
+		if (typeof entry.taskId != "string" || !Array.isArray(entry.fields)) return !1;
+		for (let field of entry.fields) {
+			if (typeof field != "object" || !field) return !1;
+			let change = field;
+			if (change.field !== "prompt" && change.field !== "description" && change.field !== "tags" || typeof change.beforeSha256 != "string" || typeof change.afterSha256 != "string" || typeof change.beforeBytes != "number" || typeof change.afterBytes != "number" || !Array.isArray(change.replacements)) return !1;
+		}
+	}
+	return !0;
+}
+/**
+* Whether a durable intent receipt describes exactly the commit the ledger
+* persisted: same audit id and, for every changed field, the same after-hash.
+* This is the recovery predicate — revision numbers are NEVER proof by
+* themselves, because an unrelated later commit can raise the revision.
+*/
+function migrationCommitMatches(intent, committed) {
+	if (intent.auditId !== committed.auditId || intent.tasks.length !== committed.tasks.length) return !1;
+	for (let task of intent.tasks) {
+		let other = committed.tasks.find((candidate) => candidate.taskId === task.taskId);
+		if (other === void 0 || other.fields.length !== task.fields.length) return !1;
+		for (let field of task.fields) {
+			let match = other.fields.find((candidate) => candidate.field === field.field);
+			if (match === void 0 || match.afterSha256 !== field.afterSha256) return !1;
+		}
+	}
+	return !0;
 }
 /**
 * Every older generation the loader migrates in place. v5 only added the
@@ -4214,8 +4297,8 @@ var HostTaskLedger = class {
 	lockFile;
 	/** Small sidecar for the 30 s scheduler heartbeat (lastTickAt only). */
 	schedulerFile;
-	/** Append-only audit receipts for the audited legacy-path migration. */
-	auditFile;
+	/** Durable per-receipt audit directory for the audited legacy-path migration. */
+	auditDir;
 	/** Resolves the baseline the confirmation gate compares a binding against. */
 	sessionDefault;
 	/**
@@ -4245,11 +4328,11 @@ var HostTaskLedger = class {
 	constructor(dir = join(dshHome(), "task-board"), now = Date.now, options = {}) {
 		this.now = now;
 		let baseline = options.sessionDefaultPermission;
-		this.sessionDefault = typeof baseline == "function" ? baseline : () => baseline ?? "read-only", this.depthLimit = normalizeSubtaskDepth(options.maxSubtaskDepth ?? 1), this.cardDefaults = options.cardDefaults ?? (() => ({})), this.spendBudget = options.spendBudgetTokens ?? (() => 0), this.spendUsed = options.spendUsedToday ?? ((now) => usedTokensToday(now)), mkdirSync(dir, { recursive: !0 }), this.file = join(dir, "ledger-v2.json"), this.lockFile = join(dir, "ledger-v2.lock"), this.schedulerFile = join(dir, "scheduler-v2.json"), this.auditFile = join(dir, "path-migration-audit.jsonl"), this.cleanStaleTemporaryFiles(dir), this.lockFd = this.acquireLock();
+		this.sessionDefault = typeof baseline == "function" ? baseline : () => baseline ?? "read-only", this.depthLimit = normalizeSubtaskDepth(options.maxSubtaskDepth ?? 1), this.cardDefaults = options.cardDefaults ?? (() => ({})), this.spendBudget = options.spendBudgetTokens ?? (() => 0), this.spendUsed = options.spendUsedToday ?? ((now) => usedTokensToday(now)), mkdirSync(dir, { recursive: !0 }), this.file = join(dir, "ledger-v2.json"), this.lockFile = join(dir, "ledger-v2.lock"), this.schedulerFile = join(dir, "scheduler-v2.json"), this.auditDir = join(dir, "path-migration-audit"), this.cleanStaleTemporaryFiles(dir), this.lockFd = this.acquireLock();
 		try {
 			this.document = this.load(dir);
 			for (let request of this.document.recentRequests) this.requestCache.set(request.requestId, { fingerprint: request.fingerprint });
-			this.repairSchedules(!0), this.reconcileInterruptedStarts(), this.finalizeReadyRuns(!1), this.commit(!1);
+			this.repairSchedules(!0), this.reconcileInterruptedStarts(), this.finalizeReadyRuns(!1), this.commit(!1), this.reconcilePendingMigrationAudits();
 		} catch (error) {
 			throw this.dispose(), error;
 		}
@@ -4645,24 +4728,19 @@ var HostTaskLedger = class {
 		this.document.tasks.some((item) => item.id === task.id) ? this.document.tasks = this.document.tasks.map((item) => item.id === task.id ? task : item) : this.document.tasks = [...this.document.tasks, task], this.commit();
 	}
 	/**
-	* Append one migration receipt with the same write discipline as the ledger
-	* itself (0600, fsync, temp + rename): a crash never leaves a torn JSON line,
-	* and a receipt is only readable once it is complete.
+	* Write one receipt file (0600, fsync, temp + rename). The directory is the
+	* durable seam: a receipt exists in full or not at all, and a crash never
+	* leaves a torn JSON line behind.
 	*/
-	appendMigrationAudit(receipt) {
-		let existing = "";
+	writeMigrationAudit(receipt) {
+		mkdirSync(this.auditDir, { recursive: !0 });
+		let file = join(this.auditDir, `${receipt.auditId}.json`), tmp = `${file}.tmp-${process.pid}`, fd;
 		try {
-			existing = readFileSync(this.auditFile, "utf8");
-		} catch {
-			existing = "";
-		}
-		let retained = existing.split("\n").filter((line) => line.trim() !== "").slice(-999), payload = `${retained.length === 0 ? "" : `${retained.join("\n")}\n`}${JSON.stringify(receipt)}\n`, tmp = `${this.auditFile}.tmp-${process.pid}`, fd;
-		try {
-			fd = openSync(tmp, "w", 384), writeFileSync(fd, payload, { encoding: "utf8" }), fsyncSync(fd), closeSync(fd), fd = void 0;
+			fd = openSync(tmp, "w", 384), writeFileSync(fd, `${JSON.stringify(receipt, null, 2)}\n`, { encoding: "utf8" }), fsyncSync(fd), closeSync(fd), fd = void 0;
 			try {
 				chmodSync(tmp, 384);
 			} catch {}
-			renameSync(tmp, this.auditFile);
+			renameSync(tmp, file);
 		} catch (error) {
 			fd !== void 0 && closeSync(fd);
 			try {
@@ -4671,22 +4749,77 @@ var HostTaskLedger = class {
 			throw error;
 		}
 	}
-	/** The newest `limit` audited migration receipts, oldest first. */
-	readMigrationAudit(limit = 20) {
-		let text = "";
+	/** Read the durable receipts, oldest first; a damaged file is skipped. */
+	readMigrationAuditFiles() {
+		let names = [];
 		try {
-			text = readFileSync(this.auditFile, "utf8");
+			names = readdirSync(this.auditDir);
 		} catch {
 			return [];
 		}
 		let records = [];
-		for (let line of text.split("\n")) if (line.trim() !== "") try {
-			records.push(JSON.parse(line));
+		for (let name of names) if (name.endsWith(".json")) try {
+			let parsed = JSON.parse(readFileSync(join(this.auditDir, name), "utf8"));
+			typeof parsed == "object" && parsed && typeof parsed.auditId == "string" && typeof parsed.status == "string" && records.push(parsed);
 		} catch {}
-		return records.slice(-Math.max(1, Math.min(Math.floor(limit), 100)));
+		return records.sort((left, right) => left.appliedAt - right.appliedAt);
+	}
+	/**
+	* Resolve one pending receipt against the AUTHORITATIVE ledger record.
+	*
+	* Revision numbers are never proof: an unrelated later commit can raise the
+	* revision past a failed migration. A pending intent is committed only when
+	* the ledger holds a record with the same auditId AND the same per-field
+	* after-hashes; otherwise it is failed.
+	*/
+	resolvedAudit(receipt) {
+		let committed = this.document.migrationCommits.find((candidate) => candidate.auditId === receipt.auditId);
+		return receipt.status === "committed" ? committed !== void 0 && migrationCommitMatches(receipt, committed) ? receipt : {
+			...receipt,
+			status: "failed",
+			failure: committed === void 0 ? "the ledger holds no migration commit for this audit id" : "the ledger commit does not match this audit id/after-hashes",
+			resolvedAt: this.now()
+		} : receipt.status === "pending" ? committed !== void 0 && migrationCommitMatches(receipt, committed) ? {
+			...committed,
+			status: "committed",
+			resolvedAt: this.now()
+		} : {
+			...receipt,
+			status: "failed",
+			failure: committed === void 0 ? "the ledger holds no migration commit for this audit id" : "the ledger commit does not match this audit id/after-hashes",
+			resolvedAt: this.now()
+		} : receipt;
+	}
+	/**
+	* Boot/reconcile pass:
+	* 1. every ledger-side commit missing its projection file is exported;
+	* 2. every pending projection is resolved against the ledger record (exact
+	*    auditId + after-hashes), so a crash between commit and finalize, or a
+	*    failed intent that never committed, both end with a definitive receipt.
+	*/
+	reconcilePendingMigrationAudits() {
+		let files = new Map(this.readMigrationAuditFiles().map((receipt) => [receipt.auditId, receipt]));
+		for (let committed of this.document.migrationCommits) if (!files.has(committed.auditId)) try {
+			this.writeMigrationAudit({
+				...committed,
+				status: "committed"
+			});
+		} catch {}
+		for (let receipt of files.values()) if (receipt.status === "pending") try {
+			this.writeMigrationAudit(this.resolvedAudit(receipt));
+		} catch {}
+	}
+	/** The newest `limit` receipts, oldest first; ledger commits are the authority. */
+	readMigrationAudit(limit = 20) {
+		let byId = new Map(this.readMigrationAuditFiles().map((receipt) => [receipt.auditId, receipt]));
+		for (let committed of this.document.migrationCommits) byId.has(committed.auditId) || byId.set(committed.auditId, {
+			...committed,
+			status: "committed"
+		});
+		return [...byId.values()].map((receipt) => this.resolvedAudit(receipt)).sort((left, right) => left.appliedAt - right.appliedAt).slice(-Math.max(1, Math.min(Math.floor(limit), 100)));
 	}
 	apply(action, initiator, requestId = "") {
-		let now = this.now(), runs, suppressCommit = !1, pendingMigrationAudit;
+		let now = this.now(), runs, suppressCommit = !1, pendingMigrationAudit, originalTasksForMigration, originalRevisionForMigration, originalCommitsForMigration;
 		switch (action.kind) {
 			case "import": {
 				let sources = new Set(this.document.scheduler.importedSources ?? []);
@@ -4865,7 +4998,7 @@ var HostTaskLedger = class {
 					...action.expected === void 0 ? {} : { expected: action.expected }
 				});
 				if (plan.entries.length === 0) {
-					this.appendMigrationAudit(legacyPathAudit(plan, {
+					this.writeMigrationAudit(legacyPathAudit(plan, {
 						auditId: crypto.randomUUID(),
 						appliedAt: now,
 						requestId,
@@ -4873,12 +5006,12 @@ var HostTaskLedger = class {
 						expectedRevision: action.expectedRevision,
 						revisionBefore,
 						revisionAfter: revisionBefore,
-						applied: !1,
+						status: "no-op",
 						reason: "no-legacy-paths"
 					})), suppressCommit = !0;
 					break;
 				}
-				this.document.tasks = applyLegacyPathMigration(this.document.tasks, plan), pendingMigrationAudit = legacyPathAudit(plan, {
+				let pending = legacyPathAudit(plan, {
 					auditId: crypto.randomUUID(),
 					appliedAt: now,
 					requestId,
@@ -4886,16 +5019,43 @@ var HostTaskLedger = class {
 					expectedRevision: action.expectedRevision,
 					revisionBefore,
 					revisionAfter: revisionBefore + 1,
-					applied: !0
+					status: "pending"
 				});
+				this.writeMigrationAudit(pending), originalTasksForMigration = this.document.tasks, originalRevisionForMigration = this.document.revision, originalCommitsForMigration = this.document.migrationCommits, this.document.tasks = applyLegacyPathMigration(this.document.tasks, plan);
+				let committedRecord = {
+					...pending,
+					status: "committed"
+				};
+				this.document.migrationCommits = [...this.document.migrationCommits, committedRecord].slice(-20), pendingMigrationAudit = pending;
 				break;
 			}
 			default: throw Error(`unknown task board action kind: ${String(action.kind)}`);
 		}
-		if (suppressCommit || runs !== void 0 && runs.length !== 0 || this.commit(), pendingMigrationAudit !== void 0) try {
-			this.appendMigrationAudit(pendingMigrationAudit);
+		try {
+			suppressCommit || runs !== void 0 && runs.length !== 0 || this.commit();
 		} catch (error) {
-			throw Error(`migration committed at revision ${pendingMigrationAudit.revisionAfter} but the audit receipt could not be written: ${error instanceof Error ? error.message : String(error)}`);
+			if (pendingMigrationAudit !== void 0) {
+				this.document.tasks = originalTasksForMigration ?? this.document.tasks, this.document.revision = originalRevisionForMigration ?? this.document.revision, this.document.migrationCommits = originalCommitsForMigration ?? this.document.migrationCommits;
+				try {
+					this.writeMigrationAudit({
+						...pendingMigrationAudit,
+						status: "failed",
+						failure: error instanceof Error ? error.message : String(error),
+						resolvedAt: this.now()
+					});
+				} catch {}
+			}
+			throw error;
+		}
+		if (pendingMigrationAudit !== void 0) {
+			let committed = this.document.migrationCommits.find((candidate) => candidate.auditId === pendingMigrationAudit.auditId);
+			if (committed !== void 0) try {
+				this.writeMigrationAudit({
+					...committed,
+					status: "committed",
+					resolvedAt: this.now()
+				});
+			} catch {}
 		}
 		return {
 			state: this.state(),
@@ -5264,6 +5424,7 @@ var HostTaskLedger = class {
 				...invalidScheduleIds.length > 0 ? { error: `invalid cron disabled for task(s): ${invalidScheduleIds.join(", ")}` } : {},
 				...Array.isArray(parsed.scheduler?.importedSources) ? { importedSources: parsed.scheduler.importedSources.filter((x) => typeof x == "string") } : {}
 			},
+			migrationCommits: Array.isArray(parsed.migrationCommits) ? parsed.migrationCommits.filter(isPathMigrationAudit).slice(-20) : [],
 			recentRequests: Array.isArray(parsed.recentRequests) ? parsed.recentRequests.flatMap((entry) => {
 				if (typeof entry != "object" || !entry) return [];
 				let request = entry;
@@ -5285,7 +5446,8 @@ var HostTaskLedger = class {
 				ledgerId: crypto.randomUUID(),
 				...existed ? { error: `corrupt ledger was quarantined: ${error instanceof Error ? error.message : String(error)}` } : {}
 			},
-			recentRequests: []
+			recentRequests: [],
+			migrationCommits: []
 		};
 	}
 	syncRecentRequests() {

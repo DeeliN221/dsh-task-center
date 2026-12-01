@@ -30,7 +30,7 @@ import { applySetSchedule, applyScheduleProgress, applyScheduleRefund, type Sche
 import { applySetParent } from './core/use-cases/task-parent.ts'
 import { applyDeleteTag, applyRenameTag } from './core/use-cases/task-tag.ts'
 import { applyUpdateTask, canEditTaskContent, hasContentPatch } from './core/use-cases/task-update.ts'
-import { applyLegacyPathMigration, legacyPathAudit, planLegacyPathMigration, type PathMigrationAudit } from './core/path-migration.ts'
+import { applyLegacyPathMigration, isPathMigrationAudit, legacyPathAudit, migrationCommitMatches, MIGRATION_COMMIT_LIMIT, planLegacyPathMigration, type PathMigrationAudit } from './core/path-migration.ts'
 import { TASK_BOARD_MIGRATABLE_SCHEMA_VERSIONS, TASK_BOARD_SCHEMA_VERSION, TASK_BOARD_ZONE_STAMP_SCHEMA_VERSION, type TaskBoardAction, type TaskBoardSchedulerSnapshot } from './protocol.ts'
 import { withoutAcceptanceAnomalies, type ExecutionVerification } from './core/verification.ts'
 import { DEFAULT_SESSION_PERMISSION, requiresPermissionConfirmation, type TaskPermission } from './core/handover.ts'
@@ -53,6 +53,12 @@ interface LedgerDocument {
   tasks: TaskRecord[]
   scheduler: PersistedScheduler
   recentRequests: PersistedRequest[]
+  /**
+   * Authoritative, bounded migration-commit records. They ride the SAME atomic
+   * ledger write as the migrated task fields; the per-receipt files are only a
+   * projection/export of these. Recovery keys on auditId + after-hashes.
+   */
+  migrationCommits: PathMigrationAudit[]
 }
 
 export interface LedgerState {
@@ -474,8 +480,8 @@ export class HostTaskLedger {
   readonly lockFile: string
   /** Small sidecar for the 30 s scheduler heartbeat (lastTickAt only). */
   readonly schedulerFile: string
-  /** Append-only audit receipts for the audited legacy-path migration. */
-  readonly auditFile: string
+  /** Durable per-receipt audit directory for the audited legacy-path migration. */
+  readonly auditDir: string
 
   /** Resolves the baseline the confirmation gate compares a binding against. */
   private readonly sessionDefault: () => TaskPermission
@@ -521,7 +527,7 @@ export class HostTaskLedger {
     this.file = join(dir, 'ledger-v2.json')
     this.lockFile = join(dir, 'ledger-v2.lock')
     this.schedulerFile = join(dir, 'scheduler-v2.json')
-    this.auditFile = join(dir, 'path-migration-audit.jsonl')
+    this.auditDir = join(dir, 'path-migration-audit')
     this.cleanStaleTemporaryFiles(dir)
     this.lockFd = this.acquireLock()
     try {
@@ -538,6 +544,9 @@ export class HostTaskLedger {
       // Persist a freshly generated ledger identity and any recovery error
       // immediately, even when there are no tasks to trigger a later action.
       this.commit(false)
+      // Resolve receipts left `pending` by a crash or a failed finalize against
+      // the revision that actually reached disk.
+      this.reconcilePendingMigrationAudits()
     } catch (error) {
       this.dispose()
       throw error
@@ -1073,28 +1082,23 @@ export class HostTaskLedger {
   }
 
   /**
-   * Append one migration receipt with the same write discipline as the ledger
-   * itself (0600, fsync, temp + rename): a crash never leaves a torn JSON line,
-   * and a receipt is only readable once it is complete.
+   * Write one receipt file (0600, fsync, temp + rename). The directory is the
+   * durable seam: a receipt exists in full or not at all, and a crash never
+   * leaves a torn JSON line behind.
    */
-  private appendMigrationAudit(receipt: PathMigrationAudit): void {
-    let existing = ''
-    try { existing = readFileSync(this.auditFile, 'utf8') } catch { existing = '' }
-    // Bound the sidecar: keep the newest 999 lines plus this receipt, so a
-    // repeated no-op cannot grow the file (or the rewrite cost) without limit.
-    const lines = existing.split('\n').filter(line => line.trim() !== '')
-    const retained = lines.slice(-999)
-    const payload = `${retained.length === 0 ? '' : `${retained.join('\n')}\n`}${JSON.stringify(receipt)}\n`
-    const tmp = `${this.auditFile}.tmp-${process.pid}`
+  private writeMigrationAudit(receipt: PathMigrationAudit): void {
+    mkdirSync(this.auditDir, { recursive: true })
+    const file = join(this.auditDir, `${receipt.auditId}.json`)
+    const tmp = `${file}.tmp-${process.pid}`
     let fd: number | undefined
     try {
       fd = openSync(tmp, 'w', 0o600)
-      writeFileSync(fd, payload, { encoding: 'utf8' })
+      writeFileSync(fd, `${JSON.stringify(receipt, null, 2)}\n`, { encoding: 'utf8' })
       fsyncSync(fd)
       closeSync(fd)
       fd = undefined
       try { chmodSync(tmp, 0o600) } catch { /* Windows ACLs own access */ }
-      renameSync(tmp, this.auditFile)
+      renameSync(tmp, file)
     } catch (error) {
       if (fd !== undefined) closeSync(fd)
       try { unlinkSync(tmp) } catch { /* best-effort temporary cleanup */ }
@@ -1102,15 +1106,85 @@ export class HostTaskLedger {
     }
   }
 
-  /** The newest `limit` audited migration receipts, oldest first. */
-  readMigrationAudit(limit = 20): PathMigrationAudit[] {
-    let text = ''
-    try { text = readFileSync(this.auditFile, 'utf8') } catch { return [] }
+  /** Read the durable receipts, oldest first; a damaged file is skipped. */
+  private readMigrationAuditFiles(): PathMigrationAudit[] {
+    let names: string[] = []
+    try { names = readdirSync(this.auditDir) } catch { return [] }
     const records: PathMigrationAudit[] = []
-    for (const line of text.split('\n')) {
-      if (line.trim() === '') continue
-      try { records.push(JSON.parse(line) as PathMigrationAudit) } catch { /* skip a damaged tail line */ }
+    for (const name of names) {
+      if (!name.endsWith('.json')) continue
+      try {
+        const parsed = JSON.parse(readFileSync(join(this.auditDir, name), 'utf8')) as PathMigrationAudit
+        if (parsed !== null && typeof parsed === 'object' && typeof parsed.auditId === 'string' && typeof parsed.status === 'string') records.push(parsed)
+      } catch { /* skip an unreadable/partial receipt */ }
     }
+    return records.sort((left, right) => left.appliedAt - right.appliedAt)
+  }
+
+  /**
+   * Resolve one pending receipt against the AUTHORITATIVE ledger record.
+   *
+   * Revision numbers are never proof: an unrelated later commit can raise the
+   * revision past a failed migration. A pending intent is committed only when
+   * the ledger holds a record with the same auditId AND the same per-field
+   * after-hashes; otherwise it is failed.
+   */
+  private resolvedAudit(receipt: PathMigrationAudit): PathMigrationAudit {
+    const committed = this.document.migrationCommits.find(candidate => candidate.auditId === receipt.auditId)
+    if (receipt.status === 'committed') {
+      // A projection may not claim a commit the authoritative ledger does not
+      // hold (or holds with different after-hashes).
+      if (committed !== undefined && migrationCommitMatches(receipt, committed)) return receipt
+      return {
+        ...receipt,
+        status: 'failed',
+        failure: committed === undefined
+          ? 'the ledger holds no migration commit for this audit id'
+          : 'the ledger commit does not match this audit id/after-hashes',
+        resolvedAt: this.now(),
+      }
+    }
+    if (receipt.status !== 'pending') return receipt
+    if (committed !== undefined && migrationCommitMatches(receipt, committed)) {
+      return { ...committed, status: 'committed', resolvedAt: this.now() }
+    }
+    return {
+      ...receipt,
+      status: 'failed',
+      failure: committed === undefined
+        ? 'the ledger holds no migration commit for this audit id'
+        : 'the ledger commit does not match this audit id/after-hashes',
+      resolvedAt: this.now(),
+    }
+  }
+
+  /**
+   * Boot/reconcile pass:
+   * 1. every ledger-side commit missing its projection file is exported;
+   * 2. every pending projection is resolved against the ledger record (exact
+   *    auditId + after-hashes), so a crash between commit and finalize, or a
+   *    failed intent that never committed, both end with a definitive receipt.
+   */
+  private reconcilePendingMigrationAudits(): void {
+    const files = new Map(this.readMigrationAuditFiles().map(receipt => [receipt.auditId, receipt]))
+    for (const committed of this.document.migrationCommits) {
+      if (files.has(committed.auditId)) continue
+      try { this.writeMigrationAudit({ ...committed, status: 'committed' }) } catch { /* projection write is retried by the next boot */ }
+    }
+    for (const receipt of files.values()) {
+      if (receipt.status !== 'pending') continue
+      try { this.writeMigrationAudit(this.resolvedAudit(receipt)) } catch { /* the pending receipt stays as evidence */ }
+    }
+  }
+
+  /** The newest `limit` receipts, oldest first; ledger commits are the authority. */
+  readMigrationAudit(limit = 20): PathMigrationAudit[] {
+    const byId = new Map(this.readMigrationAuditFiles().map(receipt => [receipt.auditId, receipt]))
+    for (const committed of this.document.migrationCommits) {
+      if (!byId.has(committed.auditId)) byId.set(committed.auditId, { ...committed, status: 'committed' })
+    }
+    const records = [...byId.values()].map(receipt => this.resolvedAudit(receipt))
+      .sort((left, right) => left.appliedAt - right.appliedAt)
     return records.slice(-Math.max(1, Math.min(Math.floor(limit), 100)))
   }
 
@@ -1121,6 +1195,10 @@ export class HostTaskLedger {
     let suppressCommit = false
     /** Written after a successful commit, so a failed save never claims a migration. */
     let pendingMigrationAudit: PathMigrationAudit | undefined
+    /** Pre-migration task array and revision, restored when the migration commit fails. */
+    let originalTasksForMigration: TaskRecord[] | undefined
+    let originalRevisionForMigration: number | undefined
+    let originalCommitsForMigration: PathMigrationAudit[] | undefined
     switch (action.kind) {
       case 'import': {
         const sources = new Set(this.document.scheduler.importedSources ?? [])
@@ -1368,9 +1446,10 @@ export class HostTaskLedger {
           ...(action.expected === undefined ? {} : { expected: action.expected }),
         })
         if (plan.entries.length === 0) {
-          // The card(s) already carry the canonical paths (or every requested
-          // card is ineligible): no document write, so no revision bump either.
-          this.appendMigrationAudit(legacyPathAudit(plan, {
+          // No document write and no revision bump; the receipt is the only
+          // durable record, and it is written before returning so a caller can
+          // never observe an unaudited no-op.
+          this.writeMigrationAudit(legacyPathAudit(plan, {
             auditId: crypto.randomUUID(),
             appliedAt: now,
             requestId,
@@ -1378,14 +1457,15 @@ export class HostTaskLedger {
             expectedRevision: action.expectedRevision,
             revisionBefore,
             revisionAfter: revisionBefore,
-            applied: false,
+            status: 'no-op',
             reason: 'no-legacy-paths',
           }))
           suppressCommit = true
           break
         }
-        this.document.tasks = applyLegacyPathMigration(this.document.tasks, plan)
-        pendingMigrationAudit = legacyPathAudit(plan, {
+        // Durable INTENT first: if the process dies after this point, the
+        // pending receipt plus the boot reconcile decide what really happened.
+        const pending = legacyPathAudit(plan, {
           auditId: crypto.randomUUID(),
           appliedAt: now,
           requestId,
@@ -1393,8 +1473,18 @@ export class HostTaskLedger {
           expectedRevision: action.expectedRevision,
           revisionBefore,
           revisionAfter: revisionBefore + 1,
-          applied: true,
+          status: 'pending',
         })
+        this.writeMigrationAudit(pending)
+        originalTasksForMigration = this.document.tasks
+        originalRevisionForMigration = this.document.revision
+        originalCommitsForMigration = this.document.migrationCommits
+        this.document.tasks = applyLegacyPathMigration(this.document.tasks, plan)
+        // The authoritative record rides the SAME atomic ledger write as the
+        // migrated fields; the per-receipt file is only its projection.
+        const committedRecord: PathMigrationAudit = { ...pending, status: 'committed' }
+        this.document.migrationCommits = [...this.document.migrationCommits, committedRecord].slice(-MIGRATION_COMMIT_LIMIT)
+        pendingMigrationAudit = pending
         break
       }
       default: {
@@ -1409,15 +1499,36 @@ export class HostTaskLedger {
     }
     // startRun committed the opened execution itself; committing again here
     // would bump the revision twice for one action.
-    if (!suppressCommit && (runs === undefined || runs.length === 0)) this.commit()
+    try {
+      if (!suppressCommit && (runs === undefined || runs.length === 0)) this.commit()
+    } catch (error) {
+      if (pendingMigrationAudit !== undefined) {
+        // The ledger never reached disk: restore the in-memory document and
+        // make the receipt say failed, so a card is never half-migrated and
+        // never silently unaudited.
+        this.document.tasks = originalTasksForMigration ?? this.document.tasks
+        this.document.revision = originalRevisionForMigration ?? this.document.revision
+        this.document.migrationCommits = originalCommitsForMigration ?? this.document.migrationCommits
+        try {
+          this.writeMigrationAudit({
+            ...pendingMigrationAudit,
+            status: 'failed',
+            failure: error instanceof Error ? error.message : String(error),
+            resolvedAt: this.now(),
+          })
+        } catch { /* the pending receipt stays as failure evidence */ }
+      }
+      throw error
+    }
     if (pendingMigrationAudit !== undefined) {
-      try {
-        this.appendMigrationAudit(pendingMigrationAudit)
-      } catch (error) {
-        // The ledger write already succeeded; say so instead of reporting a
-        // failed migration. The caller re-runs preview to obtain the new
-        // revision and can write the receipt again only from the audit source.
-        throw new Error(`migration committed at revision ${pendingMigrationAudit.revisionAfter} but the audit receipt could not be written: ${error instanceof Error ? error.message : String(error)}`)
+      // Finalize after the ledger commit, projecting the AUTHORITATIVE record.
+      // A failure here must not report the committed migration as failed: the
+      // pending file remains, and boot/read resolve it from the ledger record.
+      const committed = this.document.migrationCommits.find(candidate => candidate.auditId === pendingMigrationAudit.auditId)
+      if (committed !== undefined) {
+        try {
+          this.writeMigrationAudit({ ...committed, status: 'committed', resolvedAt: this.now() })
+        } catch { /* pending projection; ledger record is the recovery source */ }
       }
     }
     return { state: this.state(), ...(runs === undefined ? {} : { runs }) }
@@ -1879,6 +1990,9 @@ export class HostTaskLedger {
         ...(invalidScheduleIds.length > 0 ? { error: `invalid cron disabled for task(s): ${invalidScheduleIds.join(', ')}` } : {}),
         ...(Array.isArray(parsed.scheduler?.importedSources) ? { importedSources: parsed.scheduler.importedSources.filter(x => typeof x === 'string') } : {}),
       },
+      migrationCommits: Array.isArray(parsed.migrationCommits)
+        ? parsed.migrationCommits.filter(isPathMigrationAudit).slice(-MIGRATION_COMMIT_LIMIT)
+        : [],
       recentRequests: Array.isArray(parsed.recentRequests)
         ? parsed.recentRequests.flatMap((entry) => {
             if (typeof entry !== 'object' || entry === null) return []
@@ -1901,6 +2015,7 @@ export class HostTaskLedger {
       tasks: [],
       scheduler: { timeZone: timeZone(), ledgerId: crypto.randomUUID(), ...(existed ? { error: `corrupt ledger was quarantined: ${error instanceof Error ? error.message : String(error)}` } : {}) },
       recentRequests: [],
+      migrationCommits: [],
     }
   }
 
