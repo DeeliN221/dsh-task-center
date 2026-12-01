@@ -20,7 +20,7 @@ function load(react=React,extras={},options={}) {
     return materialized.get(id);
   };
   resolve=id=>id==='react'?react
-    :id==='@deepseek-ai/dsh-client-ui-primitives'?{writeClipboard:async()=>true}
+    :id==='@deepseek-ai/dsh-client-ui-primitives'?{writeClipboard:async()=>true,MarkdownText:({text})=>React.createElement('div',{className:'md-stub'},text),MarkdownDelegateProvider:({children})=>children}
     :id===BOARD_MODULE?(board==='throw'?(()=>{throw new Error('board module unavailable')})():board)
     :materialize(id);
   const window={__ModuleLoader__:{load:entry=>factories.set(entry.id,entry.factory)},localStorage:{getItem:()=>null,setItem(){}},crypto:{randomUUID:()=> 'request-1'}};
@@ -43,7 +43,7 @@ test('built unified module uses exact paged panel routes and preserves native AP
   assert.match(source,/\/api\/task-board\/state/);assert.match(source,/\/plugins\/dsh-cron\/state/);
   for(const operation of ['follow_up','notification_retry','create','prompt','cancel','history','update','run','enable','disable'])assert.match(source,new RegExp(`['\"]${operation}['\"]`),operation);
 });
-test('single scroll puts the task list first and demotes devices, scripts and records',()=>{
+test('single scroll keeps tasks first and moves scheduled work into its own view',()=>{
   const {api}=load();
   for(const locale of ['en','zh-CN']) {
     const html=renderToStaticMarkup(React.createElement(api.Page,{ctx:context(locale)}));
@@ -51,8 +51,10 @@ test('single scroll puts the task list first and demotes devices, scripts and re
     assert.ok(html.includes(translate(locale,'打开任务看板')));
     assert.match(html,/data-dsh-task-center="1"/);
     assert.doesNotMatch(html,/role="tablist"/);
+    assert.ok(html.includes(translate(locale,'任务')));
+    assert.ok(html.includes(translate(locale,'定时任务')));
     const heading='<h2>'+translate(locale,'任务')+'</h2>';
-    const order=[heading,translate(locale,'设备与会话'),translate(locale,'定时脚本'),translate(locale,'通知与记录')].map(text=>html.indexOf(text));
+    const order=[heading,translate(locale,'设备与会话'),translate(locale,'通知与记录')].map(text=>html.indexOf(text));
     for(const index of order)assert.ok(index>=0,JSON.stringify(order));
     for(let i=1;i<order.length;i++)assert.ok(order[i-1]<order[i],'section order');
     // Demoted sections mount lazily: closed <details> render no polling UI.
@@ -170,6 +172,32 @@ test('all static Chinese UI text has English keys, plus dynamic templates',()=>{
   for(const [key,value] of Object.entries(english)){assert.ok(value);assert.doesNotMatch(value,/[\u4e00-\u9fff]/,key);}
   assert.equal(translate('en','第 {0} / {1} 页 · 共 {2} 条',[2,10,100]),'Page 2 of 10 · 100 records');
 });
+
+test('scheduled cards derive cadence, next run and last result',()=>{
+  const {api}=load();
+  api.setLocale('zh');
+  const now=Date.now();
+  const daily={tags:[{name:'定时'}],schedule:{enabled:true,cron:'0 8 * * *',nextRunAt:now+3600000}};
+  const weekly={tags:[],schedule:{enabled:true,cron:'0 4 * * 6',nextRunAt:now+3600000}};
+  const monthly={tags:[],schedule:{enabled:true,cron:'0 4 1 * *',nextRunAt:now+3600000}};
+  const monitor={tags:[{name:'silent-monitor'}],schedule:{enabled:true,cron:'0 1 * * *',nextRunAt:now+3600000}};
+  assert.equal(api.schedCadence(daily),'daily');
+  assert.equal(api.schedCadence(weekly),'weekly');
+  assert.equal(api.schedCadence(monthly),'monthly');
+  assert.equal(api.schedCadence(monitor),'monitor');
+  const task={id:'t1',title:'学习：每日研究资讯',status:'todo',reuseSession:true,schedule:daily.schedule,
+    executions:[{id:'e1',startedAt:now-7200000,endedAt:now-3600000,result:'succeeded',summary:{text:'[SILENT]',seq:5},sessionId:'session-11111111-1111-1111-1111-111111111111'}]};
+  assert.equal(api.schedState(task).key,'silent');
+  assert.ok(api.schedNextLabel(task).length>0);
+  const html=renderToStaticMarkup(React.createElement(api.SchedRow,{ctx:{},task,open:true,onToggle(){},onChanged(){}}));
+  assert.ok(html.includes('明天') || html.includes('今天') || html.includes('后天'));
+  assert.ok(html.includes('静默'));
+  assert.ok(html.includes('复用'));
+  assert.ok(html.includes('静默'));
+  const paused={...task,schedule:{...daily.schedule,enabled:false}};
+  assert.equal(api.schedState(paused).key,'paused');
+});
+
 test('cron validation remains strict after removing the continuation dock',()=>{
   const {api}=load();
   const job=api.jobInput({id:'test',title:'Test',command:'[\"python3\",\"script.py\"]',cron:'0 9 * * *',timeZone:'Asia/Shanghai',timeoutSeconds:'600',cwd:'/tmp',enabled:false},false);
