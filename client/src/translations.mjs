@@ -34,6 +34,21 @@ export const english = {
 '已新建会话并预填续聊指令（未发送）。':'Created a session with a continuation draft (not sent).','新建会话并预填续聊指令，不会自动发送':'Create a session with a continuation draft; it will not be sent automatically','新建会话继续':'Continue in a new session','任务中心':'Task center','AI 任务、设备执行和定时脚本':'AI tasks, device execution and scheduled scripts','返回对话':'Back to conversation',
 '请求失败（HTTP {0}）':'Request failed (HTTP {0})','第 {0} / {1} 页 · 共 {2} 条':'Page {0} of {1} · {2} records','{0} 个会话':'{0} sessions','回报到当前主管会话：{0}':'Report to the current supervisor session: {0}','追加要求：{0}':'Follow-up: {0}','自动跟踪：{0} · 用户推送：{1}':'Automatic tracking: {0} · User push: {1}','下次：{0}':'Next: {0}','上次：{0}':'Last: {0}','退出码 {0}':'Exit code {0}','新建会话失败：{0}':'Unable to create a session: {0}','此页暂时无法显示：{0}':'This page is unavailable: {0}'
 };
+
+// scheduled view (2026-11-30)
+Object.assign(english, {
+'定时任务':'Scheduled tasks','视图':'View','日更':'Daily','周更':'Weekly','月更':'Monthly','监测':'Monitor','自定义':'Custom',
+'已暂停调度':'Schedule paused','未排期':'Not scheduled','今天':'Today','明天':'Tomorrow','后天':'In two days',
+'上次失败':'Last run failed','上次静默':'Last run silent','上次成功':'Last run succeeded','未跑过':'Never run',
+'暂停':'Pause','暂停调度':'Pause schedule','启用调度':'Enable schedule','查看全文':'View full text','查看':'View','静默':'Silent',
+'立即运行':'Run now','确认运行':'Confirm run','复用一个会话':'Reuse one session','每轮独立会话':'Fresh session each run',
+'一次性计划':'One-shot schedule','cron：{0}':'cron: {0}','正在读取本轮结果…':'Loading this run’s result…',
+'本轮没有可读文本。':'No readable text for this run.','还没有执行记录。':'No executions yet.','打开会话':'Open session',
+'复制':'Copy','已复制':'Copied','脚注':'Footnotes','今天还会跑':'Later today','{0} 项':'{0} items',
+'{0} 个计划 · {1} 个暂停':'{0} schedules · {1} paused','按周期筛选':'Filter by cadence','全部':'All',
+'成功':'Succeeded','无文本':'No text','不影响调度':'Does not affect scheduling','等待':'Waiting','会话由策略引擎管理（复用/轮换）':'Session policy managed by the scheduler (reuse/rotate)','本轮没有新增内容（[SILENT]），按策略已归档。':'No new content this run ([SILENT]); archived by policy.','立即运行这个任务？':'Run this task now?','会消耗模型额度；跑完后结果回到这里，不会新建侧栏会话。':'This uses model quota. The result returns here; no new sidebar session is created.','还没有定时任务。':'No scheduled tasks yet.','本轮结果全文':'Full result text','已提交运行请求':'Run requested','已启用调度':'Schedule enabled','没有已暂停的计划':'No paused schedules','当前筛选没有计划':'No schedules match this filter','{0}：自动调度':'{0}: automatic schedule','完整结果读取失败（{0}），以下是摘要。':'Could not load the full result ({0}); showing the summary.','已逾期':'Overdue','调度已结束':'Schedule ended','已结束':'Ended','已暂停后续调度；当前这轮仍会继续。':'Future runs paused; this run continues.','已跳过':'Skipped','计划已结束':'Schedule ended','上次触发被跳过':'Last trigger was skipped','当前这轮仍在运行':'This run is still running','执行失败：{0}':'Run failed: {0}','摘要已截断，仅显示后 {0} 字。':'Summary truncated; showing the last {0} characters.','下次 {0}':'Next {0}','调度错误：{0}':'Scheduler error: {0}','筛选任务':'Filter tasks','包含文字':'Include text','排除文字':'Exclude text','标签':'Labels','应用':'Apply','清除':'Clear','包含':'Include','排除':'Exclude','不筛选':'No filter','没有符合筛选条件的任务':'No tasks match the filter.','没有标签':'No labels','点击标签切换：包含 / 排除 / 不筛选':'Click a label to cycle include / exclude / off.','按标签筛选':'Filter by label','复用':'Reuse','独立':'Independent','策略':'Policy','跳过':'Skipped','全文':'Full text','{0} 个计划{1}':'{0} schedules{1}',
+});
+
 export const dictionaries={zh:Object.fromEntries(Object.keys(english).map(key=>[key,key])),en:english};
 export function translate(locale,key,values=[]) {
   const value=(String(locale).toLowerCase().startsWith('zh')?dictionaries.zh:english)[key]??key;

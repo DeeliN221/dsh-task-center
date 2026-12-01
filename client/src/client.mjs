@@ -354,10 +354,11 @@ window.__ModuleLoader__.load({
     'use strict';
     const React = require('react');
     const h = React.createElement;
+    const { MarkdownText, MarkdownDelegateProvider } = require('@deepseek-ai/dsh-client-ui-primitives');
     let activeLocale='en';
     function tr(key,...values) {
       if(Array.isArray(key)) return translate(activeLocale,key.reduce((text,part,i)=>text+(i?'{'+(i-1)+'}':'')+part,''),values);
-      return translate(activeLocale,key);
+      return translate(activeLocale,key,values);
     }
     const PANEL = 'dsh-task-center';
     const API = '/plugins/dsh-task-center/action';
@@ -388,7 +389,7 @@ window.__ModuleLoader__.load({
 
     const CSS = `
       .dtc{--tc-bg:var(--dsw-alias-background-primary,var(--color-bg-primary,Canvas));--tc-card:var(--dsw-alias-background-secondary,var(--color-bg-secondary,Canvas));--tc-fg:var(--dsw-alias-label-primary,var(--color-text-primary,CanvasText));--tc-muted:var(--dsw-alias-label-secondary,var(--color-text-secondary,GrayText));--tc-border:var(--dsw-alias-border-l2,color-mix(in srgb,currentColor 18%,transparent));--tc-success:light-dark(#18703b,#80d5a0);--tc-active:light-dark(#175cbb,#8bbaff);--tc-wait:light-dark(#885500,#edc36c);--tc-danger:light-dark(#b32630,#ff9ba3);--tc-neutral:var(--tc-muted);color:var(--tc-fg);background:var(--tc-bg);height:100%;min-height:0;overflow:auto;padding:20px;box-sizing:border-box;font-size:14px;line-height:1.5;container-type:inline-size}
-      .dtc *{box-sizing:border-box}.dtc button{max-width:100%;overflow-wrap:anywhere}.dtc .dtc-actions,.dtc .dtc-row{min-width:0}.dtc select{max-width:100%}.dtc pre{max-width:100%}.dtc h1{font-size:20px;margin:0}.dtc h2{font-size:16px;margin:0}.dtc h3{font-size:14px;margin:0}.dtc p{margin:8px 0}.dtc-head,.dtc-row,.dtc-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.dtc-head{justify-content:space-between;margin-bottom:12px}.dtc-muted{color:var(--tc-muted);font-size:12px}.dtc button,.dtc input,.dtc textarea,.dtc select{font:inherit;color:inherit}.dtc button{min-height:36px;padding:6px 10px;background:transparent;border:1px solid var(--tc-border);border-radius:6px;cursor:pointer}.dtc button:hover:not(:disabled){background:color-mix(in srgb,currentColor 7%,transparent)}.dtc button:disabled{opacity:.45;cursor:not-allowed}.dtc button[aria-pressed=true]{color:var(--tc-active);border-color:currentColor;background:color-mix(in srgb,var(--tc-active) 9%,transparent)}.dtc .dtc-primary{background:var(--dsw-alias-interactive-primary,Highlight);color:var(--dsw-alias-label-on-primary,HighlightText);border-color:transparent;font-weight:600}.dtc :focus-visible{outline:2px solid var(--tc-active);outline-offset:2px}.dtc-tabs{display:flex;gap:4px;border-bottom:1px solid var(--tc-border);padding-bottom:10px;margin-bottom:16px}.dtc-tabs button{border-color:transparent}.dtc-tabs button[aria-selected=true]{color:var(--tc-active);border-color:color-mix(in srgb,var(--tc-active) 40%,transparent);background:color-mix(in srgb,var(--tc-active) 10%,transparent);font-weight:650}.dtc-card{border:1px solid var(--tc-border);border-radius:8px;padding:14px;margin:0 0 12px;background:var(--tc-card);min-width:0}.dtc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px}.dtc-grid>.dtc-card{margin-bottom:0}.dtc-grid:has(>.dtc-card){margin-bottom:12px}.dtc-card .dtc-grid{margin:12px 0}.dtc-field{display:flex;flex-direction:column;gap:4px;min-width:0}.dtc-field>span{font-size:12px;color:var(--tc-muted)}.dtc-field input,.dtc-field textarea,.dtc-field select,.dtc-head>select{width:100%;padding:8px 10px;background:var(--tc-bg);border:1px solid var(--tc-border);border-radius:6px;min-height:38px}.dtc-head>select{width:auto;max-width:100%}.dtc-field textarea{min-height:96px;resize:vertical}.dtc-wide{grid-column:1/-1}.dtc-note{color:var(--tc-success);padding:8px 10px;border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-left:3px solid currentColor;border-radius:6px;background:color-mix(in srgb,currentColor 5%,transparent);overflow-wrap:anywhere;margin:10px 0}.dtc-error{color:var(--tc-danger)}.dtc-badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:550;padding:2px 8px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:5px;background:color-mix(in srgb,currentColor 9%,transparent);white-space:nowrap;color:var(--tc-neutral)}.dtc-badge[data-tone=success]{color:var(--tc-success)}.dtc-badge[data-tone=active]{color:var(--tc-active)}.dtc-badge[data-tone=wait]{color:var(--tc-wait)}.dtc-badge[data-tone=danger]{color:var(--tc-danger)}.dtc-table-wrap{overflow-x:auto;margin-bottom:16px}.dtc table{width:100%;border-collapse:collapse}.dtc th,.dtc td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--tc-border);vertical-align:top;overflow-wrap:anywhere}.dtc th{font-size:12px;color:var(--tc-muted);font-weight:500}.dtc td:first-child{min-width:120px}.dtc td .dtc-actions{gap:6px}.dtc td button{min-height:32px;font-size:12px;padding:5px 8px}.dtc pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;font-size:12px;padding:10px;border-radius:6px;background:color-mix(in srgb,currentColor 5%,transparent)}.dtc details{margin:8px 0}.dtc summary{cursor:pointer;font-size:12px;color:var(--tc-muted)}.dtc summary:hover{color:var(--tc-fg)}.dtc-empty{padding:24px;text-align:center;color:var(--tc-muted)}.dtc-identifiers{font-size:12px;overflow-wrap:anywhere}.dtc-dock{display:flex;flex-direction:column;align-items:center;gap:4px;padding:0 12px 6px}.dtc-dock button{font:inherit;font-size:13px;padding:4px 14px;border-radius:6px;color:var(--dsw-alias-label-secondary,inherit);background:transparent;border:1px solid var(--dsw-alias-border-l2,currentColor);cursor:pointer}.dtc-dock small{color:var(--dsw-alias-label-secondary,inherit)}
+      .dtc *{box-sizing:border-box}.dtc button{max-width:100%;overflow-wrap:anywhere}.dtc .dtc-actions,.dtc .dtc-row{min-width:0}.dtc select{max-width:100%}.dtc pre{max-width:100%}.dtc h1{font-size:20px;margin:0}.dtc h2{font-size:16px;margin:0}.dtc h3{font-size:14px;margin:0}.dtc p{margin:8px 0}.dtc-head,.dtc-row,.dtc-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.dtc-head{justify-content:space-between;margin-bottom:12px}.dtc-muted{color:var(--tc-muted);font-size:12px}.dtc button,.dtc input,.dtc textarea,.dtc select{font:inherit;color:inherit}.dtc button{min-height:36px;padding:6px 10px;background:transparent;border:1px solid var(--tc-border);border-radius:6px;cursor:pointer}.dtc button:hover:not(:disabled){background:color-mix(in srgb,currentColor 7%,transparent)}.dtc button:disabled{opacity:.45;cursor:not-allowed}.dtc button[aria-pressed=true]{color:var(--tc-active);border-color:currentColor;background:color-mix(in srgb,var(--tc-active) 9%,transparent)}.dtc .dtc-primary{background:var(--dsw-alias-interactive-primary,Highlight);color:var(--dsw-alias-label-on-primary,HighlightText);border-color:transparent;font-weight:600}.dtc :focus-visible{outline:2px solid var(--tc-active);outline-offset:2px}.dtc-tabs{display:flex;gap:4px;border-bottom:1px solid var(--tc-border);padding-bottom:10px;margin-bottom:16px}.dtc-tabs button{border-color:transparent}.dtc-tabs button[aria-selected=true]{color:var(--tc-active);border-color:color-mix(in srgb,var(--tc-active) 40%,transparent);background:color-mix(in srgb,var(--tc-active) 10%,transparent);font-weight:650}.dtc-card{border:1px solid var(--tc-border);border-radius:8px;padding:14px;margin:0 0 12px;background:var(--tc-card);min-width:0}.dtc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px}.dtc-grid>.dtc-card{margin-bottom:0}.dtc-grid:has(>.dtc-card){margin-bottom:12px}.dtc-card .dtc-grid{margin:12px 0}.dtc-field{display:flex;flex-direction:column;gap:4px;min-width:0}.dtc-field>span{font-size:12px;color:var(--tc-muted)}.dtc-field input,.dtc-field textarea,.dtc-field select,.dtc-head>select{width:100%;padding:8px 10px;background:var(--tc-bg);border:1px solid var(--tc-border);border-radius:6px;min-height:38px}.dtc-head>select{width:auto;max-width:100%}.dtc-field textarea{min-height:96px;resize:vertical}.dtc-wide{grid-column:1/-1}.dtc-note{color:var(--tc-success);padding:8px 10px;border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-left:3px solid currentColor;border-radius:6px;background:color-mix(in srgb,currentColor 5%,transparent);overflow-wrap:anywhere;margin:10px 0}.dtc-error{color:var(--tc-danger)}.dtc-badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:550;padding:2px 8px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:5px;background:color-mix(in srgb,currentColor 9%,transparent);white-space:nowrap;color:var(--tc-neutral)}.dtc-badge[data-tone=success]{color:var(--tc-success)}.dtc-badge[data-tone=active]{color:var(--tc-active)}.dtc-badge[data-tone=wait]{color:var(--tc-wait)}.dtc-badge[data-tone=danger]{color:var(--tc-danger)}.dtc-table-wrap{overflow-x:auto;margin-bottom:16px}.dtc table{width:100%;border-collapse:collapse}.dtc-table-wrap th,.dtc-table-wrap td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--tc-border);vertical-align:top;overflow-wrap:anywhere}.dtc-table-wrap th{font-size:12px;color:var(--tc-muted);font-weight:500}.dtc-table-wrap td:first-child{min-width:120px}.dtc-table-wrap td .dtc-actions{gap:6px}.dtc-table-wrap td button{min-height:32px;font-size:12px;padding:5px 8px}.dtc pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;font-size:12px;padding:10px;border-radius:6px;background:color-mix(in srgb,currentColor 5%,transparent)}.dtc details{margin:8px 0}.dtc summary{cursor:pointer;font-size:12px;color:var(--tc-muted)}.dtc summary:hover{color:var(--tc-fg)}.dtc-empty{padding:24px;text-align:center;color:var(--tc-muted)}.dtc-identifiers{font-size:12px;overflow-wrap:anywhere}.dtc-dock{display:flex;flex-direction:column;align-items:center;gap:4px;padding:0 12px 6px}.dtc-dock button{font:inherit;font-size:13px;padding:4px 14px;border-radius:6px;color:var(--dsw-alias-label-secondary,inherit);background:transparent;border:1px solid var(--dsw-alias-border-l2,currentColor);cursor:pointer}.dtc-dock small{color:var(--dsw-alias-label-secondary,inherit)}
       .dtc-section{margin-top:18px}
       .dtc-tasks{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
       .dtc-task{border:1px solid var(--tc-border);border-left:3px solid var(--tc-border);border-radius:8px;background:var(--tc-card);min-width:0}
@@ -433,7 +434,153 @@ window.__ModuleLoader__.load({
       .dtc-details{border:1px solid var(--tc-border);border-radius:8px;padding:10px 12px;background:var(--tc-card);min-width:0}
       .dtc-details summary{cursor:pointer;font-weight:600}
       .dtc-details[open] summary{margin-bottom:10px}
-      @container(max-width:600px){.dtc-head{align-items:flex-start}.dtc table,.dtc tbody,.dtc tr,.dtc td{display:block}.dtc thead{display:none}.dtc tr{padding:10px 0;border-bottom:1px solid var(--tc-border)}.dtc td{border:0;padding:4px 0}.dtc td:before{content:attr(data-label) '：';color:var(--tc-muted);font-size:12px}.dtc td>.dtc-actions{margin-top:4px}.dtc-tabs button{flex:1;padding:8px 4px}.dtc-card{padding:12px}.dtc-grid{grid-template-columns:1fr}.dtc-actions{gap:6px}.dtc td:first-child{min-width:0}}
+      .dtc-views{display:flex;gap:18px;margin:8px 0 0;border-bottom:1px solid var(--tc-border)}
+      .dtc .dtc-views button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;min-height:32px;padding:5px 0 7px;font-size:12.5px;color:var(--tc-muted)}
+      .dtc .dtc-views button[aria-pressed=true]{color:var(--tc-active);border-bottom-color:var(--tc-active);background:none;font-weight:600}
+      .dtc-sched{margin-top:10px}
+      .dtc-sched-filters{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none;flex-wrap:nowrap}
+      .dtc-sched-filters::-webkit-scrollbar{display:none}
+      .dtc-sched-filters button{flex:none;white-space:nowrap;font-size:11px;padding:3px 6px;min-height:26px}
+      .dtc-agenda{list-style:none;margin:8px 0 4px;padding:0}
+      .dtc-agenda li{border-top:1px solid var(--tc-border)}
+      .dtc-agenda li:last-child{border-bottom:1px solid var(--tc-border)}
+      .dtc-agenda button{display:grid;grid-template-columns:44px 10px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;min-height:32px;padding:4px 4px;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left}
+      .dtc-agenda button:hover{background:color-mix(in srgb,currentColor 6%,transparent)}
+      .dtc-agenda time{font-size:11px;color:var(--tc-muted);font-variant-numeric:tabular-nums;text-align:right}
+      .dtc-agenda .t{font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+      .dtc-agenda .s{font-size:11px;color:var(--tc-muted);white-space:nowrap}
+      .dtc-sched-group{border-top:1px solid var(--tc-border)}
+      .dtc-sched-group:last-of-type{border-bottom:1px solid var(--tc-border)}
+      .dtc-sched-group>summary{display:flex;align-items:center;gap:7px;padding:8px 2px;cursor:pointer;list-style:none;font-size:12px}
+      .dtc-sched-group>summary::before{content:'';width:0;height:0;border-left:5px solid currentColor;border-top:4px solid transparent;border-bottom:4px solid transparent;opacity:.55;transition:transform .15s ease}
+      .dtc-sched-group[open]>summary::before{transform:rotate(90deg)}
+      .dtc-sched-group>summary::-webkit-details-marker{display:none}
+      .dtc-sched-group>summary:hover{background:color-mix(in srgb,currentColor 5%,transparent)}
+      .dtc-sched-group>summary .nm{font-weight:600}
+      .dtc-sched-group>summary .n{font-size:10.5px;color:var(--tc-muted);background:color-mix(in srgb,currentColor 8%,transparent);border-radius:999px;padding:0 6px}
+      .dtc-sched-group>summary .note{margin-left:auto;font-size:10.5px;color:var(--tc-muted);font-variant-numeric:tabular-nums}
+      .dtc-sched-list{list-style:none;margin:0;padding:0}
+      .dtc-sched-row{border-top:1px solid color-mix(in srgb,var(--tc-border) 70%,transparent)}
+      .dtc-sched-row[data-open=true]{background:color-mix(in srgb,currentColor 3%,transparent);border-radius:8px}
+      .dtc-sched-line{display:grid;grid-template-columns:16px 10px minmax(0,1fr) auto auto auto;align-items:center;gap:6px;padding:6px 2px}
+      .dtc-sched-line button{border:0;background:transparent;min-height:0;padding:2px 4px;border-radius:5px}
+      .dtc-sched-line button:hover{background:color-mix(in srgb,currentColor 7%,transparent)}
+      .dtc .dtc-sched-title{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px;font-weight:600;line-height:1.4;color:var(--tc-fg);text-align:left;border:0;background:transparent;padding:0;min-height:0}
+      .dtc .dtc-sched-meta{font-size:12px;color:var(--tc-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+      .dtc .dtc-sched-meta[data-tone=danger]{color:var(--tc-danger)}
+      .dtc .dtc-sched-meta[data-tone=success]{color:var(--tc-success)}
+      .dtc-sched-badge{font-size:10px;line-height:1;padding:3px 5px;border-radius:5px;border:1px solid var(--tc-border);color:var(--tc-muted);white-space:nowrap}
+      .dtc-sched-toggle{font-size:10.5px;color:var(--tc-muted);white-space:nowrap}
+      .dtc-sched-body{padding:4px 10px 12px 26px}
+      .dtc-sched-reply{font-size:12px;color:var(--tc-fg);border-left:1px solid var(--tc-border);padding-left:10px;margin:4px 0 8px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;line-height:1.55}
+      .dtc-sched-execs{list-style:none;margin:6px 0;padding:0}
+      .dtc-sched-execs li{display:block;font-size:11px}
+      .dtc .dtc-exec-open{display:grid;grid-template-columns:104px 10px minmax(0,1fr) auto;align-items:center;gap:6px;width:100%;padding:4px 2px;border:0;background:transparent;color:inherit;font:inherit;font-size:11px;text-align:left;min-height:0;border-radius:6px;cursor:pointer}
+      .dtc-sched-execs li:hover,.dtc .dtc-exec-open:hover{background:color-mix(in srgb,currentColor 4%,transparent)}
+      .dtc-sched-execs time{color:var(--tc-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+      .dtc-sched-execs .w{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+      .dtc-sched-execs .vw{font-size:11px;color:var(--tc-muted);cursor:pointer;white-space:nowrap}
+      .dtc .dtc-exec-open:hover .vw{color:var(--tc-active)}
+      .dtc-sched-strategy{font-size:11px;color:var(--tc-muted);margin:6px 0}
+
+      .dtc-schedbar{display:flex;align-items:center;gap:8px;margin:10px 0 6px}
+      .dtc-schedcount{font:11px/1.4 var(--mono,ui-monospace,monospace);color:var(--tc-muted);font-variant-numeric:tabular-nums}
+      .dtc-spacer{flex:1}
+      .dtc .dtc-iconbtn{width:28px;height:28px;min-height:28px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--tc-muted);display:inline-grid;place-items:center;cursor:pointer}
+      .dtc .dtc-iconbtn:hover{background:color-mix(in srgb,currentColor 9%,transparent);color:var(--tc-fg)}
+      .dtc .dtc-iconbtn:disabled{opacity:.4;cursor:not-allowed}
+      .dtc-schedfilters{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--tc-border);margin:0 0 6px;scrollbar-width:none}
+      .dtc-schedfilters::-webkit-scrollbar{display:none}
+      .dtc .dtc-schedfilter{appearance:none;border:0;background:none;min-height:32px;padding:5px 8px 7px;font-size:12px;color:var(--tc-muted);border-bottom:2px solid transparent;border-radius:0;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+      .dtc .dtc-schedfilter:hover{color:var(--tc-fg)}
+      .dtc .dtc-schedfilter[aria-pressed=true]{color:var(--tc-active);border:0;border-bottom:2px solid var(--tc-active);background:transparent}
+      .dtc .dtc-schedfilter .n{font:10px/1 var(--mono,ui-monospace,monospace);font-variant-numeric:tabular-nums;opacity:.65}
+      .dtc-agenda{list-style:none;margin:4px 0 8px;padding:0}
+      .dtc-agenda li{border-top:1px solid color-mix(in srgb,var(--tc-border) 65%,transparent)}
+      .dtc-agenda li:last-child{border-bottom:1px solid color-mix(in srgb,var(--tc-border) 65%,transparent)}
+      .dtc .dtc-agenda button{display:grid;grid-template-columns:42px 9px minmax(0,1fr) 14px;align-items:center;gap:8px;width:100%;min-height:32px;padding:5px 2px;border:0;border-radius:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+      .dtc .dtc-agenda button:hover{background:color-mix(in srgb,currentColor 5%,transparent)}
+      .dtc-agenda time{font:10.5px/1 var(--mono,ui-monospace,monospace);color:var(--tc-muted);text-align:right;font-variant-numeric:tabular-nums}
+      .dtc-agenda .t{font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+      .dtc-agenda svg{color:var(--tc-muted)}
+      .dtc .dtc-sgroup>summary{display:flex;align-items:center;gap:8px;padding:7px 2px;list-style:none;font-size:12px;color:var(--tc-muted);border-top:1px solid color-mix(in srgb,var(--tc-border) 65%,transparent);cursor:pointer}
+      .dtc .dtc-sgroup>summary::-webkit-details-marker{display:none}
+      .dtc .dtc-sgroup>summary .nm{font-weight:600;color:var(--tc-fg)}
+      .dtc .dtc-sgroup>summary .n{font:10px/1 var(--mono,ui-monospace,monospace);font-variant-numeric:tabular-nums;margin-left:2px}
+      .dtc .dtc-sgroup>summary .chev{margin-left:auto;transition:transform .15s ease}
+      .dtc .dtc-sgroup[open]>summary .chev{transform:rotate(90deg)}
+      .dtc-sched-list{list-style:none;margin:0;padding:0}
+      .dtc .dtc-sched-line{display:grid;grid-template-columns:9px minmax(0,1fr) auto 28px;align-items:center;gap:8px;padding:7px 2px;min-height:38px;border-radius:6px}
+      .dtc .dtc-sched-line:hover{background:color-mix(in srgb,currentColor 4%,transparent)}
+      .dtc .dtc-sched-title{font-size:13px;font-weight:600;line-height:1.4;color:var(--tc-fg);min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left;border:0;background:transparent;padding:0;min-height:0;cursor:pointer}
+      .dtc .dtc-sched-meta{font:10.5px/1 var(--mono,ui-monospace,monospace);color:var(--tc-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+      .dtc .dtc-sched-meta[data-tone=danger]{color:var(--tc-danger)}
+      .dtc .dtc-sched-power{width:28px;height:28px;color:var(--tc-muted)}
+      .dtc-sched-flag{display:inline-flex;align-items:center;vertical-align:-2px;margin-left:3px;color:var(--tc-muted)}
+      .dtc .dtc-sched-power[data-enabled=true]{color:var(--tc-muted)}
+      .dtc .dtc-sched-power:hover{color:var(--tc-fg)}
+      .dtc-sched-body{padding:2px 2px 10px 25px}
+      .dtc-sched-reply{font-size:12px;line-height:1.55;color:var(--tc-fg);border-left:1px solid var(--tc-border);padding-left:10px;margin:2px 0 8px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+      .dtc-sched-actions{display:flex;align-items:center;gap:2px;margin:0 0 6px}
+      .dtc .dtc-textbtn{border:0;background:none;padding:4px 6px;font:inherit;font-size:11px;color:var(--tc-active);cursor:pointer;border-radius:5px}
+      .dtc .dtc-textbtn:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
+      .dtc-sched-execs{list-style:none;margin:2px 0;padding:0}
+      .dtc-sched-execs li{display:block}
+      .dtc .dtc-exec-open{display:grid;grid-template-columns:92px 9px minmax(0,1fr) 14px;align-items:center;gap:6px;width:100%;padding:4px 2px;border:0;background:transparent;color:inherit;font:inherit;font-size:11px;text-align:left;min-height:0;border-radius:5px;cursor:pointer}
+      .dtc .dtc-exec-open:hover{background:color-mix(in srgb,currentColor 5%,transparent)}
+      .dtc-sched-execs time{font:10px/1 var(--mono,ui-monospace,monospace);color:var(--tc-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+      .dtc-sched-execs .w{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+      .dtc-sched-execs svg{color:var(--tc-muted)}
+      .dtc-sched-strategy{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0}
+      .dtc-sched-chip{display:inline-flex;align-items:center;gap:4px;font:10.5px/1 var(--mono,ui-monospace,monospace);color:var(--tc-muted);border:1px solid color-mix(in srgb,var(--tc-border) 80%,transparent);border-radius:5px;padding:3px 5px;white-space:nowrap}
+      .dtc-sched-chip svg{color:var(--tc-muted)}
+      .dtc-sched-chip[data-tone=danger]{color:var(--tc-danger);border-color:color-mix(in srgb,var(--tc-danger) 25%,transparent)}
+
+      .dtc-reader{width:min(880px,92vw);max-height:min(86vh,86dvh);padding:0;border:1px solid var(--tc-border);border-radius:12px;background:var(--tc-bg);color:var(--tc-fg);box-shadow:0 24px 70px rgba(0,0,0,.35);overflow:hidden}
+      .dtc-reader[open]{display:flex;flex-direction:column}
+      .dtc-reader::backdrop{background:rgba(10,12,16,.45)}
+      .dtc-reader-head{display:flex;align-items:flex-start;gap:10px;padding:14px 16px 10px;border-bottom:1px solid var(--tc-border)}
+      .dtc-reader-head h2{font-size:15px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .dtc-reader-meta{font-size:11px;color:var(--tc-muted);margin-top:3px;font-variant-numeric:tabular-nums}
+      .dtc-reader-body{flex:1;overflow:auto;padding:14px 20px 20px;overscroll-behavior:contain}
+      .dtc-reader-body:focus-visible{outline:2px solid var(--tc-active);outline-offset:-2px}
+      .dtc-reader-prose{max-width:720px;margin:0 auto}
+      .dtc-reader-body h1{font-size:21px;line-height:1.45;margin:0 0 16px;font-weight:650}
+      .dtc-reader-body h2{font-size:19px;line-height:1.45;margin:20px 0 10px;font-weight:650}
+      .dtc-reader-body h3{font-size:16px;line-height:1.5;margin:16px 0 8px;font-weight:600}
+      .dtc-reader-body p{margin:0 0 14px;font-size:14px;line-height:1.7}
+      .dtc-reader-body pre{max-height:none;font-size:13px;background:color-mix(in srgb,currentColor 4%,transparent)}
+      .dtc-reader-body table{font-size:13px}
+      .dtc-reader-foot{display:flex;flex-wrap:nowrap;gap:8px;align-items:center;justify-content:flex-end;padding:9px 12px calc(9px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--tc-border)}
+      .dtc-reader-foot button{min-height:30px;font-size:11.5px;padding:4px 8px}
+      .dtc-reader-foot .dtc-actions{flex:none}
+      .dtc-reader-art button{max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:30px}
+      .dtc-reader-art{display:flex;flex-wrap:nowrap;gap:5px;align-items:center;flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}
+      .dtc-reader-art button{font-size:10.5px;padding:2px 6px;min-height:24px}
+      .dtc-reader-note{font-size:12px;color:var(--tc-muted);padding:12px;border:1px solid var(--tc-border);border-radius:8px;background:var(--tc-card)}
+
+      .dtc .dtc-sched-switch{position:relative;width:32px;height:18px;min-height:0;padding:0;border:0;border-radius:999px;background:light-dark(#c4c7cc,#4a4d52);flex:none;cursor:pointer}
+      .dtc .dtc-sched-switch::after{content:'';position:absolute;inset:-12px -6px}
+      .dtc .dtc-sched-switch[aria-checked=true]{background:light-dark(#175cbb,#4d93f8)}
+      .dtc .dtc-sched-switch .knob{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .16s ease}
+      .dtc .dtc-sched-switch[aria-checked=true] .knob{transform:translateX(14px)}
+      .dtc .dtc-reader-close{border:0;background:transparent;width:36px;height:36px;min-height:36px;padding:0;border-radius:6px;color:var(--tc-muted)}
+      .dtc .dtc-reader-close:hover{background:color-mix(in srgb,currentColor 8%,transparent);color:var(--tc-fg)}
+      .dtc-confirm{width:min(430px,92vw);max-height:none}
+      .dtc-confirm-body{padding:14px 18px 4px;font-size:12.5px;line-height:1.6;color:var(--tc-fg)}
+      .dtc-confirm-body p{margin:0 0 8px}
+      .dtc-confirm-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--tc-border)}
+      .dtc-sched .dtc-section-head{margin-top:12px;display:flex;align-items:baseline;gap:8px}
+      @container(max-width:380px){.dtc-sched-filters{flex-wrap:wrap;overflow:visible}}
+      .dtc:has(dialog.dtc-reader[open]){overflow:hidden}
+      body:has(dialog.dtc-reader[open]){overflow:hidden}
+      @media(pointer:coarse){.dtc .dtc-reader-close{width:44px;height:44px;min-height:44px}.dtc .dtc-exec-open{min-height:44px}.dtc .dtc-sched-switch{width:40px;height:24px}.dtc .dtc-sched-switch::after{inset:-10px -2px}.dtc .dtc-sched-switch .knob{width:20px;height:20px}.dtc .dtc-sched-switch[aria-checked=true] .knob{transform:translateX(16px)}.dtc .dtc-sched-switch{height:24px}.dtc .dtc-sched-line{min-height:48px}}
+      .dtc-sched .dtc-details{margin:10px 0 0;border:0;border-top:1px solid var(--tc-border);border-radius:0;padding:0;background:transparent;min-width:0}
+      .dtc-sched .dtc-details>summary{padding:8px 2px !important;min-height:0 !important;background:transparent}
+      .dtc-sched .dtc-details>summary{padding:8px 2px;font-size:12px;color:var(--tc-fg)}
+      .dtc-sched .dtc-details>summary:before{content:'▸';margin-right:6px;color:var(--tc-muted)}
+      .dtc-sched .dtc-details[open]>summary:before{content:'▾'}
+      @container(max-width:600px){.dtc-head{align-items:flex-start}.dtc-table-wrap table,.dtc-table-wrap tbody,.dtc-table-wrap tr,.dtc-table-wrap td{display:block}.dtc-table-wrap thead{display:none}.dtc-table-wrap tr{padding:10px 0;border-bottom:1px solid var(--tc-border)}.dtc-table-wrap td{border:0;padding:4px 0}.dtc-table-wrap td:before{content:attr(data-label) '：';color:var(--tc-muted);font-size:12px}.dtc-table-wrap td>.dtc-actions{margin-top:4px}.dtc-tabs button{flex:1;padding:8px 4px}.dtc-card{padding:12px}.dtc-grid{grid-template-columns:1fr}.dtc-actions{gap:6px}.dtc td:first-child{min-width:0}}
       @media(max-width:600px){.dtc{padding:10px}}
       /* Compact the frame, not the touch targets or the task actions. */
       .dtc .dtc-primary{background:var(--dsw-alias-button-primary-fill,#175cbb);color:var(--dsw-alias-label-primary-foreground,#fff)}
@@ -757,6 +904,16 @@ window.__ModuleLoader__.load({
         back:'M19 12H5M12 19l-7-7 7-7',
         refresh:'M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5',
         archive:'M4 7h16v13H4zM2 4h20v3H2zM9 11h6',
+        close:'M6 6l12 12M18 6 6 18',
+        more:'M5 12h.01M12 12h.01M19 12h.01',
+        clock:'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
+        alert:'M12 8v5M12 16h.01M10.3 3.9 2.7 17a1.6 1.6 0 0 0 1.4 2.4h15.8a1.6 1.6 0 0 0 1.4-2.4L13.7 3.9a1.6 1.6 0 0 0-2.8 0z',
+        minus:'M5 12h14',
+        chat:'M4 5h16v10H9l-5 4z',
+        pause:'M8 5v14M16 5v14',
+        pauseCircle:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM10 9v6M14 9v6',
+        playCircle:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM10 8l6 4-6 4z',
+        book:'M4 5h7v14H4zM13 5h7v14h-7z',
       };
       return h('svg',{width:size,height:size,viewBox:'0 0 24 24',fill:name==='run'?'currentColor':'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d:paths[name]||paths.run}));
     }
@@ -838,7 +995,7 @@ window.__ModuleLoader__.load({
     function TasksSection({ctx}) {
       const source = useResource('/api/task-board/state');
       const [showArchived,setShowArchived] = React.useState(false);
-      const tasks = list(source.data?.tasks || source.data?.state?.tasks);
+      const tasks = list(source.data?.tasks || source.data?.state?.tasks).filter(task => task.archivedAt != null || !isScheduledTask(task));
       const visible = tasks.filter(task=>showArchived||task.archivedAt==null);
       const order = {running:0,todo:1,failed:2,backlog:3,done:4};
       const sorted = visible.slice().sort((a,b)=>(order[a.status]??9)-(order[b.status]??9)||(b.updatedAt||0)-(a.updatedAt||0));
@@ -1006,26 +1163,492 @@ window.__ModuleLoader__.load({
       const [open,setOpen] = React.useState(false);
       return h('details',{className:'dtc-details',onToggle:event=>{if(event.target===event.currentTarget)setOpen(event.currentTarget.open);}},h('summary',null,title),open?children:null);
     }
+    /* ---------- scheduled tasks view ---------- */
+    const CADENCE_KEYS = ['daily','weekly','monthly','monitor','custom'];
+    function schedLabel(key) {
+      const labels = {daily:tr('日更'),weekly:tr('周更'),monthly:tr('月更'),monitor:tr('监测'),custom:tr('自定义'),paused:tr('已暂停')};
+      return labels[key] || tr('自定义');
+    }
+    function isScheduledTask(task) {
+      const schedule = task?.schedule;
+      return !!schedule && !!(schedule.cron || schedule.nextRunAt != null || schedule.mode === 'once');
+    }
+    function schedCadence(task) {
+      const tags = list(task.tags).map(tag => typeof tag === 'string' ? tag : tag?.name || '');
+      if (tags.includes('silent-monitor')) return 'monitor';
+      const fields = String(task?.schedule?.cron || '').trim().split(/\s+/);
+      if (fields.length === 5) {
+        if (fields[4] !== '*' && fields[4] !== '?') return 'weekly';
+        if (fields[3] !== '*' && fields[3] !== '?') return 'monthly';
+        if (fields[2] !== '*' && fields[2] !== '?') return 'monthly';
+        return 'daily';
+      }
+      return task?.schedule?.mode === 'once' ? 'custom' : 'custom';
+    }
+    function schedEnabled(task) { return task?.schedule?.enabled === true; }
+    function schedNextAt(task) {
+      const value = task?.schedule?.nextRunAt ?? (task?.schedule?.mode === 'once' ? task?.schedule?.at : undefined);
+      return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+    }
+    function schedDay(ms) {
+      const date = new Date(ms), now = new Date();
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const target = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+      const diff = Math.round((target - start) / 86400000);
+      if (diff === 0) return tr('今天');
+      if (diff === 1) return tr('明天');
+      if (diff === 2) return tr('后天');
+      return `${date.getMonth()+1}-${String(date.getDate()).padStart(2,'0')}`;
+    }
+    function schedClock(ms) { return new Date(ms).toLocaleTimeString(activeLocale, {hour12:false, hour:'2-digit', minute:'2-digit'}); }
+    function schedStamp(ms) {
+      if (ms == null) return '—';
+      const date = new Date(ms);
+      if (Number.isNaN(date.getTime())) return '—';
+      return date.toLocaleString(activeLocale, {month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false});
+    }
+    function schedNextLabel(task) {
+      if (!schedEnabled(task)) return tr('已暂停调度');
+      const ms = schedNextAt(task);
+      if (!ms) return tr('未排期');
+      if (ms < Date.now() - 60000) return tr('已逾期');
+      return `${schedDay(ms)} ${schedClock(ms)}`;
+    }
+    function schedSameDay(ms) {
+      const date = new Date(ms), now = new Date();
+      return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
+    }
+    function execResult(execution) {
+      if (!execution) return 'unknown';
+      if (execution.endedAt == null) return 'running';
+      return execution.timedOut ? 'timeout' : (execution.result || execution.ownResult || 'unknown');
+    }
+    function execText(execution) { return text(execution?.summary?.text).trim(); }
+    function execSilent(execution) {
+      if (execResult(execution) !== 'succeeded') return false;
+      const value = execText(execution).replace(/\s+/g, '').toLowerCase();
+      return value === '[silent]' || value === 'no_reply' || value === '';
+    }
+    function schedEnded(task) {
+      const schedule = task?.schedule;
+      if (schedule?.endedAt != null || schedule?.endedReason != null) return true;
+      return schedule?.mode === 'once' && typeof schedule.at === 'number' && schedule.at < Date.now() && schedule.enabled !== true;
+    }
+    function schedSkipped(task) {
+      const schedule = task?.schedule;
+      return schedule?.skippedAt != null && (schedule?.lastTriggeredAt == null || schedule.skippedAt > schedule.lastTriggeredAt);
+    }
+    function schedState(task) {
+      const execution = list(task.executions).at(-1);
+      if (task.status === 'running' || execResult(execution) === 'running') return {tone:'active', label:tr('执行中'), short:tr('执行中'), key:'running'};
+      if (schedEnded(task)) return {tone:'neutral', label:tr('调度已结束'), short:tr('已结束'), key:'ended'};
+      if (!schedEnabled(task)) return {tone:'neutral', label:tr('已暂停'), short:tr('暂停'), key:'paused'};
+      if (!execution) return {tone:'wait', label:tr('未跑过'), short:tr('未跑过'), key:'idle'};
+      const result = execResult(execution);
+      if (result === 'failed' || result === 'timeout') return {tone:'danger', label:tr('上次失败'), short:tr('失败'), key:'failed'};
+      if (result === 'cancelled') return {tone:'neutral', label:tr('已取消'), short:tr('已取消'), key:'cancelled'};
+      if (result === 'unknown') return {tone:'wait', label:tr('待确认'), short:tr('待确认'), key:'unknown'};
+      if (execSilent(execution)) return {tone:'success', label:tr('上次静默'), short:tr('静默'), key:'silent'};
+      return {tone:'success', label:tr('上次成功'), short:tr('成功'), key:'ok'};
+    }
+    function execTone(execution) {
+      const result = execResult(execution);
+      if (result === 'failed' || result === 'timeout') return 'danger';
+      if (result === 'running') return 'active';
+      if (result === 'cancelled') return 'neutral';
+      if (result === 'unknown') return 'wait';
+      return 'success';
+    }
+    function schedPreview(value, limit = 240) {
+      const plain = text(value)
+        .replace(/^\[truncated \d+ chars\]\s*/, '')
+        .replace(/```[\s\S]*?```/g, ' ')
+        .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/^#{1,6}\s+/gm, '')
+        .replace(/[*_`>#|-]{1,}/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return plain.length > limit ? plain.slice(0, limit - 1) + '…' : plain;
+    }
+    function schedResultText(execution) {
+      if (!execution) return tr('未跑过');
+      const result = execResult(execution);
+      if (result === 'failed' || result === 'timeout') return tr('失败');
+      if (result === 'running') return tr('执行中');
+      if (result === 'cancelled') return tr('已取消');
+      if (result === 'unknown') return tr('待确认');
+      if (execSilent(execution)) return tr('静默');
+      return tr('成功');
+    }
+    function SchedReader({ctx, task, execution, onClose}) {
+      const preview = React.useContext(PreviewContext);
+      const dialog = React.useRef(null);
+      const body = React.useRef(null);
+      const [state, setState] = React.useState({loading:true, text:'', error:''});
+      const [actionError, setActionError] = React.useState('');
+      const labels = {code:{copyLabel:tr('复制'),copiedLabel:tr('已复制')}, footnotes:tr('脚注')};
+      React.useEffect(() => {
+        const node = dialog.current;
+        if (!node) return undefined;
+        try { node.showModal(); } catch {}
+        const frame = requestAnimationFrame(() => body.current?.focus());
+        return () => { cancelAnimationFrame(frame); try { if (node.open) node.close(); } catch {} };
+      }, []);
+      React.useEffect(() => {
+        const node = dialog.current;
+        if (!node) return undefined;
+        const closed = () => onClose?.();
+        node.addEventListener('close', closed);
+        return () => node.removeEventListener('close', closed);
+      }, [onClose]);
+      React.useEffect(() => {
+        let cancelled = false;
+        const summary = execText(execution);
+        const load = async () => {
+          let full = '';
+          let fullError = '';
+          try {
+            const sessionId = execution?.sessionId;
+            const seq = execution?.summary?.seq;
+            const page = ctx?.remote?.session?.page;
+            if (sessionId && typeof seq === 'number' && typeof page === 'function') {
+              const response = await page.call(ctx.remote.session, {address:{kind:'session', sessionId}, throughSeq:seq, maxMessages:40});
+              if (response?.ok === false) throw new Error(text(response?.error?.message || response?.error));
+              const value = response?.value ?? response;
+              const records = list(value?.records);
+              let hit;
+              for (const record of records) { const event = record?.event || record; if (event?.type === 'assistant/message' && event.seq === seq) { hit = event; break; } }
+              if (!hit) for (const record of records) { const event = record?.event || record; if (event?.type === 'assistant/message' && (event.seq ?? 0) <= seq) hit = event; }
+              if (hit) full = list(hit?.data?.message?.content).filter(part => part?.type === 'text').map(part => part.text).join('\n').trim();
+            }
+          } catch (error) { full = ''; fullError = message(error); }
+          if (!cancelled) {
+            const content = full || summary;
+            const silent = execSilent(execution) && (content === '' || /^\[?silent\]?$/i.test(content.trim()));
+            const truncated = full === '' && /^\[truncated \d+ chars\]/.test(summary);
+            let text = silent ? tr('本轮没有新增内容（[SILENT]），按策略已归档。') : (content.replace(/^\[truncated \d+ chars\]\s*/, '') || tr('本轮没有可读文本。'));
+            const failed = execution && ['failed','timeout'].includes(execResult(execution));
+            if (failed && full === '' && summary === '' && text(execution?.error).trim()) text = tr('执行失败：{0}', text(execution.error).trim());
+            const chunk = truncated ? (summary.match(/^\[truncated (\d+) chars\]/) || [])[1] : undefined;
+            const error = chunk ? tr('摘要已截断，仅显示后 {0} 字。', chunk) : (fullError ? tr('完整结果读取失败（{0}），以下是摘要。', fullError) : '');
+            setState({loading:false, text, error});
+          }
+        };
+        load();
+        return () => { cancelled = true; };
+      }, [ctx, execution?.id]);
+      const artifacts = React.useMemo(() => {
+        const paths = new Map();
+        const candidates = [];
+        for (const match of state.text.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)) candidates.push(match[1]);
+        for (const match of state.text.matchAll(/`([^`]+)`/g)) candidates.push(match[1].trim());
+        for (const match of state.text.matchAll(/(?:^|\s)(\/[^\s`<>()（）\[\]]+)/g)) candidates.push(match[1].trim());
+        for (const value of candidates) {
+          const path = value.replace(/[。，；：、,.!?;:'"”’)\]]+$/g, '');
+          if (path.startsWith('/') && PREVIEWABLE.test(path)) paths.set(path, true);
+        }
+        return [...paths.keys()].slice(0, 8);
+      }, [state.text]);
+      const meta = [schedStamp(execution?.endedAt || execution?.startedAt), execution ? schedResultText(execution) : '', schedLabel(schedCadence(task))].filter(Boolean).join(' · ');
+      const trap = event => {
+        if (event.key !== 'Tab') return;
+        const nodes = [...(dialog.current?.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])') || [])].filter(node => !node.disabled && node.offsetParent !== null);
+        if (!nodes.length) return;
+        const first = nodes[0], last = nodes[nodes.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      };
+      return h('dialog', {ref:dialog, className:'dtc-reader', 'aria-labelledby':'dtc-reader-title', onClose:onClose,
+        onClick:event => { if (event.target === event.currentTarget) onClose(); }, onKeyDown:trap},
+        h('header', {className:'dtc-reader-head'},
+          h('div', {style:{minWidth:0, flex:'1 1 auto'}}, h('h2', {id:'dtc-reader-title'}, task.title || task.id), h('div', {className:'dtc-reader-meta'}, meta)),
+          h('div', {className:'dtc-reader-actions'},
+            execution?.sessionId ? h('button', {type:'button', className:'dtc-iconbtn', title:tr('打开会话'), 'aria-label':tr('打开会话'), onClick:() => openSession(ctx, execution.sessionId).catch(error => setActionError(message(error)))}, Glyph('chat', 16)) : null,
+            h('button', {type:'button', className:'dtc-iconbtn dtc-reader-close', title:tr('关闭'), 'aria-label':tr('关闭'), onClick:onClose}, Glyph('close', 16)))),
+        h('div', {className:'dtc-reader-body', ref:body, tabIndex:0, role:'document', 'aria-label':tr('本轮结果全文'), 'aria-busy':state.loading},
+          h(Notice, {error:true}, state.error),
+          h(Notice, {error:true}, actionError),
+          state.loading ? h('p', {className:'dtc-reader-note', role:'status'}, tr('正在读取本轮结果…'))
+            : h('div', {className:'dtc-reader-prose'}, h(MarkdownDelegateProvider, {openFile:path => { onClose(); preview?.(path); }}, h(MarkdownText, {text:state.text, labels}))),
+          artifacts.length ? h('div', {className:'dtc-reader-art'}, ...artifacts.map(path => h('button', {key:path, type:'button', className:'dtc-sched-chip', title:path, onClick:() => { onClose(); preview?.(path); }}, Glyph('book', 11), path.split('/').pop()))) : null),
+        );
+    }
+
+    function SchedRunDialog({task, busy, onClose, onConfirm}) {
+      const dialog = React.useRef(null);
+      React.useEffect(() => {
+        const node = dialog.current;
+        if (!node) return undefined;
+        try { node.showModal(); } catch {}
+        const frame = requestAnimationFrame(() => document.getElementById('dtc-run-cancel')?.focus());
+        return () => { cancelAnimationFrame(frame); try { if (node.open) node.close(); } catch {} };
+      }, []);
+      React.useEffect(() => {
+        const node = dialog.current;
+        if (!node) return undefined;
+        const closed = () => onClose?.();
+        node.addEventListener('close', closed);
+        return () => node.removeEventListener('close', closed);
+      }, [onClose]);
+      return h('dialog', {ref:dialog, className:'dtc-reader dtc-confirm', 'aria-labelledby':'dtc-run-title dtc-run-task', 'aria-describedby':'dtc-run-desc'},
+        h('header', {className:'dtc-reader-head'},
+          h('div', {style:{minWidth:0, flex:'1 1 auto'}}, h('h2', {id:'dtc-run-title'}, tr('立即运行这个任务？')), h('div', {id:'dtc-run-desc', className:'dtc-reader-meta'}, tr('会消耗模型额度；跑完后结果回到这里，不会新建侧栏会话。'))),
+          h(Button, {className:'dtc-reader-close', onClick:onClose, 'aria-label':tr('关闭')}, Glyph('close',16))),
+        h('div', {className:'dtc-confirm-body'}, h('p', {id:'dtc-run-task'}, task.title || task.id), task.schedule?.cron ? h('p', {className:'dtc-muted'}, tr`cron：${task.schedule.cron}`) : null),
+        h('footer', {className:'dtc-confirm-foot'},
+          h(Button, {id:'dtc-run-cancel', onClick:onClose, disabled:busy}, tr('取消')),
+          h(Button, {primary:true, onClick:onConfirm, disabled:busy}, tr('立即运行'))));
+    }
+    function SchedRow({ctx, task, open, onToggle, onChanged}) {
+      const [note, setNote] = React.useState({text:'', error:false});
+      const [busy, setBusy] = React.useState(false);
+      const [reader, setReader] = React.useState(null);
+      const [runOpen, setRunOpen] = React.useState(false);
+      const state = schedState(task);
+      const executions = list(task.executions);
+      const last = executions.at(-1);
+      const labels = {code:{copyLabel:tr('复制'),copiedLabel:tr('已复制')}, footnotes:tr('脚注')};
+      const post = async action => {
+        setBusy(true); setNote({text:'', error:false});
+        try {
+          const response = await fetch('api/task-board/action', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({requestId:uuid(), action})});
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || data.ok === false) throw new Error(data.error || ('HTTP ' + response.status));
+          setNote({text: action.kind === 'run' ? tr('已提交运行请求') : action.patch?.enabled ? tr('已启用调度') : (state.key === 'running' ? tr('已暂停后续调度；当前这轮仍会继续。') : tr('已暂停调度')), error:false});
+          onChanged?.();
+        } catch (error) { setNote({text:message(error), error:true}); }
+        finally { setBusy(false); }
+      };
+      const toggle = () => post({kind:'set-schedule', taskId:task.id, patch:{enabled:!schedEnabled(task)}});
+      const run = () => setRunOpen(true);
+      const strategy = task.reuseSession === true ? tr('复用') : task.reuseSession === false ? tr('独立') : null;
+      const ended = schedEnded(task);
+      const skipped = schedSkipped(task);
+      const lastText = execText(last);
+      const lastBody = execSilent(last) ? tr('静默') : lastText ? schedPreview(lastText) : (['failed','timeout'].includes(execResult(last)) && text(last?.error).trim() ? text(last.error).trim() : tr('本轮没有可读文本。'));
+      const overdue = schedEnabled(task) && schedNextAt(task) < Date.now() - 60000;
+      const metaText = !schedEnabled(task) ? tr('已暂停') : overdue ? tr('已逾期') : schedNextLabel(task);
+      return h('li', {className:'dtc-sched-row', 'data-open':open ? 'true' : 'false', id:'dtc-sched-' + task.id},
+        h('div', {className:'dtc-sched-line', onClick:event => { if (!event.target.closest('button')) onToggle(); }},
+          h('span', {className:'dtc-status-dot', 'data-tone':overdue || skipped ? 'wait' : state.tone, title:state.label, 'aria-hidden':'true'}),
+          h('button', {type:'button', className:'dtc-sched-title', title:task.title || task.id, 'aria-expanded':open, 'aria-controls':'dtc-sched-body-' + task.id, onClick:onToggle}, task.title || task.id),
+          h('span', {className:'dtc-sched-meta', 'data-tone':overdue || state.key === 'failed' ? 'danger' : undefined, title:state.label},
+            metaText,
+            skipped ? h('span', {className:'dtc-sched-flag', title:tr('上次触发被跳过'), role:'img', 'aria-label':tr('上次触发被跳过')}, Glyph('alert', 11)) : null),
+          h('button', {type:'button', className:'dtc-iconbtn dtc-sched-power', 'data-enabled':schedEnabled(task) ? 'true' : 'false', 'aria-disabled':busy || ended, 'aria-busy':busy, 'aria-label':tr`${task.title || task.id}：自动调度`, title:ended ? tr('计划已结束') : schedEnabled(task) ? tr('暂停调度') : tr('启用调度'), onClick:busy || ended ? undefined : toggle}, Glyph(schedEnabled(task) ? 'pauseCircle' : 'playCircle', 16))),
+        h(Notice, {error:note.error}, note.text),
+        open ? h('div', {className:'dtc-sched-body', id:'dtc-sched-body-' + task.id},
+          last ? h('div', {className:'dtc-sched-reply'}, lastBody) : null,
+          h('div', {className:'dtc-sched-actions'},
+            h('button', {type:'button', className:'dtc-iconbtn', disabled:busy || state.key === 'running', title:state.key === 'running' ? tr('当前这轮仍在运行') : tr('立即运行'), 'aria-label':tr('立即运行'), onClick:run}, Glyph('play', 16)),
+            last?.sessionId ? h('button', {type:'button', className:'dtc-iconbtn', title:tr('打开会话'), 'aria-label':tr('打开会话'), onClick:() => openSession(ctx, last.sessionId).catch(error => setNote({text:message(error), error:true}))}, Glyph('chat', 16)) : null,
+            h('button', {type:'button', className:'dtc-iconbtn', title:tr('打开看板'), 'aria-label':tr('打开看板'), onClick:() => { try { openBoard(ctx); } catch (error) { setNote({text:message(error), error:true}); } }}, Glyph('board', 16)),
+            last ? h('button', {type:'button', className:'dtc-textbtn', onClick:() => setReader({execution:last})}, tr('全文')) : null),
+          !last ? h('p', {className:'dtc-muted'}, tr('还没有执行记录。')) : null,
+          executions.length ? h('div', null,
+            h('h3', null, tr('最近执行')),
+            h('ul', {className:'dtc-sched-execs'}, ...executions.slice(-5).reverse().map(execution => h('li', {key:execution.id},
+              h('button', {type:'button', className:'dtc-exec-open', 'aria-label':`${schedStamp(execution.endedAt || execution.startedAt)} · ${schedResultText(execution)} · ${execSilent(execution) ? tr('静默') : schedPreview(execText(execution), 50)}`, onClick:() => setReader({execution})},
+                h('time', null, schedStamp(execution.endedAt || execution.startedAt)),
+                h('span', {className:'dtc-status-dot', 'data-tone':execTone(execution), 'aria-hidden':'true'}),
+                h('span', {className:'w'}, execSilent(execution) ? tr('静默') : (schedPreview(execText(execution), 70) || (['failed','timeout'].includes(execResult(execution)) && text(execution?.error).trim() ? text(execution.error).trim() : tr('无文本')))),
+                Glyph('chevronRight', 13))))) ) : null,
+          h('div', {className:'dtc-sched-strategy'},
+            strategy ? h('span', {className:'dtc-sched-chip'}, Glyph('refresh', 11), strategy) : null,
+            task.schedule?.cron ? h('span', {className:'dtc-sched-chip'}, Glyph('clock', 11), task.schedule.cron) : null,
+            ended ? h('span', {className:'dtc-sched-chip', 'data-tone':'danger'}, Glyph('alert', 11), tr('已结束')) : null,
+            skipped ? h('span', {className:'dtc-sched-chip', 'data-tone':'danger'}, Glyph('alert', 11), tr('跳过')) : null)) : null,
+        runOpen ? h(SchedRunDialog, {task, busy, onClose:() => setRunOpen(false), onConfirm:() => { setRunOpen(false); post({kind:'run', taskId:task.id}); }}) : null,
+        reader ? h(SchedReader, {ctx, task, execution:reader.execution, onClose:() => setReader(null)}) : null);
+    }
+    function ScheduledPage({ctx}) {
+      const source = useResource('/api/task-board/state');
+      const [filter, setFilter] = React.useState('all');
+      const [openId, setOpenId] = React.useState('');
+      const [openGroups, setOpenGroups] = React.useState(() => new Set(['daily']));
+      const rows = list(source.data?.tasks).filter(task => !task.archivedAt && isScheduledTask(task))
+        .map(task => ({task, cadence:schedCadence(task), state:schedState(task)}));
+      const enabledRows = rows.filter(row => schedEnabled(row.task));
+      const counts = CADENCE_KEYS.reduce((map, key) => ({...map, [key]:enabledRows.filter(row => row.cadence === key).length}), {});
+      const pausedCount = rows.filter(row => !schedEnabled(row.task)).length;
+      const filters = [{key:'all', label:tr('全部'), n:rows.length}, ...CADENCE_KEYS.map(key => ({key, label:schedLabel(key), n:counts[key]})), {key:'paused', label:tr('已暂停'), n:pausedCount}].filter(item => item.key === 'all' || item.n > 0);
+      const visible = filter === 'all' ? rows : filter === 'paused' ? rows.filter(row => !schedEnabled(row.task)) : rows.filter(row => row.cadence === filter && schedEnabled(row.task));
+      const agenda = visible.filter(row => schedEnabled(row.task) && schedNextAt(row.task) > Date.now() - 60000 && schedSameDay(schedNextAt(row.task)))
+        .sort((a,b) => schedNextAt(a.task) - schedNextAt(b.task));
+      const groups = ['daily','weekly','monthly','monitor','custom'];
+      const groupOf = key => visible.filter(row => row.cadence === key && schedEnabled(row.task));
+      const paused = visible.filter(row => !schedEnabled(row.task));
+      const openRow = id => { setOpenId(current => current === id ? '' : id); };
+      const showGroup = (key, open) => setOpenGroups(previous => { const next = new Set(previous); if (open) next.add(key); else next.delete(key); return next; });
+      const reveal = id => {
+        const row = rows.find(item => item.task.id === id);
+        if (!row) return;
+        const key = schedEnabled(row.task) ? row.cadence : 'paused';
+        setFilter('all'); setOpenId(id); showGroup(key, true);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const node = document.getElementById('dtc-sched-' + id);
+          node?.scrollIntoView({block:'start', behavior:'smooth'});
+          node?.querySelector('.dtc-sched-title')?.focus();
+        }));
+      };
+      return h('section', {className:'dtc-sched'},
+        h('div', {className:'dtc-schedbar'},
+          h('span', {className:'dtc-schedcount'}, tr`${rows.length} 个计划${pausedCount ? ' · ' + pausedCount + ' 暂停' : ''}`),
+          h('span', {className:'dtc-spacer'}),
+          h('button', {type:'button', className:'dtc-iconbtn', 'aria-label':tr('刷新'), title:tr('刷新'), onClick:source.refresh}, Glyph('refresh', 16)),
+          h('button', {type:'button', className:'dtc-iconbtn', 'aria-label':tr('打开看板'), title:tr('打开看板'), onClick:() => { try { openBoard(ctx); } catch (error) { console.error(error); } }}, Glyph('board', 16))),
+        h(SourceState, {source}),
+        source.data?.scheduler?.error ? h(Notice, {error:true}, tr('调度错误：{0}', source.data.scheduler.error)) : null,
+        h('div', {className:'dtc-schedfilters', role:'group', 'aria-label':tr('按周期筛选')},
+          ...filters.map(item => h('button', {key:item.key, type:'button', className:'dtc-schedfilter', 'aria-pressed':filter === item.key, onClick:() => setFilter(item.key)}, h('span', null, item.label), item.n ? h('span', {className:'n'}, String(item.n)) : null))),
+        source.data && !source.loading && !source.error && rows.length === 0 ? h('p', {className:'dtc-empty'}, tr('还没有定时任务。')) : null,
+        source.data && !source.loading && !source.error && rows.length > 0 && !visible.length ? h('p', {className:'dtc-empty'}, filter === 'paused' ? tr('没有已暂停的计划') : tr('当前筛选没有计划')) : null,
+        agenda.length ? h('div', null,
+          h('div', {className:'dtc-section-head'}, h('h2', null, tr('今天还会跑')), h('span', {className:'dtc-muted'}, tr`${agenda.length} 项`)),
+          h('ol', {className:'dtc-agenda'}, ...agenda.map(({task}) => h('li', {key:task.id}, h('button', {type:'button', onClick:() => reveal(task.id)},
+            h('time', null, schedClock(schedNextAt(task))),
+            h('span', {className:'dtc-status-dot', 'data-tone':schedState(task).tone, 'aria-hidden':'true'}),
+            h('span', {className:'t'}, task.title || task.id),
+            Glyph('chevronRight', 14)))))) : null,
+        ...groups.map(key => {
+          const items = groupOf(key).slice().sort((a,b) => (schedNextAt(a.task) ?? Infinity) - (schedNextAt(b.task) ?? Infinity));
+          if (!items.length) return null;
+          return h('details', {key, className:'dtc-sgroup', open:openGroups.has(key), onToggle:event => showGroup(key, event.currentTarget.open)},
+            h('summary', null, h('span', {className:'nm', role:'heading', 'aria-level':3}, schedLabel(key)), h('span', {className:'n'}, String(items.length)), h('span', {className:'chev'}, Glyph('chevronRight', 13))),
+            h('ul', {className:'dtc-sched-list'}, ...items.map(row => h(SchedRow, {key:row.task.id, ctx, task:row.task, open:openId === row.task.id, onToggle:() => openRow(row.task.id), onChanged:source.refresh}))));
+        }),
+        paused.length ? h('details', {className:'dtc-sgroup', open:openGroups.has('paused'), onToggle:event => showGroup('paused', event.currentTarget.open)},
+          h('summary', null, h('span', {className:'nm'}, tr('已暂停')), h('span', {className:'n'}, String(paused.length)), h('span', {className:'chev'}, Glyph('chevronRight', 13))),
+          h('ul', {className:'dtc-sched-list'}, ...paused.map(row => h(SchedRow, {key:row.task.id, ctx, task:row.task, open:openId === row.task.id, onToggle:() => openRow(row.task.id), onChanged:source.refresh})))) : null,
+        h('div', {className:'dtc-section'},
+          h('details', {className:'dtc-sgroup'},
+            h('summary', null, h('span', {className:'nm'}, tr('脚本')), h('span', {className:'chev'}, Glyph('chevronRight', 13))),
+            h(Boundary, null, h(CronPage)))));
+    }
     function Page({ctx}) {
       const selection=useObservable(service(ctx,'layout')?.panelInfo);
       const locale=useObservable(service(ctx,'locale'));
       activeLocale=locale.active||'en';
       const [error,setError]=React.useState('');
+      const [view,setView]=React.useState('tasks');
       const [preview,setPreview]=React.useState(null);
       const back=()=>{try{service(ctx,'layout')?.selectPanel(null);}catch(e){setError(message(e));}};
       const board=()=>{try{openBoard(ctx);}catch(e){setError(message(e));}};
       return h(Active.Provider,{value:selection.activePanelId===PANEL},h(PreviewContext.Provider,{value:setPreview},h('main',{className:'dtc','data-dsh-task-center':'1'},h('style',null,CSS),
         h('header',{className:'dtc-head dtc-page-head'},h('h1',null,tr('任务中心')),h('div',{className:'dtc-actions dtc-btn-group',role:'group','aria-label':tr('页面操作')},h(Button,{className:'dtc-icon-btn dtc-accent',onClick:board,title:tr('打开任务看板'),'aria-label':tr('打开任务看板')},Glyph('board',18)),h(Button,{className:'dtc-icon-btn',onClick:back,title:tr('返回对话'),'aria-label':tr('返回对话')},Glyph('back',18)))),
         h(Notice,{error:true},error),
-        h(Boundary,null,h(TasksSection,{ctx})),
-        h('div',{className:'dtc-stack'},
-          h(Collapsible,{title:tr('设备与会话')},h(Boundary,null,h(DevicesPage,{ctx}))),
-          h(Collapsible,{title:tr('定时脚本')},h(Boundary,null,h(CronPage))),
-          h(Collapsible,{title:tr('通知与记录')},h(Boundary,null,h(NotificationStatus),h(FollowupStatus),h(LocalSessions,{ctx})))),
+        h('nav',{className:'dtc-views','aria-label':tr('视图')},
+          h('button',{type:'button','aria-pressed':view==='tasks',onClick:()=>setView('tasks')},tr('任务')),
+          h('button',{type:'button','aria-pressed':view==='scheduled',onClick:()=>setView('scheduled')},tr('定时任务'))),
+        view==='scheduled'
+          ? h(Boundary,null,h(ScheduledPage,{ctx}))
+          : h(React.Fragment,null,
+              h(Boundary,null,h(TasksSection,{ctx})),
+              h('div',{className:'dtc-stack'},
+                h(Collapsible,{title:tr('设备与会话')},h(Boundary,null,h(DevicesPage,{ctx}))),
+                h(Collapsible,{title:tr('通知与记录')},h(Boundary,null,h(NotificationStatus),h(FollowupStatus),h(LocalSessions,{ctx}))))),
         preview?h(PreviewPanel,{path:preview,onClose:()=>setPreview(null)}):null)));
     }
     function Icon({size=18}) { return h('svg',{'data-dsh-panel-entry':PANEL,width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.6,'aria-hidden':true},h('rect',{x:3,y:3,width:18,height:18,rx:4}),h('path',{d:'m7 8 1.5 1.5L11 7M13 8h4M7 14h3M13 14h4M7 18h10'})); }
     // The board's tag bar is a <details> after the vendored patch; this keeps it one line until opened.
+    const GLOBAL_CSS = `
+      html .dsh-mmd-bar,html .dsh-plantuml-head{display:flex;align-items:center;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding:3px 8px;scrollbar-width:thin}
+      html .dsh-mmd-bar::-webkit-scrollbar,html .dsh-plantuml-head::-webkit-scrollbar{height:4px}
+      html .dsh-mmd-badge{font-size:11px;line-height:1;margin-right:auto;padding:0 4px}
+      html .dsh-mmd-btn{flex:0 0 auto;white-space:nowrap;min-width:0;min-height:30px;padding:0 8px;font-size:11.5px;line-height:1.3;border-radius:5px}
+      html .dsh-mmd-action-slot{flex:0 0 auto;gap:4px}
+      html .dsh-plantuml-head{font-size:11px}
+      html .dsh-plantuml-seg>button,html .dsh-plantuml-action{flex:0 0 auto;white-space:nowrap;padding:0 7px}
+      html .md-code-block:has(.dsh-mmd[data-view='diagram'])>div:has(>[data-code-block-banner]),html .md-code-block:has(.dsh-plantuml)>div:has(>[data-code-block-banner]){display:none}
+
+      @container (max-width: 768px) {
+        [data-dsh-taskboard-board] .Sr3ygG_board{gap:8px;padding:0 10px 12px}
+        [data-dsh-taskboard-board] .Sr3ygG_boardHeader{flex-wrap:wrap;gap:6px;min-height:0;padding:6px 0}
+        [data-dsh-taskboard-board] .Sr3ygG_boardTools{flex-wrap:wrap;justify-content:flex-start;gap:6px;width:100%;margin:0;overflow:visible}
+        [data-dsh-taskboard-board] .Sr3ygG_boardTools>button{height:34px;min-height:34px;padding:0 10px;font-size:12px}
+        [data-dsh-taskboard-board] .Sr3ygG_boardTools>.Sr3ygG_primaryButton{width:34px;min-width:34px;padding:0;justify-content:center;border-radius:8px}
+        [data-dsh-taskboard-board] .Sr3ygG_search{flex:1 1 140px;min-width:90px;height:34px;font-size:12px}
+        [data-dsh-taskboard-board] .Sr3ygG_projectFilter>.Sr3ygG_select{height:34px;font-size:12px;padding-inline:8px}
+        [data-dsh-taskboard-board] .Sr3ygG_toolbarTagFilter>summary{height:34px;min-height:34px;padding:0 9px}
+        [data-dsh-taskboard-board] .Sr3ygG_columns{display:flex;flex-direction:column;gap:8px;overflow-x:hidden;overflow-y:auto;padding:0 0 16px;scroll-snap-type:none}
+        [data-dsh-taskboard-board] .Sr3ygG_column{flex:none;min-height:0;width:auto;border-radius:10px;scroll-snap-align:none;scroll-snap-stop:normal}
+        [data-dsh-taskboard-board] .Sr3ygG_columnHeader{min-height:34px;padding:6px 10px}
+        [data-dsh-taskboard-board] .Sr3ygG_cards{flex:none;max-height:none;overflow:visible;padding:0 8px 8px}
+        [data-dsh-taskboard-board] .Sr3ygG_columnEmpty{padding:8px 10px;text-align:left;font-size:12px;line-height:1.5}
+        [data-dsh-taskboard-board]:has(.Sr3ygG_card) .Sr3ygG_column:not(:has(.Sr3ygG_card)){display:none}
+        [data-dsh-taskboard-board] > header [class$="_boardTools"] > button::before,
+        [data-dsh-taskboard-board] > header [data-dsh-part="tag-filter"] > summary::before{content:none!important;background:none!important;mask:none!important}
+        [data-dsh-taskboard-board] > header [class$="_boardTools"] > button,
+        [data-dsh-taskboard-board] > header [data-dsh-part="tag-filter"] > summary{height:36px!important;min-height:36px!important;block-size:36px!important;min-block-size:36px!important}
+        [data-dsh-taskboard-board][data-dsh-toolbar-layout="compact"] .Sr3ygG_boardTools > button[type="button"],
+        [data-dsh-taskboard-board][data-dsh-toolbar-layout="compact"] .Sr3ygG_toolbarTagFilter > summary{height:36px!important;min-height:36px!important;block-size:36px!important;min-block-size:36px!important}
+        [data-dsh-taskboard-board] [data-dsh-part="card"]{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;grid-template-areas:"title title" "meta status";column-gap:8px!important;row-gap:6px!important;align-items:center!important;padding:10px 12px!important}
+        [data-dsh-taskboard-board] [data-dsh-part="card"] > *{grid-column:auto!important}
+        [data-dsh-taskboard-board] [data-dsh-part="card"] > [data-dsh-part="card-open"]{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;grid-area:auto!important}
+        [data-dsh-taskboard-board] [data-dsh-part="card"] > :not([data-dsh-part="card-open"]){position:relative;z-index:1}
+        [data-dsh-taskboard-board] [class$="_cardTitleRow"]{grid-area:title!important;min-width:0}
+        [data-dsh-taskboard-board] [class$="_cardTitle"]{font-size:13px!important;line-height:1.45!important;white-space:normal!important;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+        [data-dsh-taskboard-board] [class$="_cardMeta"]{grid-area:meta!important;display:flex!important;align-items:center!important;gap:6px!important;min-width:0!important;font-size:11px!important}
+        [data-dsh-taskboard-board] [class$="_cardStatus"]{grid-area:status!important;justify-self:end!important;display:inline-flex!important;align-items:center!important;font-size:11px!important;color:var(--dsw-alias-label-tertiary)!important;white-space:nowrap!important;min-width:0!important}
+        [data-dsh-taskboard-board] [class$="_cardStatusText"]{display:inline-flex!important;align-items:center!important;gap:4px!important}
+        [data-dsh-taskboard-board] [class$="_cardDecoration"]{display:inline-flex!important;align-items:center!important}
+        [data-dsh-taskboard-board] [class$="_cardSchedule"]{font-size:11px!important;color:var(--dsw-alias-label-tertiary)!important;display:inline-flex!important;align-items:center!important;gap:3px!important}
+        [data-dsh-taskboard-board] [data-dsh-part="card-excerpt"],
+        [data-dsh-taskboard-board] [data-dsh-part="card-tags"],[data-dsh-taskboard-board] [class$="_cardTags"],
+        [data-dsh-taskboard-board] [class$="_cardTime"]{display:none!important}
+        [data-dsh-taskboard-board] [data-dsh-part="card-title"]{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}
+        [data-dsh-taskboard-board] [data-dsh-part="card"]{padding:8px 10px;row-gap:4px}
+      }
+
+      /* Sidebar: one icon row. The custom sidebar keeps achievements/context
+         in a fixed lead group and puts task center/board/settings in a second
+         scrollable strip; merging the wrappers removes both the split and the
+         few-pixel horizontal scroll. */
+      [data-window-drag]:has(> .dshsn-toolsWrap[data-wide="true"]) > .dshsn-lead,
+      [data-window-drag]:has(> .dshsn-toolsWrap[data-wide="true"]) > .dshsn-toolsWrap,
+      [data-window-drag]:has(> .dshsn-toolsWrap[data-wide="true"]) .dshsn-tools{display:contents}
+      /* Board mobile: the shell reserves a 48px top strip for the sidebar
+         toggle, which leaves the board toolbar alone on the next line. Pull
+         board panels into that strip and reserve the toggle's left space in
+         the toolbar instead, so the two share one row. */
+
+      .dtc-bf-button{width:36px;height:36px;min-height:36px;padding:0;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary);display:inline-flex;align-items:center;justify-content:center;position:relative;cursor:pointer;flex:none}
+      .dtc-bf-button:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+      .dtc-bf-button[data-active="true"]{color:var(--dsw-alias-state-business-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary) 45%,transparent)}
+      .dtc-bf-button[data-active="true"]::after{content:'';position:absolute;top:6px;right:6px;width:5px;height:5px;border-radius:50%;background:var(--dsw-alias-state-business-primary)}
+      .dtc-bf{width:min(420px,calc(100vw - 24px));padding:0;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);box-shadow:var(--dsw-shadow-lv3)}
+      .dtc-bf::backdrop{background:rgba(10,12,16,.42)}
+      .dtc-bf-inner{display:flex;flex-direction:column;max-height:min(80vh,640px)}
+      .dtc-bf-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 10px;border-bottom:1px solid var(--dsw-alias-separator-primary)}
+      .dtc-bf-head h2{margin:0;font-size:15px;font-weight:600}
+      .dtc-bf-icon{width:32px;height:32px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+      .dtc-bf-icon:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+      .dtc-bf-body{display:flex;flex-direction:column;gap:10px;padding:14px 16px;overflow-y:auto}
+      .dtc-bf-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dsw-alias-label-secondary)}
+      .dtc-bf-input{box-sizing:border-box;width:100%;height:38px;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-specific-input-major,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary);font:inherit;font-size:14px;outline:none}
+      .dtc-bf-input:focus{border-color:var(--dsw-alias-state-business-primary)}
+      .dtc-bf-label{font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary);margin-top:2px}
+      .dtc-bf-tags{display:flex;flex-wrap:wrap;gap:6px;min-height:24px;max-height:176px;overflow-y:auto;padding-right:2px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-border-l3) transparent}
+      .dtc-bf-tags::-webkit-scrollbar{width:6px}
+      .dtc-bf-tags::-webkit-scrollbar-thumb{background:var(--dsw-alias-border-l3);border-radius:999px}
+      .dtc-bf-chip{min-height:30px;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;cursor:pointer;line-height:1.2}
+      .dtc-bf-chip:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+      .dtc-bf-chip[data-state="include"]{color:var(--dsw-alias-state-business-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 10%,transparent)}
+      .dtc-bf-chip[data-state="exclude"]{color:var(--dsw-alias-state-error-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 10%,transparent);text-decoration:line-through}
+      .dtc-bf-hint{margin:0;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary)}
+      .dtc-bf-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--dsw-alias-separator-primary)}
+      .dtc-bf-clear,.dtc-bf-apply{height:34px;padding:0 14px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-primary)}
+      .dtc-bf-clear:hover{background:var(--dsw-alias-interactive-bg-hover)}
+      .dtc-bf-apply{border-color:transparent;background:var(--dsw-alias-button-primary-fill,var(--dsw-alias-state-business-primary));color:var(--dsw-alias-label-primary-foreground,#fff);font-weight:600}
+      [data-dsh-taskboard-board] [data-dtc-filter-hidden]{display:none!important}
+      .dtc-bf-empty{margin:12px;padding:24px 12px;text-align:center;color:var(--dsw-alias-label-tertiary);font-size:12px}
+      [data-dtc-filter-empty="true"]{display:none!important}
+      @media (max-width: 768px) {
+        [class$="_mainPanel"]:has([data-dsh-taskboard-view]){padding-top:0!important}
+        [data-dsh-taskboard-board] > header{padding-left:56px!important}
+      }
+`;
     const BOARD_CSS = [
       'details[data-dsh-part="tag-filter"]{display:inline-flex;align-items:center;gap:6px;flex-wrap:nowrap;max-width:100%}',
       'details[data-dsh-part="tag-filter"]>summary{cursor:pointer;list-style:none;white-space:nowrap;user-select:none;padding:2px 8px;border:1px solid var(--dsw-alias-border-l2,color-mix(in srgb,currentColor 20%,transparent));border-radius:6px;font-size:12px}',
@@ -1128,6 +1751,220 @@ window.__ModuleLoader__.load({
         if (label) control.title = label;
       }
     }
+
+    /**
+     * Board filter popover: the vendored board renders a permanent search
+     * input. Replace it with a funnel button and a dialog that supports both
+     * include and exclude text/labels, filtering the rendered cards in place.
+     */
+    function installBoardFilter(ctx) {
+      if (typeof document === 'undefined' || typeof MutationObserver === 'undefined' || !document.body) return undefined;
+      const state = {include:'', exclude:'', tags:new Map()};
+      let button = null;
+      let dialog = null;
+      let includeInput = null;
+      let excludeInput = null;
+      let tagWrap = null;
+      let draft = new Map();
+      let scheduled = false;
+
+      const tf = key => translate(service(ctx,'locale')?.getSnapshot?.()?.active || activeLocale, key);
+      const terms = value => String(value || '').toLowerCase().split(/\s+/).filter(Boolean);
+      const findBoard = () => document.querySelector('[data-dsh-taskboard-board]');
+      const findCards = board => [...(board?.querySelectorAll('[data-dsh-part="card"]') || [])];
+      const cardTags = card => [...card.querySelectorAll('[data-dsh-part="tag-badge"]')]
+        .map(item => (item.textContent || '').trim()).filter(Boolean);
+      const isFiltered = () => !!(state.include || state.exclude || state.tags.size);
+
+      function updateButton() {
+        if (!button) return;
+        button.dataset.active = isFiltered() ? 'true' : 'false';
+        button.title = tf('筛选任务');
+        button.setAttribute('aria-label', tf('筛选任务'));
+      }
+
+      function renderTags() {
+        if (!tagWrap) return;
+        const board = findBoard();
+        const counts = new Map();
+        for (const card of findCards(board)) {
+          for (const tag of cardTags(card)) counts.set(tag, (counts.get(tag) || 0) + 1);
+        }
+        const tags = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh')).map(([name]) => name);
+        const label = dialog.querySelector('[data-tags-label]');
+        if (label) label.textContent = tf('标签') + ' · ' + tags.length;
+        tagWrap.textContent = '';
+        if (!tags.length) {
+          const empty = document.createElement('span');
+          empty.className = 'dtc-bf-hint';
+          empty.textContent = tf('没有标签');
+          tagWrap.append(empty);
+          return;
+        }
+        for (const tag of tags) {
+          const value = draft.get(tag) || '';
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'dtc-bf-chip';
+          chip.dataset.state = value || 'neutral';
+          chip.dataset.tag = tag;
+          chip.textContent = (value === 'include' ? '＋ ' : value === 'exclude' ? '− ' : '') + tag;
+          chip.title = tf('点击标签切换：包含 / 排除 / 不筛选') + ' · ' + (counts.get(tag) || 0);
+          chip.addEventListener('click', () => {
+            const next = !value ? 'include' : value === 'include' ? 'exclude' : '';
+            if (next) draft.set(tag, next); else draft.delete(tag);
+            renderTags();
+          });
+          tagWrap.append(chip);
+        }
+      }
+
+      function ensureDialog() {
+        if (dialog?.isConnected) return dialog;
+        if (typeof HTMLDialogElement === 'undefined') return null;
+        dialog = document.createElement('dialog');
+        dialog.className = 'dtc-bf';
+        dialog.id = 'dtc-board-filter-dialog';
+        dialog.setAttribute('aria-labelledby', 'dtc-bf-title');
+        dialog.innerHTML = [
+          '<div class="dtc-bf-inner">',
+          '<header class="dtc-bf-head"><h2 id="dtc-bf-title">' + tf('筛选任务') + '</h2>',
+          '<button type="button" class="dtc-bf-icon" data-close aria-label="' + tf('关闭') + '">',
+          '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
+          '</button></header>',
+          '<div class="dtc-bf-body">',
+          '<label class="dtc-bf-field"><span>' + tf('包含文字') + '</span><input class="dtc-bf-input" data-include type="text" autocomplete="off"></label>',
+          '<label class="dtc-bf-field"><span>' + tf('排除文字') + '</span><input class="dtc-bf-input" data-exclude type="text" autocomplete="off"></label>',
+          '<div class="dtc-bf-label" data-tags-label>' + tf('标签') + '</div>',
+          '<div class="dtc-bf-tags" data-tags role="group" aria-label="' + tf('标签') + '"></div>',
+          '<p class="dtc-bf-hint">' + tf('点击标签切换：包含 / 排除 / 不筛选') + '</p>',
+          '</div>',
+          '<footer class="dtc-bf-foot"><button type="button" class="dtc-bf-clear" data-clear>' + tf('清除') + '</button>',
+          '<button type="button" class="dtc-bf-apply" data-apply>' + tf('应用') + '</button></footer>',
+          '</div>',
+        ].join('');
+        document.body.append(dialog);
+        includeInput = dialog.querySelector('[data-include]');
+        excludeInput = dialog.querySelector('[data-exclude]');
+        tagWrap = dialog.querySelector('[data-tags]');
+        dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
+        dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+        dialog.querySelector('[data-clear]').addEventListener('click', () => {
+          state.include = ''; state.exclude = ''; state.tags.clear();
+          includeInput.value = ''; excludeInput.value = '';
+          apply(); updateButton(); dialog.close();
+        });
+        dialog.querySelector('[data-apply]').addEventListener('click', () => {
+          state.include = includeInput.value.trim();
+          state.exclude = excludeInput.value.trim();
+          state.tags = new Map([...draft].filter(([, value]) => value === 'include' || value === 'exclude'));
+          apply(); updateButton(); dialog.close();
+        });
+        return dialog;
+      }
+
+      function openDialog() {
+        const el = ensureDialog();
+        if (!el) return;
+        includeInput.value = state.include;
+        excludeInput.value = state.exclude;
+        draft = new Map(state.tags);
+        renderTags();
+        el.showModal();
+        includeInput.focus();
+      }
+
+      function apply() {
+        const board = findBoard();
+        if (!board) return;
+        const include = terms(state.include);
+        const exclude = terms(state.exclude);
+        const includeTags = [...state.tags].filter(([, value]) => value === 'include').map(([tag]) => tag);
+        const excludeTags = [...state.tags].filter(([, value]) => value === 'exclude').map(([tag]) => tag);
+        let visibleCount = 0;
+        for (const card of findCards(board)) {
+          const text = (card.innerText || '').toLowerCase();
+          const tags = cardTags(card);
+          const included = include.every(term => text.includes(term)) && includeTags.every(tag => tags.includes(tag));
+          const excluded = exclude.some(term => text.includes(term)) || excludeTags.some(tag => tags.includes(tag));
+          const hidden = !included || excluded;
+          if (card.hasAttribute('data-dtc-filter-hidden') !== hidden) card.toggleAttribute('data-dtc-filter-hidden', hidden);
+          if (!hidden) visibleCount += 1;
+        }
+        for (const column of board.querySelectorAll('[class$="_column"]')) {
+          const cards = [...column.querySelectorAll('[data-dsh-part="card"]')];
+          if (!cards.length) continue;
+          const count = cards.filter(card => !card.hasAttribute('data-dtc-filter-hidden')).length;
+          const badge = column.querySelector('[class$="_columnCount"]');
+          if (badge && badge.textContent !== String(count)) badge.textContent = String(count);
+          column.toggleAttribute('data-dtc-filter-empty', isFiltered() && count === 0);
+        }
+        let note = board.querySelector('[data-dtc-filter-note]');
+        if (isFiltered() && visibleCount === 0) {
+          if (!note) {
+            note = document.createElement('p');
+            note.className = 'dtc-bf-empty';
+            note.dataset.dtcFilterNote = 'true';
+            note.textContent = tf('没有符合筛选条件的任务');
+            board.append(note);
+          }
+          note.hidden = false;
+        } else if (note) {
+          note.hidden = true;
+        }
+        board.toggleAttribute('data-dtc-filtered', isFiltered());
+        updateButton();
+      }
+
+      function ensureButton() {
+        const board = findBoard();
+        if (!board) return;
+        const header = board.querySelector(':scope > header');
+        if (!header) return;
+        const search = header.querySelector('input[type="search"]');
+        const tagFilter = header.querySelector('[data-dsh-part="tag-filter"]');
+        if (search) {
+          search.style.display = 'none';
+          search.setAttribute('data-dtc-native-hidden', 'true');
+        }
+        if (tagFilter) {
+          tagFilter.style.display = 'none';
+          tagFilter.setAttribute('data-dtc-native-hidden', 'true');
+        }
+        if (!button || !button.isConnected) {
+          button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'dtc-bf-button';
+          button.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3h11L9.3 8.3V13l-2.6 1V8.3z"/></svg>';
+          button.addEventListener('click', openDialog);
+          const tools = search?.parentElement || header;
+          tools.insertBefore(button, search || null);
+          updateButton();
+        }
+      }
+
+      function schedule() {
+        if (scheduled) return;
+        scheduled = true;
+        requestAnimationFrame(() => {
+          scheduled = false;
+          ensureButton();
+          apply();
+        });
+      }
+
+      const observer = new MutationObserver(schedule);
+      observer.observe(document.body, {childList:true, subtree:true});
+      ensureButton();
+      apply();
+      return () => {
+        observer.disconnect();
+        button?.remove();
+        dialog?.remove();
+        button = null; dialog = null;
+      };
+    }
+
     function watchBoardLabels() {
       labelBoardControls();
       if (typeof MutationObserver === 'undefined' || typeof document === 'undefined' || !document.body) return undefined;
@@ -1140,7 +1977,7 @@ window.__ModuleLoader__.load({
       if (document.getElementById('dsh-task-center-board-style')) return undefined;
       const style = document.createElement('style');
       style.id = 'dsh-task-center-board-style';
-      style.textContent = BOARD_CSS;
+      style.textContent = BOARD_CSS + '\n' + GLOBAL_CSS;
       document.head.appendChild(style);
       return () => style.remove();
     }
@@ -1148,6 +1985,7 @@ window.__ModuleLoader__.load({
       ctx.plugin(require('dsh-session-links-navigation'));
       ctx.effect?.(()=>ensureBoardStyle(), 'task-center: board tag filter');
       ctx.effect?.(()=>watchBoardLabels(), 'task-center: board control labels');
+      ctx.effect?.(()=>installBoardFilter(ctx), 'task-center: board filter');
       ctx.effect?.(()=>service(ctx,'locale')?.register?.(PANEL,dictionaries));
       ctx.slots.inject('main',()=>ctx.slots.register({name:'main',key:PANEL,inject:()=>({ctx})},Page));
       ctx.slots.inject('sidebar.panellist',()=>ctx.slots.register({name:'sidebar.panellist',id:PANEL,order:8,label:()=>translate(service(ctx,'locale')?.getSnapshot?.()?.active||'en','任务中心')},Icon));
@@ -1166,6 +2004,6 @@ window.__ModuleLoader__.load({
     }
     return {name:PANEL,inject:INJECT,apply,
       // Pure adapters exported for the local no-network contract smoke test.
-      __test:{statusTone,deviceBadgeValue,deviceBadgeLabel,Badge,Identifiers,CSS,tr,setLocale:value=>{activeLocale=value;},panelURL,detailURL,useResource,Pager,RecordDetail,request,jobInput,jobDraft,currentSession,openBoard,openSession,sourceOf,historyText,Page,TasksSection,TaskRow,oneLine,verificationOf,Collapsible,DevicesPage,CronPage,JobEditor}};
+      __test:{statusTone,deviceBadgeValue,deviceBadgeLabel,Badge,Identifiers,CSS,tr,setLocale:value=>{activeLocale=value;},panelURL,detailURL,useResource,Pager,RecordDetail,request,jobInput,jobDraft,currentSession,openBoard,openSession,sourceOf,historyText,Page,TasksSection,TaskRow,oneLine,verificationOf,Collapsible,DevicesPage,CronPage,JobEditor,schedCadence,schedNextLabel,schedState,ScheduledPage,SchedRow,SchedReader}};
   }
 });
