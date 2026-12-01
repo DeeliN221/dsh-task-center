@@ -49,7 +49,7 @@
 
 `readMigrationAudit` 会把 ledger 中有、投影缺失的 commit 记录即时投影出来；boot 时 `reconcilePendingMigrationAudits` 也会把缺失投影补齐，因此「ledger 成功、投影丢失」仍可判定。反过来，投影自称 `committed` 但 ledger 的同一 auditId afterHash 不符时判 `failed`——投影不能伪造 commit。
 
-**持久化成功与通知失败隔离**：`commit()` 在 tmp+fsync+rename 完成后才通知订阅者（SSE/插件桥/UI）；任一 listener 抛错被逐条吞掉，**不会把已落盘的写回滚、也不会把 action 报成失败**。因此迁移的 catch 只在真正的持久化失败时回滚 tasks/revision/commits/floor 并写 `failed`。`resolvedAudit` 以 ledger marker 优先：即使投影因旧缺陷被写成 `failed`，只要同 auditId + afterHash 匹配，读取即纠正为 `committed`。
+**持久化成功与通知失败隔离**：`commit()` 在 tmp+fsync+rename 完成后才通知 ledger listener；每个 ledger listener 的异常被隔离，**不会把已落盘的写回滚、也不会把 action 报成失败**。此隔离不承诺 `host-service.emit()` 内某个下游订阅者抛错后，其余下游订阅者仍能收到同一次通知。因此迁移的 catch 只在真正的持久化失败时回滚 tasks/revision/commits/floor 并写 `failed`。`resolvedAudit` 以 ledger marker 优先：即使投影因旧缺陷被写成 `failed`，只要同 auditId + afterHash 匹配，读取即纠正为 `committed`。
 
 **保留窗口与 `unverifiable`**：`migrationCommits` 只保留最近 20 条，并把最早被裁记录的 `revisionAfter` 记成 ledger 顶层 `migrationCommitFloor`。因此：
 - 已成功的 `committed` 投影，即使它的 ledger 标记已被裁掉，读取结果仍是 **`unverifiable`（附 note），绝不会改判 `failed`**——真实成功历史不因轮转而失败；
