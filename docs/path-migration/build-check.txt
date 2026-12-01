@@ -1,0 +1,2 @@
+build-vendor: verified 12 source-built artifacts
+build-client: client/index.js is up to date (1057095 bytes)

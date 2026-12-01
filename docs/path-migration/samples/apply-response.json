@@ -1,0 +1,7 @@
+{
+  "status": 200,
+  "revision": 3,
+  "change": {
+    "prompt": "读 /home/xbugs/dsh/zzl/workspace/var/state/a.json 与 /home/xbugs/dsh/zzl/workspace/config/advisors/x.md"
+  }
+}

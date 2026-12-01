@@ -1,0 +1,36 @@
+dsh-task-center bundle verification
+root: /home/xbugs/projects/dsh-dev/worktrees/allin-taskcenter-pathmigration-20261202
+
+[package.json]
+  PASS  pkg.name                        name="dsh-task-center"
+  PASS  pkg.version                     version=0.2.21
+  PASS  pkg.private                     private=false (must be false)
+  PASS  pkg.icon                        icon=./icon.svg
+  PASS  pkg.exports                     exports=. ./client ./package.json ./icon ./locale/*.json
+  PASS  pkg.files                       files covers lib modules client vendor locale scripts cordis.patch.yml
+  PASS  pkg.engines.dsh                 engines.dsh=>=0.2.2-rc.1 <0.3.0-0
+  PASS  pkg.dsh.bundle.patch            dsh.bundle.patch=./cordis.patch.yml
+  PASS  pkg.dsh.manifestVersion         dsh.manifestVersion=1 (expected 1)
+[cordis.patch.yml]
+  PASS  patch.single-insert             insert rows=1 (expected 1)
+  PASS  patch.insert-id                 insert id="dsh-task-center" (expected dsh-task-center)
+  PASS  patch.no-legacy-id              occurrences of ui-task-board=0 (expected 0)
+[client]
+  PASS  client.loader-calls             __ModuleLoader__.load( calls=3 (expected 3)
+  PASS  client.module-ids               ids=dsh-session-links-navigation + dsh-task-center + @linxin666/dsh-client-ui-task-board
+  PASS  client.not-esm                  starts with "(() => {\n  // client/src"
+[host]
+  PASS  host.entry-exists               lib/index.mjs 8856 bytes
+  PASS  host.mounts-vendor-board        lib/index.mjs references vendor-board; lib/vendor-board.mjs present
+  PASS  host.provides-taskboard-once    taskBoard published by the vendored board host mounted from lib/index.mjs (no literal provide in lib/)
+[portability]
+  PASS  code.no-hardcoded-dsh-home      no /data/dsh literal in lib/ or modules/ code
+[locale]
+  PASS  locale.key-parity               zh=194 en=194 key sets identical
+[vendor]
+  PASS  vendor.board-entry              vendor entry exports apply
+  PASS  vendor.license                  vendor/task-board/LICENSE present
+  NOTE  comments only (allowed): modules/supervisor/index.mjs:22
+
+Summary: 22 checks — 22 PASS, 0 FAIL
+Result: PASS

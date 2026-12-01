@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### 新增
+
+- **受审计的旧路径迁移 action**（`migrate-legacy-paths`）：只对未运行、未归档卡片的 `prompt`/`description`/`tags` 替换三个明确旧绝对前缀（`workspace/state|scheduled|advisors/` → `var/state`、`var/scheduled`、`config/advisors`），按路径边界匹配；`expectedRevision` 与可选逐字段 SHA-256 双重防并发；一次 ledger 原子提交，无内容可迁时不涨 revision；`GET /api/task-board/path-migration/preview` 只读预览、`GET /api/task-board/path-migration/audit` 读字段级审计回执。`executions`、owner、权限、schedule、工作区、模型与历史正文都不动，普通冻结语义仍由既有测试保护。见 `docs/path-migration/README.md`。
+
+
 ## 0.2.21 — 2026-12-01
 
 ### 变更

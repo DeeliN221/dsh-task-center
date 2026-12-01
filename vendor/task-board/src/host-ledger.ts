@@ -30,6 +30,7 @@ import { applySetSchedule, applyScheduleProgress, applyScheduleRefund, type Sche
 import { applySetParent } from './core/use-cases/task-parent.ts'
 import { applyDeleteTag, applyRenameTag } from './core/use-cases/task-tag.ts'
 import { applyUpdateTask, canEditTaskContent, hasContentPatch } from './core/use-cases/task-update.ts'
+import { applyLegacyPathMigration, legacyPathAudit, planLegacyPathMigration, type PathMigrationAudit } from './core/path-migration.ts'
 import { TASK_BOARD_MIGRATABLE_SCHEMA_VERSIONS, TASK_BOARD_SCHEMA_VERSION, TASK_BOARD_ZONE_STAMP_SCHEMA_VERSION, type TaskBoardAction, type TaskBoardSchedulerSnapshot } from './protocol.ts'
 import { withoutAcceptanceAnomalies, type ExecutionVerification } from './core/verification.ts'
 import { DEFAULT_SESSION_PERMISSION, requiresPermissionConfirmation, type TaskPermission } from './core/handover.ts'
@@ -473,6 +474,8 @@ export class HostTaskLedger {
   readonly lockFile: string
   /** Small sidecar for the 30 s scheduler heartbeat (lastTickAt only). */
   readonly schedulerFile: string
+  /** Append-only audit receipts for the audited legacy-path migration. */
+  readonly auditFile: string
 
   /** Resolves the baseline the confirmation gate compares a binding against. */
   private readonly sessionDefault: () => TaskPermission
@@ -518,6 +521,7 @@ export class HostTaskLedger {
     this.file = join(dir, 'ledger-v2.json')
     this.lockFile = join(dir, 'ledger-v2.lock')
     this.schedulerFile = join(dir, 'scheduler-v2.json')
+    this.auditFile = join(dir, 'path-migration-audit.jsonl')
     this.cleanStaleTemporaryFiles(dir)
     this.lockFd = this.acquireLock()
     try {
@@ -717,7 +721,7 @@ export class HostTaskLedger {
     while (this.requestCache.size > MAX_REQUEST_CACHE) this.requestCache.delete(this.requestCache.keys().next().value as string)
     this.syncRecentRequests()
     try {
-      return this.apply(action, initiator)
+      return this.apply(action, initiator, requestId)
     } catch (error) {
       this.requestCache.delete(requestId)
       this.syncRecentRequests()
@@ -1068,9 +1072,55 @@ export class HostTaskLedger {
     this.commit()
   }
 
-  private apply(action: TaskBoardAction, initiator?: string): { state: LedgerState; runs?: OpenedRun[] } {
+  /**
+   * Append one migration receipt with the same write discipline as the ledger
+   * itself (0600, fsync, temp + rename): a crash never leaves a torn JSON line,
+   * and a receipt is only readable once it is complete.
+   */
+  private appendMigrationAudit(receipt: PathMigrationAudit): void {
+    let existing = ''
+    try { existing = readFileSync(this.auditFile, 'utf8') } catch { existing = '' }
+    // Bound the sidecar: keep the newest 999 lines plus this receipt, so a
+    // repeated no-op cannot grow the file (or the rewrite cost) without limit.
+    const lines = existing.split('\n').filter(line => line.trim() !== '')
+    const retained = lines.slice(-999)
+    const payload = `${retained.length === 0 ? '' : `${retained.join('\n')}\n`}${JSON.stringify(receipt)}\n`
+    const tmp = `${this.auditFile}.tmp-${process.pid}`
+    let fd: number | undefined
+    try {
+      fd = openSync(tmp, 'w', 0o600)
+      writeFileSync(fd, payload, { encoding: 'utf8' })
+      fsyncSync(fd)
+      closeSync(fd)
+      fd = undefined
+      try { chmodSync(tmp, 0o600) } catch { /* Windows ACLs own access */ }
+      renameSync(tmp, this.auditFile)
+    } catch (error) {
+      if (fd !== undefined) closeSync(fd)
+      try { unlinkSync(tmp) } catch { /* best-effort temporary cleanup */ }
+      throw error
+    }
+  }
+
+  /** The newest `limit` audited migration receipts, oldest first. */
+  readMigrationAudit(limit = 20): PathMigrationAudit[] {
+    let text = ''
+    try { text = readFileSync(this.auditFile, 'utf8') } catch { return [] }
+    const records: PathMigrationAudit[] = []
+    for (const line of text.split('\n')) {
+      if (line.trim() === '') continue
+      try { records.push(JSON.parse(line) as PathMigrationAudit) } catch { /* skip a damaged tail line */ }
+    }
+    return records.slice(-Math.max(1, Math.min(Math.floor(limit), 100)))
+  }
+
+  private apply(action: TaskBoardAction, initiator?: string, requestId = ''): { state: LedgerState; runs?: OpenedRun[] } {
     const now = this.now()
     let runs: OpenedRun[] | undefined
+    /** Set by an action that decides the document is already in its target state. */
+    let suppressCommit = false
+    /** Written after a successful commit, so a failed save never claims a migration. */
+    let pendingMigrationAudit: PathMigrationAudit | undefined
     switch (action.kind) {
       case 'import': {
         const sources = new Set(this.document.scheduler.importedSources ?? [])
@@ -1308,6 +1358,45 @@ export class HostTaskLedger {
         runs = this.startRun(task, now, initiator, action.kind !== 'run', undefined, rework)
         break
       }
+      case 'migrate-legacy-paths': {
+        if (action.expectedRevision !== this.document.revision) {
+          throw new Error(`stale-revision: expected ${action.expectedRevision}, current ${this.document.revision}`)
+        }
+        const revisionBefore = this.document.revision
+        const plan = planLegacyPathMigration(this.document.tasks, {
+          ...(action.taskIds === undefined ? {} : { taskIds: action.taskIds }),
+          ...(action.expected === undefined ? {} : { expected: action.expected }),
+        })
+        if (plan.entries.length === 0) {
+          // The card(s) already carry the canonical paths (or every requested
+          // card is ineligible): no document write, so no revision bump either.
+          this.appendMigrationAudit(legacyPathAudit(plan, {
+            auditId: crypto.randomUUID(),
+            appliedAt: now,
+            requestId,
+            initiator,
+            expectedRevision: action.expectedRevision,
+            revisionBefore,
+            revisionAfter: revisionBefore,
+            applied: false,
+            reason: 'no-legacy-paths',
+          }))
+          suppressCommit = true
+          break
+        }
+        this.document.tasks = applyLegacyPathMigration(this.document.tasks, plan)
+        pendingMigrationAudit = legacyPathAudit(plan, {
+          auditId: crypto.randomUUID(),
+          appliedAt: now,
+          requestId,
+          initiator,
+          expectedRevision: action.expectedRevision,
+          revisionBefore,
+          revisionAfter: revisionBefore + 1,
+          applied: true,
+        })
+        break
+      }
       default: {
         // Defence in depth. Every kind above is reachable only through
         // TaskBoardHostService.apply(), which validates the kind first; this
@@ -1320,7 +1409,17 @@ export class HostTaskLedger {
     }
     // startRun committed the opened execution itself; committing again here
     // would bump the revision twice for one action.
-    if (runs === undefined || runs.length === 0) this.commit()
+    if (!suppressCommit && (runs === undefined || runs.length === 0)) this.commit()
+    if (pendingMigrationAudit !== undefined) {
+      try {
+        this.appendMigrationAudit(pendingMigrationAudit)
+      } catch (error) {
+        // The ledger write already succeeded; say so instead of reporting a
+        // failed migration. The caller re-runs preview to obtain the new
+        // revision and can write the receipt again only from the audit source.
+        throw new Error(`migration committed at revision ${pendingMigrationAudit.revisionAfter} but the audit receipt could not be written: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
     return { state: this.state(), ...(runs === undefined ? {} : { runs }) }
   }
 

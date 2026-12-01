@@ -5,6 +5,7 @@ import { parseLedger } from './core/store.ts'
 import { isValidTimeZone } from './core/schedule.ts'
 import { sanitizeFreezeSnapshot, type FreezeSnapshot } from './core/freeze-snapshot.ts'
 import { sanitizeHandover, type TaskHandoverInput } from './core/handover.ts'
+import { LEGACY_MIGRATION_FIELDS, LEGACY_MIGRATION_TASK_LIMIT, type LegacyPathExpected } from './core/path-migration.ts'
 import { TASK_BOARD_MESSAGE_MAX_LENGTH, isTaskBoardExtensionPayload, normalizeTaskIntegrations, type TaskBoardExtensionPayload } from './core/extension.ts'
 import { normalizeVerification, type ModelCatalogView, type VerificationContract, type VerificationSettings } from './core/verification.ts'
 import { isTaskAttachmentList, TASK_ATTACHMENT_LIMIT, TASK_ATTACHMENT_MAX_BYTES, TASK_ATTACHMENT_TOTAL_MAX_BYTES } from './core/attachment.ts'
@@ -187,6 +188,14 @@ export type TaskBoardAction =
   | { kind: 'import'; sourceId: string; tasks: TaskRecord[] }
   | { kind: 'create'; id: string; input: NewTaskInput }
   | { kind: 'update'; taskId: string; patch: TaskUpdatePatch }
+  /**
+   * Audited repair of the three legacy absolute path prefixes in an executed
+   * card's prompt/description/tags. This is the one post-freeze content write:
+   * it never unfreezes arbitrary editing, never touches executions, owner,
+   * permission or schedule, and it is gated by the revision the caller
+   * previewed plus optional per-field content digests.
+   */
+  | { kind: 'migrate-legacy-paths'; taskIds?: string[]; expectedRevision: number; expected?: LegacyPathExpected }
   | { kind: 'delete'; taskId: string }
   | { kind: 'move'; taskId: string; status: TaskStatus }
   | { kind: 'archive'; taskId: string }
@@ -525,6 +534,36 @@ function initiatorOf(value: unknown): string | undefined {
   return typeof id === 'string' && id.trim() !== '' && id.length <= 256 ? id : undefined
 }
 
+const LEGACY_MIGRATION_KEY_MAX_LENGTH = 256
+const SHA256_DIGEST = /^[a-f0-9]{64}$/
+
+/** Strict shape of the `expected` digest map carried by a legacy-path migration. */
+function legacyPathExpected(value: unknown): LegacyPathExpected | undefined {
+  const rows = record(value)
+  if (rows === undefined) return undefined
+  const keys = Object.keys(rows)
+  if (keys.length === 0 || keys.length > LEGACY_MIGRATION_TASK_LIMIT) return undefined
+  const expected: LegacyPathExpected = {}
+  for (const taskId of keys) {
+    if (taskId === '' || taskId.length > LEGACY_MIGRATION_KEY_MAX_LENGTH) return undefined
+    const fields = record(rows[taskId])
+    if (fields === undefined) return undefined
+    const fieldKeys = Object.keys(fields)
+    if (fieldKeys.length === 0) return undefined
+    if (!fieldKeys.every(key => (LEGACY_MIGRATION_FIELDS as readonly string[]).includes(key))) return undefined
+    const row: Partial<Record<(typeof LEGACY_MIGRATION_FIELDS)[number], string>> = {}
+    for (const field of LEGACY_MIGRATION_FIELDS) {
+      const digest = fields[field]
+      if (digest === undefined) continue
+      if (typeof digest !== 'string' || !SHA256_DIGEST.test(digest)) return undefined
+      row[field] = digest
+    }
+    if (Object.keys(row).length === 0) return undefined
+    expected[taskId] = row
+  }
+  return expected
+}
+
 function parseEnvelopeAction(value: unknown): TaskBoardActionEnvelope | undefined {
   const envelope = record(value)
   if (envelope === undefined || !exactKeys(envelope, ['requestId', 'action', 'initiator'])) return undefined
@@ -590,6 +629,34 @@ function parseEnvelopeAction(value: unknown): TaskBoardActionEnvelope | undefine
       return taskId !== undefined && isTaskStatus(action.status)
         ? { requestId: envelope.requestId, action: action as unknown as Extract<TaskBoardAction, { kind: 'move' }> }
         : undefined
+    case 'migrate-legacy-paths': {
+      if (!exactKeys(action, ['kind', 'taskIds', 'expectedRevision', 'expected'])) return undefined
+      if (typeof action.expectedRevision !== 'number' || !Number.isInteger(action.expectedRevision) || action.expectedRevision < 0) return undefined
+      let taskIds: string[] | undefined
+      if (action.taskIds !== undefined) {
+        if (!Array.isArray(action.taskIds) || action.taskIds.length === 0) return undefined
+        if (action.taskIds.length > LEGACY_MIGRATION_TASK_LIMIT) return undefined
+        taskIds = []
+        const seen = new Set<string>()
+        for (const raw of action.taskIds) {
+          if (typeof raw !== 'string' || raw === '' || raw.length > LEGACY_MIGRATION_KEY_MAX_LENGTH) return undefined
+          if (seen.has(raw)) continue
+          seen.add(raw)
+          taskIds.push(raw)
+        }
+      }
+      const expected = action.expected === undefined ? undefined : legacyPathExpected(action.expected)
+      if (action.expected !== undefined && expected === undefined) return undefined
+      return {
+        requestId: envelope.requestId,
+        action: {
+          kind: 'migrate-legacy-paths',
+          ...(taskIds === undefined ? {} : { taskIds }),
+          expectedRevision: action.expectedRevision,
+          ...(expected === undefined ? {} : { expected }),
+        },
+      }
+    }
     case 'extension-action': {
       // Structural gate only: whether the id names a registered, enabled
       // extension is decided by the host registry, which owns that state.

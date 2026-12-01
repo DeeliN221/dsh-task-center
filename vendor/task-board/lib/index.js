@@ -3220,6 +3220,239 @@ function applyUpdateTask(tasks, id, patch, now) {
 		}, "tags" in patch && (next.tags = tagsPatch == null ? void 0 : normalizeTags(tagsPatch)), "attachments" in patch && (next.attachments = attachmentsPatch == null ? void 0 : normalizeAttachments(attachmentsPatch)), ("permission" in patch && patch.permission !== void 0 && patch.permission !== task.permission || "handover" in patch) && (next.permissionConfirmedAt = void 0), "reuseSession" in patch && (next.reuseSession = patch.reuseSession === !0 || void 0), "goalRun" in patch && (next.goalRun = patch.goalRun === !0 || void 0), "skipVerification" in patch && (next.skipVerification = patch.skipVerification === !0 || void 0), (workspaceId !== void 0 || "workspaceId" in patch) && (next.workspaceId = workspaceId), (mode !== void 0 || "mode" in patch) && (next.mode = mode), (permission !== void 0 || "permission" in patch) && (next.permission = permission), (model !== void 0 || "model" in patch) && (next.model = model), (reasoningEffort !== void 0 || "reasoningEffort" in patch) && (next.reasoningEffort = reasoningEffort), next;
 	});
 }
+// src/core/path-migration.ts
+/**
+* Audited in-place migration of the three legacy absolute path prefixes.
+*
+* The board freezes a card's title/description/prompt once its first execution
+* starts, and that freeze is the record of what actually ran. A path migration
+* is the one exception an operator must be able to perform after the freeze:
+* the three workspace roots moved, so already-executed cards would keep
+* pointing at directories that no longer exist. This module is the narrow,
+* audited door for exactly that repair:
+*
+* - only `prompt`, `description` and `tags` are touched;
+* - only the three literal legacy prefixes below are rewritten, matched at a
+*   path boundary (`my-state/` and `stateful` are never rewritten);
+* - executions, owner/initiator, permission, schedule, workspace, model and
+*   every other field are copied byte-for-byte;
+* - the caller supplies the revision it previewed and, optionally, per-field
+*   content digests, so a concurrent edit cannot be silently overwritten;
+* - the pure functions here never persist anything; the ledger commits the
+*   whole document atomically and appends a field-level audit receipt.
+*
+* @module dsh-task-board/core/path-migration
+*/
+/** The three legacy absolute prefixes and their canonical replacements. */
+const LEGACY_PATH_MIGRATIONS = [
+	{
+		from: "/home/xbugs/dsh/zzl/workspace/state/",
+		to: "/home/xbugs/dsh/zzl/workspace/var/state/"
+	},
+	{
+		from: "/home/xbugs/dsh/zzl/workspace/scheduled/",
+		to: "/home/xbugs/dsh/zzl/workspace/var/scheduled/"
+	},
+	{
+		from: "/home/xbugs/dsh/zzl/workspace/advisors/",
+		to: "/home/xbugs/dsh/zzl/workspace/config/advisors/"
+	}
+], LEGACY_MIGRATION_FIELDS = [
+	"prompt",
+	"description",
+	"tags"
+];
+/** SHA-256 of one field's serialized value. */
+function digestFieldValue(field, value) {
+	let text = field === "tags" ? JSON.stringify(value ?? []) : String(value ?? "");
+	return createHash("sha256").update(text, "utf8").digest("hex");
+}
+/** Byte length of one field's serialized value. */
+function fieldByteLength(field, value) {
+	let text = field === "tags" ? JSON.stringify(value ?? []) : String(value ?? "");
+	return Buffer.byteLength(text, "utf8");
+}
+function escapeRegExp(text) {
+	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+/**
+* Replace one legacy prefix at a path boundary.
+*
+* The prefix itself starts with `/home/…`; the lookbehind only refuses a match
+* whose preceding character is still part of a path segment name, so
+* `not/home/x/workspace/state/` is not rewritten while a quoted, line-leading,
+* markdown-link or `file:///` occurrence is. The trailing slash in every
+* prefix is what makes `stateful/` and `my-state/` non-matches; no separate
+* word-boundary check can weaken that.
+*/
+function replacePrefix(text, from, to) {
+	let pattern = RegExp(`(?<![A-Za-z0-9_.-])${escapeRegExp(from)}`, "g"), count = 0;
+	return {
+		text: text.replace(pattern, () => (count += 1, to)),
+		count
+	};
+}
+/** Apply all three legacy prefixes to one text value. */
+function migrateLegacyPathText(text) {
+	let next = text, replacements = [];
+	for (let migration of LEGACY_PATH_MIGRATIONS) {
+		let replaced = replacePrefix(next, migration.from, migration.to);
+		replaced.count > 0 && replacements.push({
+			...migration,
+			count: replaced.count
+		}), next = replaced.text;
+	}
+	return {
+		text: next,
+		replacements
+	};
+}
+/** Migrate the display name and prompt line of one tag list. */
+function migrateLegacyPathTags(tags) {
+	let totals = /* @__PURE__ */ new Map();
+	return {
+		tags: tags.map((tag) => {
+			let row = { ...tag }, name = migrateLegacyPathText(tag.name);
+			row.name = name.text;
+			for (let replacement of name.replacements) {
+				let key = replacement.from, prior = totals.get(key);
+				totals.set(key, prior === void 0 ? replacement : {
+					...prior,
+					count: prior.count + replacement.count
+				});
+			}
+			if (tag.promptPrefix !== void 0) {
+				let prefix = migrateLegacyPathText(tag.promptPrefix);
+				prefix.text === "" ? delete row.promptPrefix : row.promptPrefix = prefix.text;
+				for (let replacement of prefix.replacements) {
+					let key = replacement.from, prior = totals.get(key);
+					totals.set(key, prior === void 0 ? replacement : {
+						...prior,
+						count: prior.count + replacement.count
+					});
+				}
+			}
+			return row;
+		}),
+		replacements: [...totals.values()]
+	};
+}
+/** The field value a plan would write for one task and field. */
+function migratedValue(task, field) {
+	return field === "tags" ? migrateLegacyPathTags(task.tags ?? []) : migrateLegacyPathText(field === "prompt" ? task.prompt : task.description);
+}
+/** Eligibility gate shared by preview and apply: never touch a live or archived card. */
+function migrationSkipReason(task) {
+	if (task === void 0) return "missing";
+	if (task.archivedAt !== void 0) return "archived";
+	if (hasOpenExecution(task)) return "open-execution";
+	if (task.status === "running") return "running";
+}
+/**
+* Compute the migration plan for a set of cards.
+*
+* @param tasks - current ledger tasks.
+* @param options - selected card ids (default: every card) and pinned digests.
+* @returns entries, skipped cards and totals. Throws a `stale-content:` error
+*   when a pinned digest no longer matches; callers refuse the whole action.
+*/
+function planLegacyPathMigration(tasks, options = {}) {
+	let selected = [...new Set(options.taskIds === void 0 ? tasks.map((task) => task.id) : options.taskIds)];
+	if (selected.length > 500) throw Error("too-many-tasks");
+	let byId = new Map(tasks.map((task) => [task.id, task])), entries = [], skipped = [], fields = {
+		prompt: 0,
+		description: 0,
+		tags: 0
+	}, replacements = 0;
+	for (let taskId of selected) {
+		let task = byId.get(taskId), reason = migrationSkipReason(task);
+		if (reason !== void 0) {
+			skipped.push({
+				taskId,
+				reason
+			});
+			continue;
+		}
+		let pinned = options.expected?.[taskId], changes = [];
+		for (let field of LEGACY_MIGRATION_FIELDS) {
+			let current = field === "tags" ? task.tags : field === "prompt" ? task.prompt : task.description, beforeSha256 = digestFieldValue(field, current);
+			if (pinned?.[field] !== void 0 && pinned[field] !== beforeSha256) throw Error(`stale-content: task ${taskId} field ${field} changed since preview`);
+			let migrated = migratedValue(task, field);
+			migrated.replacements.length !== 0 && (changes.push({
+				field,
+				replacements: migrated.replacements,
+				beforeSha256,
+				afterSha256: digestFieldValue(field, migrated.value),
+				beforeBytes: fieldByteLength(field, current),
+				afterBytes: fieldByteLength(field, migrated.value)
+			}), fields[field] += 1, replacements += migrated.replacements.reduce((total, replacement) => total + replacement.count, 0));
+		}
+		changes.length === 0 ? skipped.push({
+			taskId,
+			reason: "no-legacy-paths"
+		}) : entries.push({
+			taskId,
+			fields: changes
+		});
+	}
+	return {
+		entries,
+		skipped,
+		summary: {
+			selected: selected.length,
+			changed: entries.length,
+			skipped: skipped.length,
+			fields,
+			replacements
+		}
+	};
+}
+/**
+* Apply a plan to the ledger tasks. Pure: returns a new array and leaves every
+* unselected card (and every field outside the plan) byte-identical.
+*/
+function applyLegacyPathMigration(tasks, plan) {
+	let byPlan = new Map(plan.entries.map((entry) => [entry.taskId, new Set(entry.fields.map((field) => field.field))]));
+	return tasks.map((task) => {
+		let fields = byPlan.get(task.id);
+		if (fields === void 0) return task;
+		let next = { ...task };
+		if (fields.has("prompt")) {
+			let migrated = migrateLegacyPathText(task.prompt);
+			migrated.replacements.length > 0 && (next.prompt = migrated.text);
+		}
+		if (fields.has("description")) {
+			let migrated = migrateLegacyPathText(task.description);
+			migrated.replacements.length > 0 && (next.description = migrated.text);
+		}
+		if (fields.has("tags")) {
+			let migrated = migrateLegacyPathTags(task.tags ?? []);
+			migrated.replacements.length > 0 && (next.tags = migrated.tags);
+		}
+		return next;
+	});
+}
+/**
+* Build the audit receipt for a plan. The receipt carries digests, byte
+* lengths and replacement counts only: the card bodies themselves (which may
+* contain personal content) never reach the audit log.
+*/
+function legacyPathAudit(plan, meta) {
+	return {
+		auditId: meta.auditId,
+		appliedAt: meta.appliedAt,
+		requestId: meta.requestId,
+		...meta.initiator === void 0 || meta.initiator === "" ? {} : { initiator: meta.initiator },
+		expectedRevision: meta.expectedRevision,
+		revisionBefore: meta.revisionBefore,
+		revisionAfter: meta.revisionAfter,
+		applied: meta.applied,
+		...meta.reason === void 0 ? {} : { reason: meta.reason },
+		summary: plan.summary,
+		tasks: plan.entries,
+		skipped: plan.skipped
+	};
+}
 /**
 * Every older generation the loader migrates in place. v5 only added the
 * per-execution acceptance block, v6 only added the scheduling mode and run
@@ -3465,6 +3698,33 @@ function initiatorOf(value) {
 	let id = record(value)?.initiator;
 	return typeof id == "string" && id.trim() !== "" && id.length <= 256 ? id : void 0;
 }
+const SHA256_DIGEST = /^[a-f0-9]{64}$/;
+/** Strict shape of the `expected` digest map carried by a legacy-path migration. */
+function legacyPathExpected(value) {
+	let rows = record(value);
+	if (rows === void 0) return;
+	let keys = Object.keys(rows);
+	if (keys.length === 0 || keys.length > 500) return;
+	let expected = {};
+	for (let taskId of keys) {
+		if (taskId === "" || taskId.length > 256) return;
+		let fields = record(rows[taskId]);
+		if (fields === void 0) return;
+		let fieldKeys = Object.keys(fields);
+		if (fieldKeys.length === 0 || !fieldKeys.every((key) => LEGACY_MIGRATION_FIELDS.includes(key))) return;
+		let row = {};
+		for (let field of LEGACY_MIGRATION_FIELDS) {
+			let digest = fields[field];
+			if (digest !== void 0) {
+				if (typeof digest != "string" || !SHA256_DIGEST.test(digest)) return;
+				row[field] = digest;
+			}
+		}
+		if (Object.keys(row).length === 0) return;
+		expected[taskId] = row;
+	}
+	return expected;
+}
 function parseEnvelopeAction(value) {
 	let envelope = record(value);
 	if (envelope === void 0 || !exactKeys(envelope, [
@@ -3584,6 +3844,34 @@ function parseEnvelopeAction(value) {
 			requestId: envelope.requestId,
 			action
 		} : void 0;
+		case "migrate-legacy-paths": {
+			if (!exactKeys(action, [
+				"kind",
+				"taskIds",
+				"expectedRevision",
+				"expected"
+			]) || typeof action.expectedRevision != "number" || !Number.isInteger(action.expectedRevision) || action.expectedRevision < 0) return;
+			let taskIds;
+			if (action.taskIds !== void 0) {
+				if (!Array.isArray(action.taskIds) || action.taskIds.length === 0 || action.taskIds.length > 500) return;
+				taskIds = [];
+				let seen = /* @__PURE__ */ new Set();
+				for (let raw of action.taskIds) {
+					if (typeof raw != "string" || raw === "" || raw.length > 256) return;
+					seen.has(raw) || (seen.add(raw), taskIds.push(raw));
+				}
+			}
+			let expected = action.expected === void 0 ? void 0 : legacyPathExpected(action.expected);
+			return action.expected !== void 0 && expected === void 0 ? void 0 : {
+				requestId: envelope.requestId,
+				action: {
+					kind: "migrate-legacy-paths",
+					...taskIds === void 0 ? {} : { taskIds },
+					expectedRevision: action.expectedRevision,
+					...expected === void 0 ? {} : { expected }
+				}
+			};
+		}
 		case "extension-action": return !exactKeys(action, [
 			"kind",
 			"extensionId",
@@ -3926,6 +4214,8 @@ var HostTaskLedger = class {
 	lockFile;
 	/** Small sidecar for the 30 s scheduler heartbeat (lastTickAt only). */
 	schedulerFile;
+	/** Append-only audit receipts for the audited legacy-path migration. */
+	auditFile;
 	/** Resolves the baseline the confirmation gate compares a binding against. */
 	sessionDefault;
 	/**
@@ -3955,7 +4245,7 @@ var HostTaskLedger = class {
 	constructor(dir = join(dshHome(), "task-board"), now = Date.now, options = {}) {
 		this.now = now;
 		let baseline = options.sessionDefaultPermission;
-		this.sessionDefault = typeof baseline == "function" ? baseline : () => baseline ?? "read-only", this.depthLimit = normalizeSubtaskDepth(options.maxSubtaskDepth ?? 1), this.cardDefaults = options.cardDefaults ?? (() => ({})), this.spendBudget = options.spendBudgetTokens ?? (() => 0), this.spendUsed = options.spendUsedToday ?? ((now) => usedTokensToday(now)), mkdirSync(dir, { recursive: !0 }), this.file = join(dir, "ledger-v2.json"), this.lockFile = join(dir, "ledger-v2.lock"), this.schedulerFile = join(dir, "scheduler-v2.json"), this.cleanStaleTemporaryFiles(dir), this.lockFd = this.acquireLock();
+		this.sessionDefault = typeof baseline == "function" ? baseline : () => baseline ?? "read-only", this.depthLimit = normalizeSubtaskDepth(options.maxSubtaskDepth ?? 1), this.cardDefaults = options.cardDefaults ?? (() => ({})), this.spendBudget = options.spendBudgetTokens ?? (() => 0), this.spendUsed = options.spendUsedToday ?? ((now) => usedTokensToday(now)), mkdirSync(dir, { recursive: !0 }), this.file = join(dir, "ledger-v2.json"), this.lockFile = join(dir, "ledger-v2.lock"), this.schedulerFile = join(dir, "scheduler-v2.json"), this.auditFile = join(dir, "path-migration-audit.jsonl"), this.cleanStaleTemporaryFiles(dir), this.lockFd = this.acquireLock();
 		try {
 			this.document = this.load(dir);
 			for (let request of this.document.recentRequests) this.requestCache.set(request.requestId, { fingerprint: request.fingerprint });
@@ -4090,7 +4380,7 @@ var HostTaskLedger = class {
 		for (this.requestCache.set(requestId, { fingerprint }); this.requestCache.size > 256;) this.requestCache.delete(this.requestCache.keys().next().value);
 		this.syncRecentRequests();
 		try {
-			return this.apply(action, initiator);
+			return this.apply(action, initiator, requestId);
 		} catch (error) {
 			throw this.requestCache.delete(requestId), this.syncRecentRequests(), error;
 		}
@@ -4354,8 +4644,49 @@ var HostTaskLedger = class {
 	saveTaskRecord(task) {
 		this.document.tasks.some((item) => item.id === task.id) ? this.document.tasks = this.document.tasks.map((item) => item.id === task.id ? task : item) : this.document.tasks = [...this.document.tasks, task], this.commit();
 	}
-	apply(action, initiator) {
-		let now = this.now(), runs;
+	/**
+	* Append one migration receipt with the same write discipline as the ledger
+	* itself (0600, fsync, temp + rename): a crash never leaves a torn JSON line,
+	* and a receipt is only readable once it is complete.
+	*/
+	appendMigrationAudit(receipt) {
+		let existing = "";
+		try {
+			existing = readFileSync(this.auditFile, "utf8");
+		} catch {
+			existing = "";
+		}
+		let retained = existing.split("\n").filter((line) => line.trim() !== "").slice(-999), payload = `${retained.length === 0 ? "" : `${retained.join("\n")}\n`}${JSON.stringify(receipt)}\n`, tmp = `${this.auditFile}.tmp-${process.pid}`, fd;
+		try {
+			fd = openSync(tmp, "w", 384), writeFileSync(fd, payload, { encoding: "utf8" }), fsyncSync(fd), closeSync(fd), fd = void 0;
+			try {
+				chmodSync(tmp, 384);
+			} catch {}
+			renameSync(tmp, this.auditFile);
+		} catch (error) {
+			fd !== void 0 && closeSync(fd);
+			try {
+				unlinkSync(tmp);
+			} catch {}
+			throw error;
+		}
+	}
+	/** The newest `limit` audited migration receipts, oldest first. */
+	readMigrationAudit(limit = 20) {
+		let text = "";
+		try {
+			text = readFileSync(this.auditFile, "utf8");
+		} catch {
+			return [];
+		}
+		let records = [];
+		for (let line of text.split("\n")) if (line.trim() !== "") try {
+			records.push(JSON.parse(line));
+		} catch {}
+		return records.slice(-Math.max(1, Math.min(Math.floor(limit), 100)));
+	}
+	apply(action, initiator, requestId = "") {
+		let now = this.now(), runs, suppressCommit = !1, pendingMigrationAudit;
 		switch (action.kind) {
 			case "import": {
 				let sources = new Set(this.document.scheduler.importedSources ?? []);
@@ -4527,9 +4858,46 @@ var HostTaskLedger = class {
 				runs = this.startRun(task, now, initiator, action.kind !== "run", void 0, rework);
 				break;
 			}
+			case "migrate-legacy-paths": {
+				if (action.expectedRevision !== this.document.revision) throw Error(`stale-revision: expected ${action.expectedRevision}, current ${this.document.revision}`);
+				let revisionBefore = this.document.revision, plan = planLegacyPathMigration(this.document.tasks, {
+					...action.taskIds === void 0 ? {} : { taskIds: action.taskIds },
+					...action.expected === void 0 ? {} : { expected: action.expected }
+				});
+				if (plan.entries.length === 0) {
+					this.appendMigrationAudit(legacyPathAudit(plan, {
+						auditId: crypto.randomUUID(),
+						appliedAt: now,
+						requestId,
+						initiator,
+						expectedRevision: action.expectedRevision,
+						revisionBefore,
+						revisionAfter: revisionBefore,
+						applied: !1,
+						reason: "no-legacy-paths"
+					})), suppressCommit = !0;
+					break;
+				}
+				this.document.tasks = applyLegacyPathMigration(this.document.tasks, plan), pendingMigrationAudit = legacyPathAudit(plan, {
+					auditId: crypto.randomUUID(),
+					appliedAt: now,
+					requestId,
+					initiator,
+					expectedRevision: action.expectedRevision,
+					revisionBefore,
+					revisionAfter: revisionBefore + 1,
+					applied: !0
+				});
+				break;
+			}
 			default: throw Error(`unknown task board action kind: ${String(action.kind)}`);
 		}
-		return (runs === void 0 || runs.length === 0) && this.commit(), {
+		if (suppressCommit || runs !== void 0 && runs.length !== 0 || this.commit(), pendingMigrationAudit !== void 0) try {
+			this.appendMigrationAudit(pendingMigrationAudit);
+		} catch (error) {
+			throw Error(`migration committed at revision ${pendingMigrationAudit.revisionAfter} but the audit receipt could not be written: ${error instanceof Error ? error.message : String(error)}`);
+		}
+		return {
 			state: this.state(),
 			...runs === void 0 ? {} : { runs }
 		};
@@ -6956,6 +7324,7 @@ const ACTION_KINDS = {
 	import: !0,
 	create: !0,
 	update: !0,
+	"migrate-legacy-paths": !0,
 	delete: !0,
 	move: !0,
 	archive: !0,
@@ -7215,6 +7584,22 @@ var TaskBoardHostService = class {
 	* An attachment the storage cannot prove is refused, so a spoofed client
 	* claim never becomes a stored fact.
 	*/
+	/**
+	* Read-only proposal for the audited legacy-path migration: the same plan
+	* the action would commit, without touching the ledger. The revision the
+	* caller must echo back is returned alongside it, so a client cannot preview
+	* one document and apply against another.
+	*/
+	previewLegacyPathMigration(request = {}) {
+		return {
+			revision: this.ledger.state().revision,
+			...planLegacyPathMigration(this.ledger.allTasks(), request)
+		};
+	}
+	/** The newest audited migration receipts, oldest first (bounded by the caller). */
+	readLegacyPathMigrationAudit(limit = 20) {
+		return this.ledger.readMigrationAudit(limit);
+	}
 	async applyVerified(requestId, action, initiator) {
 		if (!this.active) throw Error("task board is disabled");
 		return action.kind === "extension-action" ? await this.apply(requestId, action, initiator) : (await this.verifyActionAttachments(action), projectSnapshotForWire(this.applyBoardAction(requestId, action, initiator, !0)));
@@ -9363,6 +9748,53 @@ function makeTaskBoardRoutes(service, access = {}, options = {}) {
 						}, { "cache-control": "no-store" });
 					}
 				}
+			}
+		},
+		{
+			kind: "exact",
+			path: `${TASK_BOARD_API_PREFIX}/path-migration/preview`,
+			handler: (req, res, peer) => {
+				if (req.method !== "GET") return writeJson(res, 405, {
+					ok: !1,
+					error: "method-not-allowed"
+				}, { "cache-control": "no-store" });
+				if (!guard(req, res, peer)) return;
+				let taskIds = requestQuery(req).getAll("taskId");
+				if (taskIds.length > 500 || taskIds.some((id) => id === "" || id.length > 256)) return writeJson(res, 400, {
+					ok: !1,
+					error: "invalid-task-id"
+				}, { "cache-control": "no-store" });
+				try {
+					writeJson(res, 200, {
+						ok: !0,
+						...service.previewLegacyPathMigration(taskIds.length === 0 ? {} : { taskIds })
+					}, { "cache-control": "no-store" });
+				} catch (error) {
+					writeJson(res, 400, {
+						ok: !1,
+						error: error instanceof Error ? error.message : String(error)
+					}, { "cache-control": "no-store" });
+				}
+			}
+		},
+		{
+			kind: "exact",
+			path: `${TASK_BOARD_API_PREFIX}/path-migration/audit`,
+			handler: (req, res, peer) => {
+				if (req.method !== "GET") return writeJson(res, 405, {
+					ok: !1,
+					error: "method-not-allowed"
+				}, { "cache-control": "no-store" });
+				if (!guard(req, res, peer)) return;
+				let raw = requestQuery(req).get("limit"), parsed = raw === null ? 20 : Number(raw);
+				if (!Number.isInteger(parsed) || parsed < 1 || parsed > 100) return writeJson(res, 400, {
+					ok: !1,
+					error: "invalid-limit"
+				}, { "cache-control": "no-store" });
+				writeJson(res, 200, {
+					ok: !0,
+					records: service.readLegacyPathMigrationAudit(parsed)
+				}, { "cache-control": "no-store" });
 			}
 		},
 		{

@@ -1,0 +1,44 @@
+✔ any row-level change moves the fingerprint (1.880849ms)
+✔ the first observation primes the log and records nothing as changed from before (1.434657ms)
+✔ an unchanged snapshot records nothing, so the stream stays silent (0.219078ms)
+✔ a delta carries exactly the changed and removed rows (0.306181ms)
+✔ a re-added row is a row, not a removal (0.341807ms)
+✔ a client already current gets an empty, up-to-date delta (0.148717ms)
+✔ a gap wider than one revision is answered as a superset, never a subset (0.211304ms)
+✔ a revision older than the retained history, or newer than the Host, is refused (0.291564ms)
+✔ the mirror subset travels with the delta (0.305449ms)
+✔ a malformed snapshot is ignored instead of recorded (0.268311ms)
+✔ mirror-only changes at the same revision update the validator and delta mirror (0.21444ms)
+✔ an unobserved intermediate revision cannot establish a safe delta base (0.116858ms)
+✔ rollback and ledger replacement discard the earlier history (0.179625ms)
+✔ a log refuses an unusable limit (0.365962ms)
+✔ both transport routes are registered on this plugin own paths (2.430054ms)
+✔ the stream opens with a hello frame naming the served revision (1.274848ms)
+✔ a board change pushes one small frame naming the changed ids (1.010465ms)
+ℹ single change fixture: SSE=92 bytes, delta=303 bytes, changed=1, unchanged=1
+✔ an unchanged document pushes nothing, so an idle board is silent (0.329876ms)
+✔ the delta read answers exactly the rows the client is missing (0.616671ms)
+✔ a current revision is an empty delta, not a refusal (0.326098ms)
+✔ a mirror-only change announces a new validator and updates a current revision without task rows (1.069213ms)
+✔ an unanswerable revision falls back instead of guessing (0.449699ms)
+✔ auth and method handling match every other plugin route (0.40221ms)
+✔ dispose closes every socket and releases the board subscription (0.313946ms)
+✔ a board that is not published yet answers honestly instead of throwing (0.25765ms)
+✔ the board state answers a revalidatable document with a strong etag (28.05358ms)
+ℹ idle state: status=304, body=0 bytes, cache-control=no-cache
+✔ the same document always derives the same strong etag (2.067867ms)
+✔ a task-list change is covered through the ledger revision (0.21997ms)
+✔ mirror-only changes are covered, since they are part of the same body (0.317963ms)
+✔ absent and undefined mirror fields derive the same tag (1.068454ms)
+✔ the validator input never carries the task array (0.430724ms)
+✔ an If-None-Match list matches by opaque tag, weak or strong (0.316089ms)
+✔ the header list drops empty members instead of inventing a tag (0.69667ms)
+✔ only GET and HEAD are answered 304 (0.277819ms)
+ℹ tests 34
+ℹ suites 0
+ℹ pass 34
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 118.013767

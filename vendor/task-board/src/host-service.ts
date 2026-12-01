@@ -11,6 +11,7 @@ import { LIANGSHEN_PRESET_ID } from './core/subtask.ts'
 import { workspaceOwningSession } from './core/workspace-target.ts'
 import { PowerInhibitor } from './power-inhibitor.ts'
 import { TASK_BOARD_SCHEMA_VERSION, type TaskBoardAction, type TaskBoardEventPayload, type TaskBoardSnapshot } from './protocol.ts'
+import { planLegacyPathMigration, type LegacyPathExpected, type PathMigrationAudit, type PathMigrationPlan } from './core/path-migration.ts'
 import { projectSnapshotForWire } from './core/wire-projection.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { TaskBoardExtensionRegistry } from './host/extension-registry.ts'
@@ -200,6 +201,7 @@ const ACTION_KINDS: Readonly<Record<TaskBoardAction['kind'], true>> = {
   import: true,
   create: true,
   update: true,
+  'migrate-legacy-paths': true,
   delete: true,
   move: true,
   archive: true,
@@ -606,6 +608,22 @@ export class TaskBoardHostService {
    * An attachment the storage cannot prove is refused, so a spoofed client
    * claim never becomes a stored fact.
    */
+  /**
+   * Read-only proposal for the audited legacy-path migration: the same plan
+   * the action would commit, without touching the ledger. The revision the
+   * caller must echo back is returned alongside it, so a client cannot preview
+   * one document and apply against another.
+   */
+  previewLegacyPathMigration(request: { taskIds?: string[]; expected?: LegacyPathExpected } = {}): { revision: number } & PathMigrationPlan {
+    const revision = this.ledger.state().revision
+    return { revision, ...planLegacyPathMigration(this.ledger.allTasks(), request) }
+  }
+
+  /** The newest audited migration receipts, oldest first (bounded by the caller). */
+  readLegacyPathMigrationAudit(limit = 20): PathMigrationAudit[] {
+    return this.ledger.readMigrationAudit(limit)
+  }
+
   async applyVerified(requestId: string, action: TaskBoardAction, initiator?: string): Promise<TaskBoardSnapshot> {
     if (!this.active) throw new Error('task board is disabled')
     // A provider action never carries attachments: it is routed through the

@@ -341,6 +341,45 @@ export function makeTaskBoardRoutes(
       }
     },
   }
+  /**
+   * Read-only proposal for the audited legacy-path migration. A GET is enough:
+   * the route computes the same plan the action would commit, returns the
+   * revision the caller must echo back, and never writes to the ledger.
+   */
+  const pathMigrationPreview: WebRoute = {
+    kind: 'exact',
+    path: `${TASK_BOARD_API_PREFIX}/path-migration/preview`,
+    handler: (req, res, peer): void => {
+      if (req.method !== 'GET') return writeJson(res, 405, { ok: false, error: 'method-not-allowed' }, { 'cache-control': 'no-store' })
+      if (!guard(req, res, peer)) return
+      const query = requestQuery(req)
+      const taskIds = query.getAll('taskId')
+      if (taskIds.length > 500 || taskIds.some(id => id === '' || id.length > 256)) {
+        return writeJson(res, 400, { ok: false, error: 'invalid-task-id' }, { 'cache-control': 'no-store' })
+      }
+      try {
+        const preview = service.previewLegacyPathMigration(taskIds.length === 0 ? {} : { taskIds })
+        writeJson(res, 200, { ok: true, ...preview }, { 'cache-control': 'no-store' })
+      } catch (error) {
+        writeJson(res, 400, { ok: false, error: error instanceof Error ? error.message : String(error) }, { 'cache-control': 'no-store' })
+      }
+    },
+  }
+  /** The audited receipts of applied (and explicit no-op) migrations. */
+  const pathMigrationAudit: WebRoute = {
+    kind: 'exact',
+    path: `${TASK_BOARD_API_PREFIX}/path-migration/audit`,
+    handler: (req, res, peer): void => {
+      if (req.method !== 'GET') return writeJson(res, 405, { ok: false, error: 'method-not-allowed' }, { 'cache-control': 'no-store' })
+      if (!guard(req, res, peer)) return
+      const raw = requestQuery(req).get('limit')
+      const parsed = raw === null ? 20 : Number(raw)
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 100) {
+        return writeJson(res, 400, { ok: false, error: 'invalid-limit' }, { 'cache-control': 'no-store' })
+      }
+      writeJson(res, 200, { ok: true, records: service.readLegacyPathMigrationAudit(parsed) }, { 'cache-control': 'no-store' })
+    },
+  }
   const events: WebRoute = {
     kind: 'exact',
     path: `${TASK_BOARD_API_PREFIX}/events`,
@@ -537,5 +576,5 @@ export function makeTaskBoardRoutes(
       }
     },
   }
-  return [state, action, events, parse, verification, attachmentUpload, attachmentImage]
+  return [state, action, pathMigrationPreview, pathMigrationAudit, events, parse, verification, attachmentUpload, attachmentImage]
 }

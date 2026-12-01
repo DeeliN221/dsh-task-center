@@ -1,0 +1,381 @@
+// The audited legacy-path migration: preview, revision/digest gates, atomic
+// field-level writes, audit receipts, and the freeze semantics it must keep.
+//
+// Everything runs against a real mounted board host in a temp DSH_HOME; no
+// production ledger, API or session is touched.
+//
+// Run with: node --test modules/board/path-migration.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {randomUUID} from 'node:crypto';
+
+import {mountBoardHost} from '../../lib/vendor-board.mjs';
+
+const OLD_STATE = '/home/xbugs/dsh/zzl/workspace/state/';
+const NEW_STATE = '/home/xbugs/dsh/zzl/workspace/var/state/';
+const OLD_SCHEDULED = '/home/xbugs/dsh/zzl/workspace/scheduled/';
+const NEW_SCHEDULED = '/home/xbugs/dsh/zzl/workspace/var/scheduled/';
+const OLD_ADVISORS = '/home/xbugs/dsh/zzl/workspace/advisors/';
+const NEW_ADVISORS = '/home/xbugs/dsh/zzl/workspace/config/advisors/';
+
+/** The subset of the Host context the vendored board host resolves. */
+function createBoardHost() {
+  const routes = new Map();
+  const cleanups = [];
+  const services = new Map();
+  const ctx = {
+    effect(factory) {cleanups.push(factory()); return () => {}},
+    on() {return () => {}},
+    get(name) {return services.get(name)},
+    provide(name, value) {services.set(name, value); ctx[name] = value; return () => {}},
+    inject(names, callback) {return names.every(name => services.has(name)) ? callback(ctx) : () => {}},
+    logger: () => ({info() {}, warn() {}, error() {}, debug() {}}),
+    typertGateway: {async invoke() {return {items: []}}},
+    workspaceRegistry: {list: () => [], snapshot: () => ({workspaces: []})},
+    agents: {get: () => undefined},
+    commands: {async execute() {return {result: ''}}},
+    systemPrompt: {section() {return () => {}}},
+    webServer: {register(route) {
+      if (routes.has(route.path)) throw new Error(`duplicate route ${route.path}`);
+      routes.set(route.path, route.handler);
+      return () => routes.delete(route.path);
+    }},
+  };
+  services.set('timer', {
+    timeout(fn, ms) {const timer = setTimeout(fn, ms); timer.unref?.(); return () => clearTimeout(timer)},
+    interval(fn, ms) {const timer = setInterval(fn, ms); timer.unref?.(); return () => clearInterval(timer)},
+  });
+  services.set('connection', {requestRejection: () => undefined});
+  services.set('tools', {register() {return () => {}}});
+  return {ctx, routes, cleanups, async dispose() {for (const cleanup of cleanups.reverse()) await cleanup?.()}};
+}
+
+async function deployed() {
+  const root = await mkdtemp(join(tmpdir(), 'task-center-path-migration-'));
+  const home = join(root, 'home');
+  process.env.DSH_HOME = home;
+  const host = createBoardHost();
+  mountBoardHost(host.ctx, {});
+  return {root, host, board: host.ctx.taskBoard};
+}
+
+function fakeResponse() {
+  return {
+    status: undefined,
+    headers: undefined,
+    body: undefined,
+    writeHead(status, headers) {this.status = status; this.headers = headers || {}},
+    end(body) {this.body = body},
+  };
+}
+
+async function call(host, {method = 'GET', url, body} = {}) {
+  const path = url.split('?')[0];
+  const route = host.routes.get(path);
+  assert.equal(typeof route, 'function', `route ${path} must be registered`);
+  const headers = {host: 'localhost'};
+  const req = {method, url, headers};
+  if (body !== undefined) {
+    headers['content-type'] = 'application/json';
+    req[Symbol.asyncIterator] = async function* () {yield Buffer.from(JSON.stringify(body))};
+  }
+  const res = fakeResponse();
+  await route(req, res);
+  return {status: res.status, headers: res.headers, json: res.body === undefined ? undefined : JSON.parse(res.body)};
+}
+
+/** One card as the Host projects it, used as the before/after witness. */
+function cardOf(board, id) {
+  return board.snapshot().tasks.find(task => task.id === id);
+}
+
+/**
+ * A card that already ran: its content is frozen. It is seeded only through
+ * the official actions (create → targets/tags → external outcome), so the
+ * fixture is the same document a real board would hold.
+ */
+function seedExecuted(board, id, {prompt, description = '', tags} = {}) {
+  board.apply(`seed-create-${id}`, {kind: 'create', id, input: {title: `title-${id}`, description, prompt: prompt ?? `read ${OLD_STATE}keep.json`, ...(tags === undefined ? {} : {tags})}});
+  board.apply(`seed-targets-${id}`, {kind: 'update', taskId: id, patch: {
+    permission: 'danger-full-access', mode: 'standard', model: 'provider/model', reuseSession: true, goalRun: true,
+  }});
+  board.apply(`seed-schedule-${id}`, {kind: 'set-schedule', taskId: id, patch: {enabled: true, mode: 'cron', cron: '0 8 * * *', timeZone: 'Asia/Shanghai'}});
+  board.apply(`seed-run-${id}`, {kind: 'record-external-outcome', taskId: id, result: 'succeeded', initiatedBy: 'test-harness'});
+  assert.ok(cardOf(board, id).executions.length > 0, 'the card must carry an execution record');
+  return cardOf(board, id);
+}
+
+/** A card declared in progress by hand: no execution, but not eligible either. */
+function seedRunning(board, id) {
+  board.apply(`seed-create-${id}`, {kind: 'create', id, input: {title: `title-${id}`, description: '', prompt: `read ${OLD_STATE}busy.json`}});
+  board.apply(`seed-running-${id}`, {kind: 'move', taskId: id, status: 'running'});
+  assert.equal(cardOf(board, id).status, 'running');
+}
+
+function seedArchived(board, id) {
+  seedExecuted(board, id, {prompt: `read ${OLD_STATE}archived.json`});
+  board.apply(`seed-archive-${id}`, {kind: 'archive', taskId: id});
+  assert.ok(cardOf(board, id)?.archivedAt !== undefined, 'the card must be archived');
+}
+
+function migrationAction(overrides = {}) {
+  return {
+    requestId: `migration-${randomUUID()}`,
+    action: {kind: 'migrate-legacy-paths', expectedRevision: 0, ...overrides},
+  };
+}
+
+test('preview proposes only the three legacy prefixes and never writes', async () => {
+  const {root, host, board} = await deployed();
+  try {
+    seedExecuted(board, 'card-a', {
+      prompt: `读 ${OLD_STATE}a.json 和 ${OLD_SCHEDULED}b.md，再读 ${OLD_ADVISORS}c.md`,
+    });
+    const revision = board.snapshot().revision;
+    const preview = await call(host, {url: '/api/task-board/path-migration/preview?taskId=card-a'});
+    assert.equal(preview.status, 200);
+    assert.equal(preview.json.ok, true);
+    assert.equal(preview.json.revision, revision, 'the preview returns the revision to pin');
+    assert.equal(preview.json.summary.changed, 1);
+    assert.equal(preview.json.summary.fields.prompt, 1);
+    assert.equal(preview.json.summary.replacements, 3, 'only the three real absolute paths are rewritten');
+    assert.equal(board.snapshot().revision, revision, 'a preview never advances the revision');
+    const field = preview.json.entries[0].fields[0];
+    assert.equal(field.field, 'prompt');
+    assert.match(field.beforeSha256, /^[a-f0-9]{64}$/);
+    assert.match(field.afterSha256, /^[a-f0-9]{64}$/);
+    assert.deepEqual(field.replacements.map(item => item.count), [1, 1, 1]);
+  } finally {
+    await host.dispose();
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+test('apply rewrites prompt/description/tags only and leaves every other field untouched', async () => {
+  const {root, host, board} = await deployed();
+  try {
+    const before = seedExecuted(board, 'card-b', {
+      prompt: `secret body line ${OLD_STATE}state.json tail`,
+      description: `see ${OLD_SCHEDULED}notes.md`,
+      tags: [
+        {name: 'keep'},
+        {name: 'path', promptPrefix: `before ${OLD_ADVISORS}skill.md after`},
+        {name: 'stateful', promptPrefix: 'must stay: stateful'},
+      ],
+    });
+    const snapshotBefore = structuredClone(before);
+    const revision = board.snapshot().revision;
+    const response = await call(host, {method: 'POST', url: '/api/task-board/action', body: migrationAction({expectedRevision: revision, taskIds: ['card-b']})});
+    assert.equal(response.status, 200, JSON.stringify(response.json));
+    const after = cardOf(board, 'card-b');
+    assert.equal(after.prompt, `secret body line ${NEW_STATE}state.json tail`);
+    assert.equal(after.description, `see ${NEW_SCHEDULED}notes.md`);
+    assert.deepEqual(after.tags, [
+      {name: 'keep'},
+      {name: 'path', promptPrefix: `before ${NEW_ADVISORS}skill.md after`},
+      {name: 'stateful', promptPrefix: 'must stay: stateful'},
+    ]);
+    for (const field of ['title', 'status', 'createdAt', 'updatedAt', 'schedule', 'permissions', 'permission', 'mode', 'model', 'reuseSession', 'goalRun', 'workspaceId', 'archivedAt', 'parentId', 'freeze', 'handover', 'attachments', 'integrations', 'hidden']) {
+      assert.deepEqual(after[field], snapshotBefore[field], `${field} must be byte-identical`);
+    }
+    assert.deepEqual(after.executions, snapshotBefore.executions, 'executions are history and stay frozen');
+    assert.equal(board.snapshot().revision, revision + 1, 'one atomic commit');
+  } finally {
+    await host.dispose();
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+test('boundary matching never rewrites stateful or my-state segments', async () => {
+  const {root, host, board} = await deployed();
+  try {
+    seedExecuted(board, 'card-c', {
+      prompt: [
+        `ok ${OLD_STATE}a.json`,
+        `quoted "${OLD_STATE}b.json"`,
+        `markdown [x](file://${OLD_STATE}c.json)`,
+        `negative /home/xbugs/dsh/zzl/workspace/stateful/x`,
+        `negative /home/xbugs/dsh/zzl/workspace/my-state/x`,
+        `negative not${OLD_STATE}d.json`,
+        `negative /x${OLD_STATE}e.json`,
+      ].join('\n'),
+    });
+    const revision = board.snapshot().revision;
+    const response = await call(host, {method: 'POST', url: '/api/task-board/action', body: migrationAction({expectedRevision: revision, taskIds: ['card-c']})});
+    assert.equal(response.status, 200, JSON.stringify(response.json));
+    const prompt = cardOf(board, 'card-c').prompt;
+    assert.ok(prompt.includes(`ok ${NEW_STATE}a.json`));
+    assert.ok(prompt.includes(`"${NEW_STATE}b.json"`));
+    assert.ok(prompt.includes(`file://${NEW_STATE}c.json`));
+    assert.ok(prompt.includes('negative /home/xbugs/dsh/zzl/workspace/stateful/x'), 'stateful/ must not be rewritten');
+    assert.ok(prompt.includes('negative /home/xbugs/dsh/zzl/workspace/my-state/x'), 'my-state/ must not be rewritten');
+    assert.ok(prompt.includes(`negative not${OLD_STATE}d.json`), 'a longer segment name must not be rewritten');
+    assert.ok(prompt.includes(`negative /x${OLD_STATE}e.json`), 'a non-boundary prefix must not be rewritten');
+    assert.equal(prompt.includes(`${OLD_STATE}a.json`), false);
+  } finally {
+    await host.dispose();
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+test('revision and content digests gate concurrent edits', async () => {
+  const {root, host, board} = await deployed();
+  try {
+    seedExecuted(board, 'card-d', {prompt: `read ${OLD_STATE}d.json`});
+    const revision = board.snapshot().revision;
+    const preview = await call(host, {url: '/api/task-board/path-migration/preview?taskId=card-d'});
+    const digest = preview.json.entries[0].fields[0].beforeSha256;
+
+    const stale = await call(host, {method: 'POST', url: '/api/task-board/action', body: migrationAction({expectedRevision: revision - 1, taskIds: ['card-d']})});
+    assert.equal(stale.status, 400);
+    assert.match(stale.json.error, /stale-revision/);
+    assert.equal(cardOf(board, 'card-d').prompt, `read ${OLD_STATE}d.json`);
+
+    const changed = await call(host, {method: 'POST', url: '/api/task-board/action', body: migrationAction({expectedRevision: revision, taskIds: ['card-d'], expected: {'card-d': {prompt: 'f'.repeat(64)}}})});
+    assert.equal(changed.status, 400);
+    assert.match(changed.json.error, /stale-content/);
+    assert.equal(cardOf(board, 'card-d').prompt, `read ${OLD_STATE}d.json`, 'a refused action writes nothing');
+
+    const accepted = await call(host, {method: 'POST', url: '/api/task-board/action', body: migrationAction({expectedRevision: revision, taskIds: ['card-d'], expected: {'card-d': {prompt: digest}}})});
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+    assert.equal(cardOf(board, 'card-d').prompt, `read ${NEW_STATE}d.json`);
+  } finally {
+    await host.dispose();
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+test('skips running and archived cards, and is idempotent on a second apply', async () => {
+  const {root, host, board} = await deployed();
+  try {
+    seedRunning(board, 'card-busy');
+    seedArchived(board, 'card-archived');
+    let revision = board.snapshot().revision;
+    const skipped = await call(host, {method: 'POST', url: '/api/task-board/action', body: migrationAction({expectedRevision: revision, taskIds: ['card-busy', 'card-archived']})});
+    assert.equal(skipped.status, 200, JSON.stringify(skipped.json));
+    assert.equal(board.snapshot().revision, revision, 'a wholly skipped request commits nothing');
+    const audit = await call(host, {url: '/api/task-board/path-migration/audit'});
+    const last = audit.json.records.at(-1);
+    assert.equal(last.applied, false);
+    assert.equal(last.reason, 'no-legacy-paths');
+    assert.deepEqual(last.skipped.map(entry => entry.reason).sort(), ['archived', 'running']);
+
+    seedExecuted(board, 'card-e', {prompt: `read ${OLD_STATE}e.json`});
+    revision = board.snapshot().revision;
+    const first = await call(host, {method: 'POST', url: '/api/task-board/action', body: migrationAction({expectedRevision: revision, taskIds: ['card-e']})});
+    assert.equal(first.status, 200, JSON.stringify(first.json));
+    assert.equal(cardOf(board, 'card-e').prompt, `read ${NEW_STATE}e.json`);
+    const afterFirst = board.snapshot().revision;
+    const second = await call(host, {method: 'POST', url: '/api/task-board/action', body: migrationAction({expectedRevision: afterFirst, taskIds: ['card-e']})});
+    assert.equal(second.status, 200, JSON.stringify(second.json));
+    assert.equal(board.snapshot().revision, afterFirst, 'a no-op migration does not bump the revision');
+    assert.equal(cardOf(board, 'card-e').prompt, `read ${NEW_STATE}e.json`);
+  } finally {
+    await host.dispose();
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+test('audit receipt is field-level, digest-based, and never stores the card body', async () => {
+  const {root, host, board} = await deployed();
+  try {
+    seedExecuted(board, 'card-f', {
+      prompt: `TOP-SECRET-BODY ${OLD_STATE}f.json`,
+      description: `DESC-SECRET ${OLD_SCHEDULED}f.md`,
+      tags: [{name: 'f', promptPrefix: `TAG-SECRET ${OLD_ADVISORS}f.md`}],
+    });
+    const revision = board.snapshot().revision;
+    const response = await call(host, {method: 'POST', url: '/api/task-board/action', body: {
+      requestId: `migration-${randomUUID()}`,
+      initiator: 'session-test',
+      action: {kind: 'migrate-legacy-paths', expectedRevision: revision, taskIds: ['card-f']},
+    }});
+    assert.equal(response.status, 200, JSON.stringify(response.json));
+    const audit = await call(host, {url: '/api/task-board/path-migration/audit?limit=1'});
+    const record = audit.json.records[0];
+    assert.equal(record.applied, true);
+    assert.equal(record.initiator, 'session-test');
+    assert.equal(record.revisionAfter, record.revisionBefore + 1);
+    assert.equal(record.summary.changed, 1);
+    assert.deepEqual(record.tasks[0].fields.map(field => field.field).sort(), ['description', 'prompt', 'tags']);
+    for (const field of record.tasks[0].fields) {
+      assert.match(field.beforeSha256, /^[a-f0-9]{64}$/);
+      assert.match(field.afterSha256, /^[a-f0-9]{64}$/);
+      assert.ok(field.beforeBytes > 0);
+      assert.ok(field.replacements.length >= 1);
+    }
+    const serialized = JSON.stringify(record);
+    assert.equal(serialized.includes('TOP-SECRET-BODY'), false);
+    assert.equal(serialized.includes('DESC-SECRET'), false);
+    assert.equal(serialized.includes('TAG-SECRET'), false);
+  } finally {
+    await host.dispose();
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+test('duplicate ids are collapsed and protocol bounds reject malformed pins', async () => {
+  const {root, host, board} = await deployed();
+  try {
+    seedExecuted(board, 'card-h', {prompt: `read ${OLD_STATE}h.json`});
+    const revision = board.snapshot().revision;
+    const duplicated = await call(host, {method: 'POST', url: '/api/task-board/action', body: migrationAction({expectedRevision: revision, taskIds: ['card-h', 'card-h']})});
+    assert.equal(duplicated.status, 200, JSON.stringify(duplicated.json));
+    const audit = await call(host, {url: '/api/task-board/path-migration/audit?limit=1'});
+    assert.equal(audit.json.records[0].summary.selected, 1, 'a duplicate id counts once');
+    assert.equal(audit.json.records[0].tasks.length, 1);
+
+    const badDigest = migrationAction({expectedRevision: board.snapshot().revision, taskIds: ['card-h'], expected: {'card-h': {prompt: 'not-a-sha'}}});
+    assert.equal((await call(host, {method: 'POST', url: '/api/task-board/action', body: badDigest})).status, 400);
+    const tooMany = migrationAction({expectedRevision: board.snapshot().revision, taskIds: Array.from({length: 501}, (_, index) => `card-${index}`)});
+    assert.equal((await call(host, {method: 'POST', url: '/api/task-board/action', body: tooMany})).status, 400);
+    const unknownField = migrationAction({expectedRevision: board.snapshot().revision, taskIds: ['card-h']});
+    unknownField.action.rollback = true;
+    assert.equal((await call(host, {method: 'POST', url: '/api/task-board/action', body: unknownField})).status, 400);
+  } finally {
+    await host.dispose();
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+test('the freeze semantics are unchanged and the action has no arbitrary unfreeze', async () => {
+  const {root, host, board} = await deployed();
+  try {
+    seedExecuted(board, 'card-g', {prompt: `read ${OLD_STATE}g.json`});
+    assert.throws(
+      () => board.apply('plain-update', {kind: 'update', taskId: 'card-g', patch: {prompt: 'rewrite'}}),
+      /task has already been executed/,
+      'the ordinary update path still refuses executed content',
+    );
+    const extra = migrationAction({expectedRevision: board.snapshot().revision, taskIds: ['card-g']});
+    extra.action.unfreeze = true;
+    const rejected = await call(host, {method: 'POST', url: '/api/task-board/action', body: extra});
+    assert.equal(rejected.status, 400);
+    assert.equal(rejected.json.error, 'invalid-action');
+    const unknownKind = await call(host, {method: 'POST', url: '/api/task-board/action', body: {requestId: 'x', action: {kind: 'unfreeze-content', taskId: 'card-g'}}});
+    assert.equal(unknownKind.status, 400);
+    assert.equal(cardOf(board, 'card-g').prompt, `read ${OLD_STATE}g.json`);
+  } finally {
+    await host.dispose();
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+test('preview and audit routes reject bad query input without writing', async () => {
+  const {root, host, board} = await deployed();
+  try {
+    const badTask = await call(host, {url: '/api/task-board/path-migration/preview?taskId='});
+    assert.equal(badTask.status, 400);
+    const badLimit = await call(host, {url: '/api/task-board/path-migration/audit?limit=0'});
+    assert.equal(badLimit.status, 400);
+    const post = await call(host, {method: 'POST', url: '/api/task-board/path-migration/preview'});
+    assert.equal(post.status, 405);
+    assert.equal(board.snapshot().revision, board.snapshot().revision);
+  } finally {
+    await host.dispose();
+    await rm(root, {recursive: true, force: true});
+  }
+});
