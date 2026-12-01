@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.21 — 2026-12-01
+
+### 变更
+
+- **定时任务视图回补主分支**：2026-11-30 该视图只写入了部署目录的 `client/src` 与 `client/test`，主分支没有对应源码。本次从部署产物还原 `client/src/client.mjs`、`client/src/translations.mjs`、`client/test/client.test.mjs`，用标准构建流程重建 `client/index.js`；在隔离 worktree 中以 9a2cf69 + 三个还原文件重建，产物与部署的 1066410 字节文件逐字节一致，主分支重新成为唯一可信来源。
+- **Agent 预设入口隐藏（随本次发版首次上线）**：0.2.20 起执行设置只保留工作区、权限、模型与思考档位，不再显示 Agent 预设；本次发布包含该改动。
+- `client/index.js` 由 `scripts/build-client.mjs` 确定性重建（含 vendor 重建）。
+
+
 ## 0.2.20 — 2026-12-01
 
 ### 变更
