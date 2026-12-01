@@ -101,7 +101,7 @@ export type LegacyPathExpected = Record<string, Partial<Record<LegacyMigrationFi
  * against the ledger revision — `revisionAfter <= revision` means the ledger
  * won, otherwise the migration never landed.
  */
-export type PathMigrationAuditStatus = 'pending' | 'committed' | 'failed' | 'no-op'
+export type PathMigrationAuditStatus = 'pending' | 'committed' | 'failed' | 'no-op' | 'unverifiable'
 
 /** One durable audit receipt. */
 export interface PathMigrationAudit {
@@ -119,6 +119,8 @@ export interface PathMigrationAudit {
   failure?: string
   /** When a pending receipt was resolved by the reconcile pass. */
   resolvedAt?: number
+  /** Why a retained projection can no longer be matched to a retained marker. */
+  note?: string
   summary: PathMigrationPlan['summary']
   tasks: TaskMigrationEntry[]
   skipped: SkippedTask[]
@@ -338,6 +340,7 @@ export function legacyPathAudit(
     reason?: PathMigrationAudit['reason']
     failure?: string
     resolvedAt?: number
+    note?: string
   },
 ): PathMigrationAudit {
   return {
@@ -352,6 +355,7 @@ export function legacyPathAudit(
     ...(meta.reason === undefined ? {} : { reason: meta.reason }),
     ...(meta.failure === undefined ? {} : { failure: meta.failure }),
     ...(meta.resolvedAt === undefined ? {} : { resolvedAt: meta.resolvedAt }),
+    ...(meta.note === undefined ? {} : { note: meta.note }),
     summary: plan.summary,
     tasks: plan.entries,
     skipped: plan.skipped,
@@ -361,7 +365,7 @@ export function legacyPathAudit(
 /** Bound on the authoritative migration-commit records kept in the ledger. */
 export const MIGRATION_COMMIT_LIMIT = 20
 
-const AUDIT_STATUSES: readonly PathMigrationAuditStatus[] = ['pending', 'committed', 'failed', 'no-op']
+const AUDIT_STATUSES: readonly PathMigrationAuditStatus[] = ['pending', 'committed', 'failed', 'no-op', 'unverifiable']
 
 /**
  * Whether a persisted receipt has the shape this build can trust. Used when

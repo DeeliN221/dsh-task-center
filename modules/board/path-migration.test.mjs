@@ -459,6 +459,50 @@ test('if the intent receipt cannot be written, nothing is migrated', async () =>
   }
 });
 
+test('retention trim keeps old committed history unverifiable, never failed', async () => {
+  const {root, host, board} = await deployed();
+  const boardDir = join(root, 'home', 'task-board');
+  const auditDir = join(boardDir, 'path-migration-audit');
+  try {
+    const ids = [];
+    for (let index = 0; index < 21; index += 1) {
+      const id = `trim-${index}`;
+      ids.push(id);
+      seedExecuted(board, id, {prompt: `read ${OLD_STATE}${id}.json`});
+      const revision = board.snapshot().revision;
+      const response = await call(host, {method: 'POST', url: '/api/task-board/action', body: migrationAction({expectedRevision: revision, taskIds: [id]})});
+      assert.equal(response.status, 200, JSON.stringify(response.json));
+    }
+    const ledger = JSON.parse(await readFile(join(boardDir, 'ledger-v2.json'), 'utf8'));
+    assert.equal(ledger.migrationCommits.length, 20, 'the marker window is bounded');
+    assert.ok(ledger.migrationCommitFloor > 0, 'the floor records where the window starts');
+    const files = (await readdir(auditDir)).filter(name => name.endsWith('.json'));
+    assert.equal(files.length, 21, 'every projection is kept on disk');
+    const oldest = (await Promise.all(files.map(async name => JSON.parse(await readFile(join(auditDir, name), 'utf8')))))
+      .sort((left, right) => left.appliedAt - right.appliedAt)[0];
+    assert.equal(oldest.status, 'committed', 'the projection itself still says committed');
+
+    const audit = await call(host, {url: '/api/task-board/path-migration/audit?limit=100'});
+    const records = audit.json.records;
+    assert.equal(records.length, 21, 'all 21 receipts remain readable');
+    const oldestRecord = records.find(record => record.auditId === oldest.auditId);
+    assert.equal(oldestRecord.status, 'unverifiable', 'a trimmed marker does not re-judge real success as failed');
+    assert.match(oldestRecord.note, /rotated out/);
+    assert.equal(records.some(record => record.status === 'failed'), false, 'no successful migration becomes failed');
+
+    // An intent below the retention floor is likewise unverifiable, not failed.
+    const pending = {...oldest, auditId: 'pending-below-floor', status: 'pending', revisionAfter: ledger.migrationCommitFloor, appliedAt: 0};
+    await writeFile(join(auditDir, 'pending-below-floor.json'), JSON.stringify(pending));
+    const below = await call(host, {url: '/api/task-board/path-migration/audit?limit=100'});
+    const belowRecord = below.json.records.find(record => record.auditId === 'pending-below-floor');
+    assert.equal(belowRecord.status, 'unverifiable');
+    assert.match(belowRecord.note, /predates/);
+  } finally {
+    await host.dispose();
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
 test('unrelated revision growth never resolves a pending intent as committed', async () => {
   const {root, host, board} = await deployed();
   const auditDir = join(root, 'home', 'task-board', 'path-migration-audit');

@@ -42,12 +42,17 @@
 |---|---|---|
 | 1 写 pending 投影 | 投影 `status=pending` | 投影写失败 → action 直接失败，ledger 未动 |
 | 2 改内存 + 追加 ledger commit 记录 + `commit()` | ledger 原子包含任务字段与该次 `migrationCommits` | commit 失败 → 内存回滚到迁移前（tasks/revision/commits），投影改写 `failed`；卡不会被写成半迁移 |
-| 3 投影改写 `committed` | 投影与 ledger 一致 | 投影写失败/崩溃 → 投影留 `pending`；boot/读取按 **auditId + 逐字段 afterHash** 从 ledger 匹配：匹配→`committed`，不匹配/无记录→`failed` |
+| 3 投影改写 `committed` | 投影与 ledger 一致 | 投影写失败/崩溃 → 投影留 `pending`；boot/读取按 **auditId + 逐字段 afterHash** 从 ledger 匹配：匹配→`committed`，哈希不符→`failed`；标记已被保留窗口裁掉→`unverifiable`（见下） |
 | no-op（无可迁移内容） | 不提交、不涨 revision，只写 `no-op` 投影 | 投影写失败 → action 失败，ledger 未动 |
 
 **恢复判定不使用 revision 大小**。反例（已测试）：pending 投影写入后 ledger 失败、failed 投影也写失败/崩溃；之后无关 action 把 revision 推过 `revisionAfter`。此时 ledger 里没有该 auditId 的 commit 记录，恢复必须判 `failed`，不能因为 revision 够大就误报 `committed`。
 
-`readMigrationAudit` 会把 ledger 中有、投影缺失的 commit 记录即时投影出来；boot 时 `reconcilePendingMigrationAudits` 也会把缺失投影补齐，因此「ledger 成功、投影丢失」仍可判定。反过来，投影自称 `committed` 但 ledger 无对应 auditId 或 afterHash 不符时，读取结果判 `failed`——投影不能伪造 commit。
+`readMigrationAudit` 会把 ledger 中有、投影缺失的 commit 记录即时投影出来；boot 时 `reconcilePendingMigrationAudits` 也会把缺失投影补齐，因此「ledger 成功、投影丢失」仍可判定。反过来，投影自称 `committed` 但 ledger 的同一 auditId afterHash 不符时判 `failed`——投影不能伪造 commit。
+
+**保留窗口与 `unverifiable`**：`migrationCommits` 只保留最近 20 条，并把最早被裁记录的 `revisionAfter` 记成 ledger 顶层 `migrationCommitFloor`。因此：
+- 已成功的 `committed` 投影，即使它的 ledger 标记已被裁掉，读取结果仍是 **`unverifiable`（附 note），绝不会改判 `failed`**——真实成功历史不因轮转而失败；
+- `pending` 且无标记时：`revisionAfter <= migrationCommitFloor` → `unverifiable`（可能在被裁窗口内成功过）；`revisionAfter > floor` → `failed`（保留窗口完全覆盖它，仍无记录即未提交）。
+`unverifiable` 不是 `committed` 也不是 `failed`：它表示「投影保留为历史、当前 ledger 无法复核」，审计不会丢失，也不会伪造结论。
 
 ## 3. 接口
 
@@ -107,7 +112,7 @@ curl -sS --cookie "$DSH_AUTH_COOKIE" \
 | `vendor/task-board/src/host-ledger.ts` | revision/digest 门、ledger 顶层 `migrationCommits` 原子记录、投影状态机、boot/读取恢复 |
 | `vendor/task-board/src/host-service.ts` | 注册 action kind、预览方法、审计读取 |
 | `vendor/task-board/src/host-routes.ts` | `GET /path-migration/preview`、`GET /path-migration/audit`，复用同一认证围栏 |
-| `modules/board/path-migration.test.mjs` | 14 项端到端测试（含故障注入与恢复反例） |
+| `modules/board/path-migration.test.mjs` | 15 项端到端测试（含故障注入、保留窗口轮转与恢复反例） |
 | `vendor/task-board/lib/**`、`client/index.js` | `node scripts/build-client.mjs` 确定性重建产物 |
 
 生命周期：action 只显式调用时运行；执行后卡回到普通冻结语义（普通 `update` 仍拒绝文本，测试保护）；重复调用为 no-op。移除该分支即回滚代码。
@@ -118,9 +123,9 @@ curl -sS --cookie "$DSH_AUTH_COOKIE" \
 
 | 命令 | 结果 |
 |---|---|
-| `node --test modules/board/path-migration.test.mjs` | 14/14 PASS |
+| `node --test modules/board/path-migration.test.mjs` | 15/15 PASS |
 | `node --test modules/board/{state,routes,validator,delta}.test.mjs` | 34/34 PASS |
-| 全量 `npm test`（本分支） | 258 项 / 250 通过 / 8 失败（`tests-full-branch.txt`） |
+| 全量 `npm test`（本分支） | 259 项 / 251 通过 / 8 失败（`tests-full-branch.txt`） |
 | 全量 `npm test`（master 249522d 基线，独立 detached worktree） | 244 项 / 236 通过 / **同样 8 项失败**（`tests-full-baseline-master.txt`）：coordination-wiring×4、panel-sampling、remote-probe、session-admission、unified-index —— 与本改动无关，非猜测 |
 | `node scripts/build-client.mjs --check` | 12 产物 + 客户端资产一致 |
 | `node scripts/replay-board.mjs --fixture …` | PASS |
@@ -128,10 +133,22 @@ curl -sS --cookie "$DSH_AUTH_COOKIE" \
 | TypeScript 6.0.3 `--strict --noEmit`（`path-migration.ts` + `protocol.ts` + `host-ledger.ts`） | exit 0（`typecheck-core.txt`） |
 | `host-service.ts` + `host-routes.ts` | 仅缺 peer 类型声明（`TS2307`）与由此产生的 `TS7006`；无本改动新增类型错误（`typecheck-service-routes.txt`） |
 
-## 7. 已知限制
+## 7. 回退到旧 0.2.21 时的审计留存
+
+旧 0.2.21 不认识 ledger 顶层 `migrationCommits` / `migrationCommitFloor`：它读取时忽略这些字段，下一次由旧版本写入 ledger 时会以自己的 document 重新序列化，**未知顶层 metadata 会因此丢失**（迁移后的卡片字段、revision、`executions` 不受影响）。旧版本完全不触碰 `path-migration-audit/`。
+
+因此回退与再升级按以下策略保留证据：
+
+1. 回退前复制 `$DSH_HOME/task-board/ledger-v2.json` 与整个 `path-migration-audit/` 到独立目录（例如 `var/state/.../layout/c2/rollback-evidence-<时间>/`）；这是权威历史快照。
+2. 回退期间审计以该复制件与投影目录为准；旧版本不会写迁移标记，也不会改写历史 `executions`。
+3. 重新升级到含本 action 的版本后，已迁移字段仍是新路径；再执行一次同范围会全部 `no-op` 并留下 `no-op` 回执，不会重复改写。
+4. 旧版本已丢掉的 ledger 标记无法凭空恢复；对应历史 `committed` 投影会显示 **`unverifiable`**（note 说明标记轮转/缺失），**不会显示 `failed`**。需要「可复核」时以回退前复制件为准，必要时人工比对 auditId/afterHash。
+5. 不做历史执行清理；回退/再升级都不改 `executions`。
+
+## 8. 已知限制
 
 - 只处理三个明确前缀；旧 `/data/workspace` 等不处理，避免泛化。
-- ledger 与投影是两个文件：只有 ledger 提交是原子的；投影靠 `pending → committed/failed` + auditId/afterHash 恢复，不声称跨文件原子。
-- `migrationCommits` 有界保留 20 条；更老的只剩投影，需要长期留档请在执行前复制 `path-migration-audit/`。
+- ledger 与投影是两个文件：只有 ledger 提交是原子的；投影靠 `pending → committed/failed/unverifiable` + auditId/afterHash/floor 恢复，不声称跨文件原子。
+- `migrationCommits` 有界保留 20 条 + 精确 floor；更老的只剩投影（`unverifiable` 而非 `failed`）。需要长期可复核留档，执行前复制 `path-migration-audit/` 与 ledger。
 - 没有 UI 按钮；这是运维 action，预览与审计是只读路由。
 - 单请求 ≤500 卡；省略 `taskIds` 且看板超过 500 张会拒绝，必须分批。

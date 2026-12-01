@@ -59,6 +59,12 @@ interface LedgerDocument {
    * projection/export of these. Recovery keys on auditId + after-hashes.
    */
   migrationCommits: PathMigrationAudit[]
+  /**
+   * Revision floor of the retained commit window: every receipt whose
+   * `revisionAfter` is at or below this may have had its marker rotated out.
+   * It is what lets recovery say `unverifiable` instead of falsely `failed`.
+   */
+  migrationCommitFloor: number
 }
 
 export interface LedgerState {
@@ -1131,31 +1137,46 @@ export class HostTaskLedger {
    */
   private resolvedAudit(receipt: PathMigrationAudit): PathMigrationAudit {
     const committed = this.document.migrationCommits.find(candidate => candidate.auditId === receipt.auditId)
-    if (receipt.status === 'committed') {
-      // A projection may not claim a commit the authoritative ledger does not
-      // hold (or holds with different after-hashes).
-      if (committed !== undefined && migrationCommitMatches(receipt, committed)) return receipt
+    if (receipt.status === 'committed' || receipt.status === 'pending') {
+      if (committed !== undefined) {
+        if (migrationCommitMatches(receipt, committed)) {
+          return { ...committed, status: 'committed', resolvedAt: this.now() }
+        }
+        return {
+          ...receipt,
+          status: 'failed',
+          failure: 'the ledger commit does not match this audit id/after-hashes',
+          resolvedAt: this.now(),
+        }
+      }
+      // No retained marker. A committed projection is real history and must
+      // never be re-judged as failed; a pending intent below the retention
+      // floor may have committed before its marker rotated out. Both are
+      // explicitly unverifiable, not failed and not claimed committed.
+      if (receipt.status === 'committed') {
+        return {
+          ...receipt,
+          status: 'unverifiable',
+          note: 'the ledger marker for this audit id has rotated out of the retained window; the projection is kept as history',
+          resolvedAt: this.now(),
+        }
+      }
+      if (receipt.revisionAfter <= this.document.migrationCommitFloor) {
+        return {
+          ...receipt,
+          status: 'unverifiable',
+          note: 'this intent predates the retained marker window; it cannot be proven or disproven after a crash',
+          resolvedAt: this.now(),
+        }
+      }
       return {
         ...receipt,
         status: 'failed',
-        failure: committed === undefined
-          ? 'the ledger holds no migration commit for this audit id'
-          : 'the ledger commit does not match this audit id/after-hashes',
+        failure: 'the ledger holds no migration commit for this audit id within the retained window',
         resolvedAt: this.now(),
       }
     }
-    if (receipt.status !== 'pending') return receipt
-    if (committed !== undefined && migrationCommitMatches(receipt, committed)) {
-      return { ...committed, status: 'committed', resolvedAt: this.now() }
-    }
-    return {
-      ...receipt,
-      status: 'failed',
-      failure: committed === undefined
-        ? 'the ledger holds no migration commit for this audit id'
-        : 'the ledger commit does not match this audit id/after-hashes',
-      resolvedAt: this.now(),
-    }
+    return receipt
   }
 
   /**
@@ -1483,7 +1504,14 @@ export class HostTaskLedger {
         // The authoritative record rides the SAME atomic ledger write as the
         // migrated fields; the per-receipt file is only its projection.
         const committedRecord: PathMigrationAudit = { ...pending, status: 'committed' }
-        this.document.migrationCommits = [...this.document.migrationCommits, committedRecord].slice(-MIGRATION_COMMIT_LIMIT)
+        const commits = [...this.document.migrationCommits, committedRecord]
+        let floor = this.document.migrationCommitFloor
+        while (commits.length > MIGRATION_COMMIT_LIMIT) {
+          const removed = commits.shift()
+          if (removed !== undefined) floor = Math.max(floor, removed.revisionAfter)
+        }
+        this.document.migrationCommits = commits
+        this.document.migrationCommitFloor = floor
         pendingMigrationAudit = pending
         break
       }
@@ -1993,6 +2021,9 @@ export class HostTaskLedger {
       migrationCommits: Array.isArray(parsed.migrationCommits)
         ? parsed.migrationCommits.filter(isPathMigrationAudit).slice(-MIGRATION_COMMIT_LIMIT)
         : [],
+      migrationCommitFloor: Number.isSafeInteger(parsed.migrationCommitFloor) && (parsed.migrationCommitFloor as number) >= 0
+        ? parsed.migrationCommitFloor as number
+        : 0,
       recentRequests: Array.isArray(parsed.recentRequests)
         ? parsed.recentRequests.flatMap((entry) => {
             if (typeof entry !== 'object' || entry === null) return []
@@ -2016,6 +2047,7 @@ export class HostTaskLedger {
       scheduler: { timeZone: timeZone(), ledgerId: crypto.randomUUID(), ...(existed ? { error: `corrupt ledger was quarantined: ${error instanceof Error ? error.message : String(error)}` } : {}) },
       recentRequests: [],
       migrationCommits: [],
+      migrationCommitFloor: 0,
     }
   }
 

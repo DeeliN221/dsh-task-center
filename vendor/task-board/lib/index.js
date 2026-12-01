@@ -3482,6 +3482,7 @@ function legacyPathAudit(plan, meta) {
 		...meta.reason === void 0 ? {} : { reason: meta.reason },
 		...meta.failure === void 0 ? {} : { failure: meta.failure },
 		...meta.resolvedAt === void 0 ? {} : { resolvedAt: meta.resolvedAt },
+		...meta.note === void 0 ? {} : { note: meta.note },
 		summary: plan.summary,
 		tasks: plan.entries,
 		skipped: plan.skipped
@@ -3491,7 +3492,8 @@ const AUDIT_STATUSES = [
 	"pending",
 	"committed",
 	"failed",
-	"no-op"
+	"no-op",
+	"unverifiable"
 ];
 /**
 * Whether a persisted receipt has the shape this build can trust. Used when
@@ -4774,19 +4776,29 @@ var HostTaskLedger = class {
 	*/
 	resolvedAudit(receipt) {
 		let committed = this.document.migrationCommits.find((candidate) => candidate.auditId === receipt.auditId);
-		return receipt.status === "committed" ? committed !== void 0 && migrationCommitMatches(receipt, committed) ? receipt : {
+		return receipt.status === "committed" || receipt.status === "pending" ? committed === void 0 ? receipt.status === "committed" ? {
+			...receipt,
+			status: "unverifiable",
+			note: "the ledger marker for this audit id has rotated out of the retained window; the projection is kept as history",
+			resolvedAt: this.now()
+		} : receipt.revisionAfter <= this.document.migrationCommitFloor ? {
+			...receipt,
+			status: "unverifiable",
+			note: "this intent predates the retained marker window; it cannot be proven or disproven after a crash",
+			resolvedAt: this.now()
+		} : {
 			...receipt,
 			status: "failed",
-			failure: committed === void 0 ? "the ledger holds no migration commit for this audit id" : "the ledger commit does not match this audit id/after-hashes",
+			failure: "the ledger holds no migration commit for this audit id within the retained window",
 			resolvedAt: this.now()
-		} : receipt.status === "pending" ? committed !== void 0 && migrationCommitMatches(receipt, committed) ? {
+		} : migrationCommitMatches(receipt, committed) ? {
 			...committed,
 			status: "committed",
 			resolvedAt: this.now()
 		} : {
 			...receipt,
 			status: "failed",
-			failure: committed === void 0 ? "the ledger holds no migration commit for this audit id" : "the ledger commit does not match this audit id/after-hashes",
+			failure: "the ledger commit does not match this audit id/after-hashes",
 			resolvedAt: this.now()
 		} : receipt;
 	}
@@ -5025,8 +5037,12 @@ var HostTaskLedger = class {
 				let committedRecord = {
 					...pending,
 					status: "committed"
-				};
-				this.document.migrationCommits = [...this.document.migrationCommits, committedRecord].slice(-20), pendingMigrationAudit = pending;
+				}, commits = [...this.document.migrationCommits, committedRecord], floor = this.document.migrationCommitFloor;
+				for (; commits.length > 20;) {
+					let removed = commits.shift();
+					removed !== void 0 && (floor = Math.max(floor, removed.revisionAfter));
+				}
+				this.document.migrationCommits = commits, this.document.migrationCommitFloor = floor, pendingMigrationAudit = pending;
 				break;
 			}
 			default: throw Error(`unknown task board action kind: ${String(action.kind)}`);
@@ -5425,6 +5441,7 @@ var HostTaskLedger = class {
 				...Array.isArray(parsed.scheduler?.importedSources) ? { importedSources: parsed.scheduler.importedSources.filter((x) => typeof x == "string") } : {}
 			},
 			migrationCommits: Array.isArray(parsed.migrationCommits) ? parsed.migrationCommits.filter(isPathMigrationAudit).slice(-20) : [],
+			migrationCommitFloor: Number.isSafeInteger(parsed.migrationCommitFloor) && parsed.migrationCommitFloor >= 0 ? parsed.migrationCommitFloor : 0,
 			recentRequests: Array.isArray(parsed.recentRequests) ? parsed.recentRequests.flatMap((entry) => {
 				if (typeof entry != "object" || !entry) return [];
 				let request = entry;
@@ -5447,7 +5464,8 @@ var HostTaskLedger = class {
 				...existed ? { error: `corrupt ledger was quarantined: ${error instanceof Error ? error.message : String(error)}` } : {}
 			},
 			recentRequests: [],
-			migrationCommits: []
+			migrationCommits: [],
+			migrationCommitFloor: 0
 		};
 	}
 	syncRecentRequests() {
