@@ -14,7 +14,6 @@ import type { ExecutionPresetOption } from '../core/controller.ts'
 import { TASK_PERMISSIONS } from '../core/tasks.ts'
 import { resolveContract, type ModelCatalogView, type VerificationSettings } from '../core/verification.ts'
 import { parseModelRoute } from '../core/verification.ts'
-import { CardDefaultPresetField } from './CardDefaultPresetField.tsx'
 import { PluginSettingsCard, BooleanField, ChoiceField, ValueField } from './PluginSettingsCard.tsx'
 import {
   modelChoiceRows,
@@ -743,17 +742,6 @@ export function TaskBoardSettingsCard(props: TaskBoardSettingsCardProps) {
           onSave={props.save}
           onDiscard={props.discard}
         >
-          <CardDefaultPresetField
-            id="settings-task-board-card-default-mode"
-            label={t('new.agentPreset')}
-            hint={t('settings.cardDefaultModeHintBrief')}
-            hintTitle={t('settings.cardDefaultModeHint')}
-            presets={state.presets}
-            {...fieldProps}
-            {...state.cardDefaultMode}
-            onEdit={(text) => { props.edit('cardDefaultMode', text) }}
-            onReset={() => { props.resetField('cardDefaultMode') }}
-          />
           <ChoiceField
             id="settings-task-board-card-default-permission"
             label={t('new.permission')}
