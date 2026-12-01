@@ -49,6 +49,8 @@
 
 `readMigrationAudit` 会把 ledger 中有、投影缺失的 commit 记录即时投影出来；boot 时 `reconcilePendingMigrationAudits` 也会把缺失投影补齐，因此「ledger 成功、投影丢失」仍可判定。反过来，投影自称 `committed` 但 ledger 的同一 auditId afterHash 不符时判 `failed`——投影不能伪造 commit。
 
+**持久化成功与通知失败隔离**：`commit()` 在 tmp+fsync+rename 完成后才通知订阅者（SSE/插件桥/UI）；任一 listener 抛错被逐条吞掉，**不会把已落盘的写回滚、也不会把 action 报成失败**。因此迁移的 catch 只在真正的持久化失败时回滚 tasks/revision/commits/floor 并写 `failed`。`resolvedAudit` 以 ledger marker 优先：即使投影因旧缺陷被写成 `failed`，只要同 auditId + afterHash 匹配，读取即纠正为 `committed`。
+
 **保留窗口与 `unverifiable`**：`migrationCommits` 只保留最近 20 条，并把最早被裁记录的 `revisionAfter` 记成 ledger 顶层 `migrationCommitFloor`。因此：
 - 已成功的 `committed` 投影，即使它的 ledger 标记已被裁掉，读取结果仍是 **`unverifiable`（附 note），绝不会改判 `failed`**——真实成功历史不因轮转而失败；
 - `pending` 且无标记时：`revisionAfter <= migrationCommitFloor` → `unverifiable`（可能在被裁窗口内成功过）；`revisionAfter > floor` → `failed`（保留窗口完全覆盖它，仍无记录即未提交）。
@@ -112,7 +114,7 @@ curl -sS --cookie "$DSH_AUTH_COOKIE" \
 | `vendor/task-board/src/host-ledger.ts` | revision/digest 门、ledger 顶层 `migrationCommits` 原子记录、投影状态机、boot/读取恢复 |
 | `vendor/task-board/src/host-service.ts` | 注册 action kind、预览方法、审计读取 |
 | `vendor/task-board/src/host-routes.ts` | `GET /path-migration/preview`、`GET /path-migration/audit`，复用同一认证围栏 |
-| `modules/board/path-migration.test.mjs` | 15 项端到端测试（含故障注入、保留窗口轮转与恢复反例） |
+| `modules/board/path-migration.test.mjs` | 19 项端到端测试（含 listener 抛错、boot 重建投影、failed 投影纠正、floor 恢复、保留窗口轮转） |
 | `vendor/task-board/lib/**`、`client/index.js` | `node scripts/build-client.mjs` 确定性重建产物 |
 
 生命周期：action 只显式调用时运行；执行后卡回到普通冻结语义（普通 `update` 仍拒绝文本，测试保护）；重复调用为 no-op。移除该分支即回滚代码。
@@ -123,9 +125,9 @@ curl -sS --cookie "$DSH_AUTH_COOKIE" \
 
 | 命令 | 结果 |
 |---|---|
-| `node --test modules/board/path-migration.test.mjs` | 15/15 PASS |
+| `node --test modules/board/path-migration.test.mjs` | 19/19 PASS |
 | `node --test modules/board/{state,routes,validator,delta}.test.mjs` | 34/34 PASS |
-| 全量 `npm test`（本分支） | 259 项 / 251 通过 / 8 失败（`tests-full-branch.txt`） |
+| 全量 `npm test`（本分支） | 263 项 / 255 通过 / 8 失败（`tests-full-branch.txt`） |
 | 全量 `npm test`（master 249522d 基线，独立 detached worktree） | 244 项 / 236 通过 / **同样 8 项失败**（`tests-full-baseline-master.txt`）：coordination-wiring×4、panel-sampling、remote-probe、session-admission、unified-index —— 与本改动无关，非猜测 |
 | `node scripts/build-client.mjs --check` | 12 产物 + 客户端资产一致 |
 | `node scripts/replay-board.mjs --fixture …` | PASS |

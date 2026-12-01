@@ -1136,31 +1136,36 @@ export class HostTaskLedger {
    * after-hashes; otherwise it is failed.
    */
   private resolvedAudit(receipt: PathMigrationAudit): PathMigrationAudit {
+    // No-op receipts never have a ledger marker; their own status is final.
+    if (receipt.status === 'no-op') return receipt
     const committed = this.document.migrationCommits.find(candidate => candidate.auditId === receipt.auditId)
-    if (receipt.status === 'committed' || receipt.status === 'pending') {
-      if (committed !== undefined) {
-        if (migrationCommitMatches(receipt, committed)) {
-          return { ...committed, status: 'committed', resolvedAt: this.now() }
-        }
-        return {
-          ...receipt,
-          status: 'failed',
-          failure: 'the ledger commit does not match this audit id/after-hashes',
-          resolvedAt: this.now(),
-        }
+    if (committed !== undefined) {
+      // The ledger is authoritative for ANY projection status: a projection
+      // wrongly marked failed (e.g. a listener threw after the rename) is
+      // corrected to committed when audit id + after-hashes match.
+      if (migrationCommitMatches(receipt, committed)) {
+        return { ...committed, status: 'committed', resolvedAt: this.now() }
       }
-      // No retained marker. A committed projection is real history and must
-      // never be re-judged as failed; a pending intent below the retention
-      // floor may have committed before its marker rotated out. Both are
-      // explicitly unverifiable, not failed and not claimed committed.
-      if (receipt.status === 'committed') {
-        return {
-          ...receipt,
-          status: 'unverifiable',
-          note: 'the ledger marker for this audit id has rotated out of the retained window; the projection is kept as history',
-          resolvedAt: this.now(),
-        }
+      return {
+        ...receipt,
+        status: 'failed',
+        failure: 'the ledger commit does not match this audit id/after-hashes',
+        resolvedAt: this.now(),
       }
+    }
+    // No retained marker.
+    if (receipt.status === 'committed' || receipt.status === 'unverifiable') {
+      // Real history whose marker rotated out must never be re-judged failed.
+      return receipt.status === 'unverifiable'
+        ? receipt
+        : {
+            ...receipt,
+            status: 'unverifiable',
+            note: 'the ledger marker for this audit id has rotated out of the retained window; the projection is kept as history',
+            resolvedAt: this.now(),
+          }
+    }
+    if (receipt.status === 'pending') {
       if (receipt.revisionAfter <= this.document.migrationCommitFloor) {
         return {
           ...receipt,
@@ -1176,6 +1181,7 @@ export class HostTaskLedger {
         resolvedAt: this.now(),
       }
     }
+    // A failed projection with no matching marker stays failed.
     return receipt
   }
 
@@ -1220,6 +1226,7 @@ export class HostTaskLedger {
     let originalTasksForMigration: TaskRecord[] | undefined
     let originalRevisionForMigration: number | undefined
     let originalCommitsForMigration: PathMigrationAudit[] | undefined
+    let originalFloorForMigration: number | undefined
     switch (action.kind) {
       case 'import': {
         const sources = new Set(this.document.scheduler.importedSources ?? [])
@@ -1500,6 +1507,7 @@ export class HostTaskLedger {
         originalTasksForMigration = this.document.tasks
         originalRevisionForMigration = this.document.revision
         originalCommitsForMigration = this.document.migrationCommits
+        originalFloorForMigration = this.document.migrationCommitFloor
         this.document.tasks = applyLegacyPathMigration(this.document.tasks, plan)
         // The authoritative record rides the SAME atomic ledger write as the
         // migrated fields; the per-receipt file is only its projection.
@@ -1537,6 +1545,7 @@ export class HostTaskLedger {
         this.document.tasks = originalTasksForMigration ?? this.document.tasks
         this.document.revision = originalRevisionForMigration ?? this.document.revision
         this.document.migrationCommits = originalCommitsForMigration ?? this.document.migrationCommits
+        this.document.migrationCommitFloor = originalFloorForMigration ?? this.document.migrationCommitFloor
         try {
           this.writeMigrationAudit({
             ...pendingMigrationAudit,
@@ -2123,7 +2132,16 @@ export class HostTaskLedger {
   }
 
   private notify(): void {
-    for (const listener of [...this.listeners]) listener()
+    for (const listener of [...this.listeners]) {
+      // A subscriber (SSE write, plugin bridge, UI) must never turn a durable
+      // ledger write into a failed request, nor roll back in-memory state that
+      // is already on disk. Notification failures are the subscriber's problem.
+      try {
+        listener()
+      } catch {
+        // Deliberately swallowed: persistence already succeeded.
+      }
+    }
   }
 
   private acquireLock(): number {

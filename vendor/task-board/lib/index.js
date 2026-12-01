@@ -4775,13 +4775,14 @@ var HostTaskLedger = class {
 	* after-hashes; otherwise it is failed.
 	*/
 	resolvedAudit(receipt) {
+		if (receipt.status === "no-op") return receipt;
 		let committed = this.document.migrationCommits.find((candidate) => candidate.auditId === receipt.auditId);
-		return receipt.status === "committed" || receipt.status === "pending" ? committed === void 0 ? receipt.status === "committed" ? {
+		return committed === void 0 ? receipt.status === "committed" || receipt.status === "unverifiable" ? receipt.status === "unverifiable" ? receipt : {
 			...receipt,
 			status: "unverifiable",
 			note: "the ledger marker for this audit id has rotated out of the retained window; the projection is kept as history",
 			resolvedAt: this.now()
-		} : receipt.revisionAfter <= this.document.migrationCommitFloor ? {
+		} : receipt.status === "pending" ? receipt.revisionAfter <= this.document.migrationCommitFloor ? {
 			...receipt,
 			status: "unverifiable",
 			note: "this intent predates the retained marker window; it cannot be proven or disproven after a crash",
@@ -4791,7 +4792,7 @@ var HostTaskLedger = class {
 			status: "failed",
 			failure: "the ledger holds no migration commit for this audit id within the retained window",
 			resolvedAt: this.now()
-		} : migrationCommitMatches(receipt, committed) ? {
+		} : receipt : migrationCommitMatches(receipt, committed) ? {
 			...committed,
 			status: "committed",
 			resolvedAt: this.now()
@@ -4800,7 +4801,7 @@ var HostTaskLedger = class {
 			status: "failed",
 			failure: "the ledger commit does not match this audit id/after-hashes",
 			resolvedAt: this.now()
-		} : receipt;
+		};
 	}
 	/**
 	* Boot/reconcile pass:
@@ -4831,7 +4832,7 @@ var HostTaskLedger = class {
 		return [...byId.values()].map((receipt) => this.resolvedAudit(receipt)).sort((left, right) => left.appliedAt - right.appliedAt).slice(-Math.max(1, Math.min(Math.floor(limit), 100)));
 	}
 	apply(action, initiator, requestId = "") {
-		let now = this.now(), runs, suppressCommit = !1, pendingMigrationAudit, originalTasksForMigration, originalRevisionForMigration, originalCommitsForMigration;
+		let now = this.now(), runs, suppressCommit = !1, pendingMigrationAudit, originalTasksForMigration, originalRevisionForMigration, originalCommitsForMigration, originalFloorForMigration;
 		switch (action.kind) {
 			case "import": {
 				let sources = new Set(this.document.scheduler.importedSources ?? []);
@@ -5033,7 +5034,7 @@ var HostTaskLedger = class {
 					revisionAfter: revisionBefore + 1,
 					status: "pending"
 				});
-				this.writeMigrationAudit(pending), originalTasksForMigration = this.document.tasks, originalRevisionForMigration = this.document.revision, originalCommitsForMigration = this.document.migrationCommits, this.document.tasks = applyLegacyPathMigration(this.document.tasks, plan);
+				this.writeMigrationAudit(pending), originalTasksForMigration = this.document.tasks, originalRevisionForMigration = this.document.revision, originalCommitsForMigration = this.document.migrationCommits, originalFloorForMigration = this.document.migrationCommitFloor, this.document.tasks = applyLegacyPathMigration(this.document.tasks, plan);
 				let committedRecord = {
 					...pending,
 					status: "committed"
@@ -5051,7 +5052,7 @@ var HostTaskLedger = class {
 			suppressCommit || runs !== void 0 && runs.length !== 0 || this.commit();
 		} catch (error) {
 			if (pendingMigrationAudit !== void 0) {
-				this.document.tasks = originalTasksForMigration ?? this.document.tasks, this.document.revision = originalRevisionForMigration ?? this.document.revision, this.document.migrationCommits = originalCommitsForMigration ?? this.document.migrationCommits;
+				this.document.tasks = originalTasksForMigration ?? this.document.tasks, this.document.revision = originalRevisionForMigration ?? this.document.revision, this.document.migrationCommits = originalCommitsForMigration ?? this.document.migrationCommits, this.document.migrationCommitFloor = originalFloorForMigration ?? this.document.migrationCommitFloor;
 				try {
 					this.writeMigrationAudit({
 						...pendingMigrationAudit,
@@ -5537,7 +5538,9 @@ var HostTaskLedger = class {
 		this.notify();
 	}
 	notify() {
-		for (let listener of [...this.listeners]) listener();
+		for (let listener of [...this.listeners]) try {
+			listener();
+		} catch {}
 	}
 	acquireLock() {
 		for (let attempt = 0; attempt < 2; attempt += 1) try {

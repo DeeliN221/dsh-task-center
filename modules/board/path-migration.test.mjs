@@ -584,6 +584,110 @@ test('the ledger commit record is authoritative and survives a missing projectio
   }
 });
 
+test('a throwing board subscriber cannot fail or roll back a committed migration', async () => {
+  const {root, host, board} = await deployed();
+  try {
+    seedExecuted(board, 'card-notify', {prompt: `read ${OLD_STATE}notify.json`});
+    const revision = board.snapshot().revision;
+    board.subscribe(() => { throw new Error('listener: SSE write failed') });
+    const response = await call(host, {method: 'POST', url: '/api/task-board/action', body: migrationAction({expectedRevision: revision, taskIds: ['card-notify']})});
+    assert.equal(response.status, 200, JSON.stringify(response.json));
+    assert.equal(cardOf(board, 'card-notify').prompt, `read ${NEW_STATE}notify.json`, 'the in-memory snapshot follows the committed disk');
+    const audit = await call(host, {url: '/api/task-board/path-migration/audit?limit=1'});
+    assert.equal(audit.json.records.at(-1).status, 'committed');
+    // A later unrelated write must also succeed: listener isolation is global
+    // to the shared commit path, not just this action.
+    board.apply('after-notify', {kind: 'create', id: 'after-notify', input: {title: 'after', description: '', prompt: ''}});
+    assert.ok(cardOf(board, 'after-notify'));
+  } finally {
+    await host.dispose();
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+test('a wrongly failed projection is corrected by the authoritative ledger marker', async () => {
+  const {root, host, board} = await deployed();
+  const auditDir = join(root, 'home', 'task-board', 'path-migration-audit');
+  try {
+    seedExecuted(board, 'card-ledger-wins', {prompt: `read ${OLD_STATE}wins.json`});
+    const revision = board.snapshot().revision;
+    const response = await call(host, {method: 'POST', url: '/api/task-board/action', body: migrationAction({expectedRevision: revision, taskIds: ['card-ledger-wins']})});
+    assert.equal(response.status, 200, JSON.stringify(response.json));
+    const record = (await call(host, {url: '/api/task-board/path-migration/audit?limit=1'})).json.records.at(-1);
+    const file = join(auditDir, `${record.auditId}.json`);
+    const tampered = {...record, status: 'failed', failure: 'notify listener threw after rename'};
+    await writeFile(file, JSON.stringify(tampered));
+    const audit = await call(host, {url: '/api/task-board/path-migration/audit?limit=1'});
+    assert.equal(audit.json.records.at(-1).status, 'committed', 'the ledger marker overrides a wrong failed projection');
+  } finally {
+    await host.dispose();
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+test('boot reconcile projects ledger markers after the projection directory is lost', async () => {
+  const {root, host, board} = await deployed();
+  const auditDir = join(root, 'home', 'task-board', 'path-migration-audit');
+  let second;
+  try {
+    seedExecuted(board, 'card-boot', {prompt: `read ${OLD_STATE}boot.json`});
+    const revision = board.snapshot().revision;
+    await call(host, {method: 'POST', url: '/api/task-board/action', body: migrationAction({expectedRevision: revision, taskIds: ['card-boot']})});
+    for (const name of await readdir(auditDir)) await rm(join(auditDir, name), {force: true});
+    await host.dispose();
+    second = createBoardHost();
+    mountBoardHost(second.ctx, {});
+    const audit = await call(second, {url: '/api/task-board/path-migration/audit?limit=1'});
+    assert.equal(audit.json.records.at(-1).status, 'committed', 'boot projects the ledger marker');
+    assert.ok((await readdir(auditDir)).some(name => name.endsWith('.json')), 'boot recreates the projection file');
+  } finally {
+    await second?.dispose();
+    await host.dispose().catch(() => {});
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+test('the commit-failure rollback restores the retention floor', async () => {
+  const {root, host, board} = await deployed();
+  const boardDir = join(root, 'home', 'task-board');
+  const auditDir = join(boardDir, 'path-migration-audit');
+  try {
+    for (let index = 0; index < 20; index += 1) {
+      const id = `floor-${index}`;
+      seedExecuted(board, id, {prompt: `read ${OLD_STATE}${id}.json`});
+      const revision = board.snapshot().revision;
+      const response = await call(host, {method: 'POST', url: '/api/task-board/action', body: migrationAction({expectedRevision: revision, taskIds: [id]})});
+      assert.equal(response.status, 200, JSON.stringify(response.json));
+    }
+    seedExecuted(board, 'floor-20', {prompt: `read ${OLD_STATE}floor-20.json`});
+    const ledgerBefore = JSON.parse(await readFile(join(boardDir, 'ledger-v2.json'), 'utf8'));
+    assert.equal(ledgerBefore.migrationCommitFloor, 0);
+    await chmod(boardDir, 0o500);
+    let failed;
+    try {
+      failed = await call(host, {method: 'POST', url: '/api/task-board/action', body: migrationAction({expectedRevision: board.snapshot().revision, taskIds: ['floor-20']})});
+    } finally {
+      await chmod(boardDir, 0o700);
+    }
+    assert.equal(failed.status, 400, JSON.stringify(failed.json));
+    const ledgerAfter = JSON.parse(await readFile(join(boardDir, 'ledger-v2.json'), 'utf8'));
+    assert.equal(ledgerAfter.migrationCommitFloor, 0, 'a failed 21st migration must not advance the floor');
+    assert.equal(ledgerAfter.migrationCommits.length, 20);
+    const audit = await call(host, {url: '/api/task-board/path-migration/audit?limit=50'});
+    assert.equal(audit.json.records.at(-1).status, 'failed');
+    // A pending intent at a revision the wrong floor would have covered must
+    // stay failed once the floor is correctly restored.
+    const pending = {...audit.json.records.at(-1), auditId: 'floor-pending-probe', status: 'pending', revisionAfter: 1, appliedAt: 0};
+    await writeFile(join(auditDir, 'floor-pending-probe.json'), JSON.stringify(pending));
+    const probe = await call(host, {url: '/api/task-board/path-migration/audit?limit=100'});
+    assert.equal(probe.json.records.find(record => record.auditId === 'floor-pending-probe').status, 'failed');
+  } finally {
+    await chmod(boardDir, 0o700).catch(() => {});
+    await host.dispose();
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
 test('preview and audit routes reject bad query input without writing', async () => {
   const {root, host, board} = await deployed();
   try {
