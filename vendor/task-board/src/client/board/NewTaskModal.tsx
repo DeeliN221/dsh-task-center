@@ -18,7 +18,6 @@ import { dedupeAttachments, type TaskAttachment } from '../../core/attachment.ts
 import type { OverlayPhase } from './overlay.tsx'
 import { formatHostTimestamp } from './TaskCard.tsx'
 import { readParseModelPreference, writeParseModelPreference } from './parse-model-pref.ts'
-import { inheritPresetLabel, presetChoiceRows, presetLabel } from './preset-label.ts'
 import { ReasoningEffortField } from './ReasoningEffortField.tsx'
 import { modelDisplayLabel, reconcileReasoningEffort } from './model-options.ts'
 import css from '../board.module.css'
@@ -84,7 +83,7 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   // confirmation, while picking a value pins this card's own binding and
   // re-arms the gate. A parent's permission never travels here at all.
   const [workspaceId, setWorkspaceId] = useState(initialTask?.workspaceId ?? parentTask?.workspaceId ?? defaultWorkspaceId ?? '')
-  const [mode, setMode] = useState(seed.mode)
+  const [mode] = useState(seed.mode)
   const [permission, setPermission] = useState(seed.permission)
   const [model, setModel] = useState(seed.model)
   // The effort belongs to the model pin: the resolved seed carries the source
@@ -150,7 +149,6 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   // Keep it selectable as a stale row, so the field shows what the create
   // action will actually send instead of silently displaying the default.
   const workspaceKnown = workspaceId === '' || options.workspaces.some(item => item.workspaceId === workspaceId)
-  const modeKnown = mode === '' || options.presets.some(item => item.id === mode)
   const modelKnown = model === '' || models.some(item => item.id === model)
 
   // The workspace list and preset roster arrive from the runtime after mount;
@@ -354,15 +352,6 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     ? t('new.subtaskTitle')
     : isDuplicate ? t('new.duplicateTitle') : t('board.new')
 
-  // Agent-preset picker rows: the four built-in presets first, then every other
-  // roster row (user presets), each labelled with its default/unavailable
-  // suffixes by the one row builder the settings card's default-preset field
-  // also renders through. The inherit option names the preset a run actually
-  // lands on when the card pins nothing.
-  const presetRows = presetChoiceRows(options.presets)
-  const inheritLabel = inheritPresetLabel(options.presets)
-  const selectedPreset = options.presets.find(preset => preset.id === mode)
-  const modeLabel = mode === '' ? inheritLabel : selectedPreset === undefined ? mode : presetLabel(selectedPreset)
   const workspaceLabel = workspaceId === ''
     ? t('exec.workspace.recent')
     : options.workspaces.find(item => item.workspaceId === workspaceId)?.title ?? workspaceId
@@ -387,7 +376,6 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   // collapsed line, so it is summarized only once it is actually pinned.
   const executionSummary = [
     workspaceLabel,
-    modeLabel,
     permissionLabel,
     ...(model === '' ? [] : [modelSummary]),
   ].join(' · ')
@@ -551,32 +539,6 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
             {options.workspaces.map(workspace => (
               <option key={workspace.workspaceId} value={workspace.workspaceId}>{workspace.title}</option>
             ))}
-          </select>
-        </label>
-
-        <label className={css.field}>
-          <span className={css.fieldLabel}>{t('new.agentPreset')}</span>
-          <select
-            className={css.select}
-            value={mode}
-            onChange={event => { setMode(event.target.value) }}
-          >
-            <option value="">{inheritLabel}</option>
-            {!modeKnown && <option value={mode}>{mode}{t('exec.mode.removed')}</option>}
-            {presetRows.builtin.length > 0 && (
-              <optgroup label={t('exec.mode.builtinGroup')}>
-                {presetRows.builtin.map(row => (
-                  <option key={row.id} value={row.id} disabled={row.disabled}>{row.label}</option>
-                ))}
-              </optgroup>
-            )}
-            {presetRows.custom.length > 0 && (
-              <optgroup label={t('exec.mode.customGroup')}>
-                {presetRows.custom.map(row => (
-                  <option key={row.id} value={row.id} disabled={row.disabled}>{row.label}</option>
-                ))}
-              </optgroup>
-            )}
           </select>
         </label>
 

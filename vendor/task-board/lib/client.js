@@ -3448,7 +3448,7 @@ window.__ModuleLoader__.load({
 			"detail.settings.summary.reuseSession": "同一对话继续",
 			"detail.settings.summary.goal": "/goal 执行",
 			"detail.settings.summary.skipVerification": "跳过验收",
-			"exec.hint": "执行时生效：工作区决定执行会话落在哪个工作区；Agent 预设决定会话的组合（工具面与提示词段）；权限经 /permission 命令应用到会话。留空则继承部署默认。",
+			"exec.hint": "执行时生效：工作区决定执行会话落在哪个工作区；权限经 /permission 命令应用到会话。留空则继承部署默认。",
 			"exec.hint.short": "留空继承部署默认，执行时生效",
 			"settings.title": "任务看板",
 			"settings.description": "任务编排、agent 播报与目标验收。",
@@ -3530,8 +3530,8 @@ window.__ModuleLoader__.load({
 			"settings.goalVerificationEffortFallbackNone": "所选推理强度 {requested} 不被目标模型支持，已回退为该模型默认档位（不显式传参）。",
 			"settings.goalVerificationModelInvalid": "配置的验收模型不是 provider/model 形式，已回退宿主默认。",
 			"settings.cardDefaultsTitle": "新建卡片默认值",
-			"settings.cardDefaultsCardHint": "新建对话框打开时预填的 Agent 预设、权限、模型与思考档位；留空即不设置，创建卡片的行为与未配置时完全一致。它们只是预填，不改变任何既有语义，新建的卡片仍可随时修改；思考档位默认值只在卡片最终钉住的模型就是这里的默认模型时才生效。",
-			"settings.cardDefaultsCardBrief": "新建卡片预填的预设、权限、模型与思考档位。",
+			"settings.cardDefaultsCardHint": "新建对话框打开时预填的权限、模型与思考档位；留空即不设置，创建卡片的行为与未配置时完全一致。它们只是预填，不改变任何既有语义，新建的卡片仍可随时修改；思考档位默认值只在卡片最终钉住的模型就是这里的默认模型时才生效。",
+			"settings.cardDefaultsCardBrief": "新建卡片预填的权限、模型与思考档位。",
 			"settings.cardDefaultModeHint": "留空不钉住任何值，新建卡片照旧继承部署默认预设。取值优先级为：新建对话框里的显式选择 > 复制源卡或父任务已钉住的值 > 这里的默认值；子任务沿用父卡已钉住的值。",
 			"settings.cardDefaultModeHintBrief": "留空不预填，新建卡片照旧跟随部署默认预设。",
 			"settings.cardDefaultPermissionHint": "留空为不设置（用会话默认）。高于会话默认权限基线的默认值仍只是预填：卡片执行前照旧需要人工确认。子任务从不沿用父卡的权限，只在父卡未钉住、且这里设置了默认值时才预填。",
@@ -3948,7 +3948,7 @@ window.__ModuleLoader__.load({
 			"detail.settings.summary.reuseSession": "Same conversation",
 			"detail.settings.summary.goal": "/goal run",
 			"detail.settings.summary.skipVerification": "Acceptance skipped",
-			"exec.hint": "Applied when the task runs: the workspace decides where the execution session lands; the agent preset composes the session (tool face and prompt sections); the permission is applied through the /permission command. Blank inherits the deployment default.",
+			"exec.hint": "Applied when the task runs: the workspace decides where the execution session lands; the permission is applied through the /permission command. Blank inherits the deployment default.",
 			"exec.hint.short": "Blank inherits the deployment default; applied at run time",
 			"settings.title": "Task Board",
 			"settings.description": "Task orchestration, agent announcement and goal acceptance.",
@@ -4029,8 +4029,8 @@ window.__ModuleLoader__.load({
 			"settings.goalVerificationEffortFallback": "The selected reasoning effort {requested} is not supported by the target model; it falls back to {resolved}.",
 			"settings.goalVerificationEffortFallbackNone": "The selected reasoning effort {requested} is not supported by the target model; it falls back to that model default level (not sent explicitly).",
 			"settings.cardDefaultsTitle": "New-card defaults",
-			"settings.cardDefaultsCardHint": "What the new-task dialog opens with: agent preset, permission, model and reasoning effort. Blank sets nothing, so creating a card behaves exactly as it does unconfigured. They are only prefills and change no existing meaning, and every new card stays editable; the default reasoning effort applies only while a card ends up on the configured default model.",
-			"settings.cardDefaultsCardBrief": "What a new card opens with: preset, permission, model and effort.",
+			"settings.cardDefaultsCardHint": "What the new-task dialog opens with: permission, model and reasoning effort. Blank sets nothing, so creating a card behaves exactly as it does unconfigured. They are only prefills and change no existing meaning, and every new card stays editable; the default reasoning effort applies only while a card ends up on the configured default model.",
+			"settings.cardDefaultsCardBrief": "What a new card opens with: permission, model and effort.",
 			"settings.cardDefaultModeHint": "Blank pins nothing: a new card keeps following the deployment default preset. A target resolves as the explicit choice in the new-task dialog, then the value carried over from the source card or parent, then this default; a subtask keeps what its parent already pinned.",
 			"settings.cardDefaultModeHintBrief": "Blank prefills nothing, so a new card keeps the deployment default preset.",
 			"settings.cardDefaultPermissionHint": "Blank sets nothing (the session default applies). A default above the session permission baseline is still only a prefill: the card still needs a human confirmation before it may run. A subtask never carries its parent permission; this default fills in only where the parent pinned none.",
@@ -7837,51 +7837,6 @@ ${e}</tr>
 				storage?.setItem(PARSE_MODEL_KEY, model);
 			} catch {}
 		}
-		// src/client/board/preset-label.ts
-		/** Built-in preset id -> display-name key (display sugar only). */
-		let BUILTIN_PRESET_LABELS = {
-			standard: "preset.builtin.standard",
-			ptc: "preset.builtin.ptc",
-			minimal: "preset.builtin.minimal",
-			cordis: "preset.builtin.cordis"
-		};
-		/** Whether one roster row is a shipped built-in preset. */
-		function isBuiltinPreset(id) {
-			return BUILTIN_PRESET_LABELS[id] !== void 0;
-		}
-		/** Display label of one preset row: built-in label, roster name, or raw id. */
-		function presetLabel(preset) {
-			let builtin = BUILTIN_PRESET_LABELS[preset.id];
-			return builtin !== void 0 && (preset.name ?? "").trim() === "" ? t(builtin) : preset.name ?? preset.id;
-		}
-		/**
-		* Label of the empty ("inherit") choice: names the preset a run actually lands
-		* on when the card pins nothing, which is the deployment default the roster
-		* marks with `isDefault`.
-		*/
-		function inheritPresetLabel(presets) {
-			let fallback = presets.find((preset) => preset.isDefault);
-			return fallback === void 0 ? t("exec.mode.inherit") : t("exec.mode.inheritWith", { preset: presetLabel(fallback) });
-		}
-		/**
-		* The picker rows of one roster, split into the built-in and the user presets.
-		* Both pickers render these rows — the create dialog's mode select and the
-		* settings card's default-preset field — so their wording and their
-		* unavailable rows cannot drift apart.
-		* @param presets - the roster options.
-		* @returns one row list per group, in roster order.
-		*/
-		function presetChoiceRows(presets) {
-			let row = (preset) => ({
-				id: preset.id,
-				label: presetLabel(preset) + (preset.isDefault ? t("exec.mode.defaultSuffix") : "") + (preset.broken === void 0 ? "" : t("exec.mode.brokenSuffix")),
-				disabled: preset.broken !== void 0
-			});
-			return {
-				builtin: presets.filter((preset) => isBuiltinPreset(preset.id)).map(row),
-				custom: presets.filter((preset) => !isBuiltinPreset(preset.id)).map(row)
-			};
-		}
 		// src/client/board/ReasoningEffortField.tsx
 		/** The controlled reasoning-effort picker. */
 		function ReasoningEffortField({ models, modelId, value, pending, onChange }) {
@@ -7947,10 +7902,10 @@ ${e}</tr>
 					task: parentTask
 				};
 				return resolveCardTargets(controller.getSnapshot().host?.cardDefaults, source);
-			}), [workspaceId, setWorkspaceId] = (0, react.useState)(initialTask?.workspaceId ?? parentTask?.workspaceId ?? defaultWorkspaceId ?? ""), [mode, setMode] = (0, react.useState)(seed.mode), [permission, setPermission] = (0, react.useState)(seed.permission), [model, setModel] = (0, react.useState)(seed.model), [reasoningEffort, setReasoningEffort] = (0, react.useState)(seed.reasoningEffort), inheritedPermission = parentTask === void 0 ? void 0 : effectiveTaskPermission(parentTask), [reuseSession, setReuseSession] = (0, react.useState)(initialTask?.reuseSession ?? !1), [goalRun, setGoalRun] = (0, react.useState)(initialTask?.goalRun ?? !1), [skipVerification, setSkipVerification] = (0, react.useState)(initialTask?.skipVerification ?? !1), [scheduleEnabled, setScheduleEnabled] = (0, react.useState)(initialTask?.schedule?.enabled ?? !1), [scheduleMode, setScheduleMode] = (0, react.useState)(initialTask?.schedule?.mode ?? "cron"), [scheduleCron, setScheduleCron] = (0, react.useState)(initialTask?.schedule?.cron ?? ""), [scheduleAt, setScheduleAt] = (0, react.useState)(() => initialTask?.schedule?.mode === "once" && initialTask.schedule.at !== void 0 ? zonedInputValue(initialTask.schedule.at, initialTask.schedule.timeZone) : defaultZonedInputValue(Date.now(), initialTask?.schedule?.timeZone)), [scheduleMaxRunsChoice, setScheduleMaxRunsChoice] = (0, react.useState)(() => runCapOption(initialTask?.schedule?.maxRuns)), [scheduleMaxRunsText, setScheduleMaxRunsText] = (0, react.useState)(initialTask?.schedule?.maxRuns === void 0 ? "" : String(initialTask.schedule.maxRuns)), [scheduleZone, setScheduleZone] = (0, react.useState)(initialTask?.schedule?.timeZone ?? ""), [scheduleError, setScheduleError] = (0, react.useState)(void 0), [freezeText, setFreezeText] = (0, react.useState)(""), [freezeError, setFreezeError] = (0, react.useState)(void 0), [handoverText, setHandoverText] = (0, react.useState)(initialTask?.handover?.references === void 0 ? "" : initialTask.handover.references.join("\n")), [tags, setTags] = (0, react.useState)(initialTask?.tags ?? []), [attachments, setAttachments] = (0, react.useState)({
+			}), [workspaceId, setWorkspaceId] = (0, react.useState)(initialTask?.workspaceId ?? parentTask?.workspaceId ?? defaultWorkspaceId ?? ""), [mode] = (0, react.useState)(seed.mode), [permission, setPermission] = (0, react.useState)(seed.permission), [model, setModel] = (0, react.useState)(seed.model), [reasoningEffort, setReasoningEffort] = (0, react.useState)(seed.reasoningEffort), inheritedPermission = parentTask === void 0 ? void 0 : effectiveTaskPermission(parentTask), [reuseSession, setReuseSession] = (0, react.useState)(initialTask?.reuseSession ?? !1), [goalRun, setGoalRun] = (0, react.useState)(initialTask?.goalRun ?? !1), [skipVerification, setSkipVerification] = (0, react.useState)(initialTask?.skipVerification ?? !1), [scheduleEnabled, setScheduleEnabled] = (0, react.useState)(initialTask?.schedule?.enabled ?? !1), [scheduleMode, setScheduleMode] = (0, react.useState)(initialTask?.schedule?.mode ?? "cron"), [scheduleCron, setScheduleCron] = (0, react.useState)(initialTask?.schedule?.cron ?? ""), [scheduleAt, setScheduleAt] = (0, react.useState)(() => initialTask?.schedule?.mode === "once" && initialTask.schedule.at !== void 0 ? zonedInputValue(initialTask.schedule.at, initialTask.schedule.timeZone) : defaultZonedInputValue(Date.now(), initialTask?.schedule?.timeZone)), [scheduleMaxRunsChoice, setScheduleMaxRunsChoice] = (0, react.useState)(() => runCapOption(initialTask?.schedule?.maxRuns)), [scheduleMaxRunsText, setScheduleMaxRunsText] = (0, react.useState)(initialTask?.schedule?.maxRuns === void 0 ? "" : String(initialTask.schedule.maxRuns)), [scheduleZone, setScheduleZone] = (0, react.useState)(initialTask?.schedule?.timeZone ?? ""), [scheduleError, setScheduleError] = (0, react.useState)(void 0), [freezeText, setFreezeText] = (0, react.useState)(""), [freezeError, setFreezeError] = (0, react.useState)(void 0), [handoverText, setHandoverText] = (0, react.useState)(initialTask?.handover?.references === void 0 ? "" : initialTask.handover.references.join("\n")), [tags, setTags] = (0, react.useState)(initialTask?.tags ?? []), [attachments, setAttachments] = (0, react.useState)({
 				persisted: initialTask?.attachments ?? [],
 				staged: []
-			}), [attachmentError, setAttachmentError] = (0, react.useState)(void 0), [archiveOriginal, setArchiveOriginal] = (0, react.useState)(!0), [error, setError] = (0, react.useState)(void 0), [pending, setPending] = (0, react.useState)(!1), [options, setOptions] = (0, react.useState)(controller.getSnapshot().executionOptions), [goalRunEnabled, setGoalRunEnabled] = (0, react.useState)(controller.getSnapshot().host?.goalRunEnabled === !0), [canParse] = (0, react.useState)(controller.getSnapshot().canParseTask === !0), [parseText, setParseText] = (0, react.useState)(""), [parseModel, setParseModel] = (0, react.useState)(() => readParseModelPreference()), [parsePending, setParsePending] = (0, react.useState)(!1), [parseError, setParseError] = (0, react.useState)(void 0), parseAbort = (0, react.useRef)(void 0), models = options.models ?? [], workspaceKnown = workspaceId === "" || options.workspaces.some((item) => item.workspaceId === workspaceId), modeKnown = mode === "" || options.presets.some((item) => item.id === mode), modelKnown = model === "" || models.some((item) => item.id === model);
+			}), [attachmentError, setAttachmentError] = (0, react.useState)(void 0), [archiveOriginal, setArchiveOriginal] = (0, react.useState)(!0), [error, setError] = (0, react.useState)(void 0), [pending, setPending] = (0, react.useState)(!1), [options, setOptions] = (0, react.useState)(controller.getSnapshot().executionOptions), [goalRunEnabled, setGoalRunEnabled] = (0, react.useState)(controller.getSnapshot().host?.goalRunEnabled === !0), [canParse] = (0, react.useState)(controller.getSnapshot().canParseTask === !0), [parseText, setParseText] = (0, react.useState)(""), [parseModel, setParseModel] = (0, react.useState)(() => readParseModelPreference()), [parsePending, setParsePending] = (0, react.useState)(!1), [parseError, setParseError] = (0, react.useState)(void 0), parseAbort = (0, react.useRef)(void 0), models = options.models ?? [], workspaceKnown = workspaceId === "" || options.workspaces.some((item) => item.workspaceId === workspaceId), modelKnown = model === "" || models.some((item) => item.id === model);
 			(0, react.useEffect)(() => controller.subscribe(() => {
 				let snapshot = controller.getSnapshot();
 				setOptions(snapshot.executionOptions), setGoalRunEnabled(snapshot.host?.goalRunEnabled === !0);
@@ -8068,9 +8023,8 @@ ${e}</tr>
 					} : void 0
 				});
 				task === void 0 ? (setPending(!1), setError(controller.getSnapshot().transportError ?? t("new.required"))) : (isDuplicate && archiveOriginal && initialTask !== void 0 && (onDuplicateSuccess === void 0 ? await controller.archiveTask(initialTask.id) : await onDuplicateSuccess(initialTask.id)), runAfterCreate && (await controller.runTask(task.id) || controller.openTask(task.id)), onClose());
-			}, hostTimeZone = controller.getSnapshot().host?.scheduler.timeZone, scheduleTimeZone = scheduleZone === "" ? hostTimeZone : scheduleZone, scheduleNextRun = scheduleEnabled ? scheduleMode === "once" ? parseZonedInput(scheduleAt, scheduleTimeZone) : scheduleCron.trim() !== "" && isValidCron(scheduleCron) ? nextRunAtMs(scheduleCron, Date.now(), scheduleTimeZone) : void 0 : void 0, modalTitle = t(parentTask === void 0 ? isDuplicate ? "new.duplicateTitle" : "board.new" : "new.subtaskTitle"), presetRows = presetChoiceRows(options.presets), inheritLabel = inheritPresetLabel(options.presets), selectedPreset = options.presets.find((preset) => preset.id === mode), modeLabel = mode === "" ? inheritLabel : selectedPreset === void 0 ? mode : presetLabel(selectedPreset), workspaceLabel = workspaceId === "" ? t("exec.workspace.recent") : options.workspaces.find((item) => item.workspaceId === workspaceId)?.title ?? workspaceId, permissionLabel = permission === "" ? inheritedPermission === void 0 ? t("exec.permission.default") : t("exec.permission.inheritParent", { permission: t(`exec.permission.${inheritedPermission}`) }) : t(`exec.permission.${permission}`), modelLabel = model === "" ? t("exec.model.default") : modelDisplayLabel(models.find((item) => item.id === model) ?? { id: model }), modelSummary = reasoningEffort === "" ? modelLabel : `${modelLabel} · ${reasoningEffort}`, executionSummary = [
+			}, hostTimeZone = controller.getSnapshot().host?.scheduler.timeZone, scheduleTimeZone = scheduleZone === "" ? hostTimeZone : scheduleZone, scheduleNextRun = scheduleEnabled ? scheduleMode === "once" ? parseZonedInput(scheduleAt, scheduleTimeZone) : scheduleCron.trim() !== "" && isValidCron(scheduleCron) ? nextRunAtMs(scheduleCron, Date.now(), scheduleTimeZone) : void 0 : void 0, modalTitle = t(parentTask === void 0 ? isDuplicate ? "new.duplicateTitle" : "board.new" : "new.subtaskTitle"), workspaceLabel = workspaceId === "" ? t("exec.workspace.recent") : options.workspaces.find((item) => item.workspaceId === workspaceId)?.title ?? workspaceId, permissionLabel = permission === "" ? inheritedPermission === void 0 ? t("exec.permission.default") : t("exec.permission.inheritParent", { permission: t(`exec.permission.${inheritedPermission}`) }) : t(`exec.permission.${permission}`), modelLabel = model === "" ? t("exec.model.default") : modelDisplayLabel(models.find((item) => item.id === model) ?? { id: model }), modelSummary = reasoningEffort === "" ? modelLabel : `${modelLabel} · ${reasoningEffort}`, executionSummary = [
 				workspaceLabel,
-				modeLabel,
 				permissionLabel,
 				...model === "" ? [] : [modelSummary]
 			].join(" · "), attachmentCount = attachments.persisted.length + attachments.staged.length, attachmentSummary = attachmentCount === 0 ? t("new.summary.none") : t("new.summary.attachmentCount", { count: String(attachmentCount) }), tagCount = cleanTags(tags).length, labelsSummary = tagCount === 0 ? t("new.summary.none") : t("new.summary.labelCount", { count: String(tagCount) }), runSummary = [t(goalRun && goalRunEnabled ? "new.summary.multiRound" : "new.summary.singleRound"), ...reuseSession ? [t("exec.reuseSession")] : []].join(" · "), handoverSummary = freezeText.trim() !== "" || handoverText.trim() !== "" ? t("new.summary.filled") : t("new.summary.none"), scheduleSummary = scheduleEnabled ? scheduleMode === "once" ? `${t("detail.schedule.mode.once")} · ${scheduleAt.replace("T", " ")}` : scheduleCron.trim() === "" ? t("new.summary.none") : [scheduleCron.trim(), ...scheduleMaxRunsChoice === "unlimited" ? [] : [t("detail.schedule.maxRunsValue", { count: scheduleMaxRunsChoice === "custom" ? scheduleMaxRunsText : scheduleMaxRunsChoice })]].join(" · ") : t("new.summary.scheduleOff"), parseSummary = parseText.trim() === "" ? t("new.summary.none") : t("new.summary.filled");
@@ -8246,45 +8200,6 @@ ${e}</tr>
 											value: workspace.workspaceId,
 											children: workspace.title
 										}, workspace.workspaceId))
-									]
-								})]
-							}),
-							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-								className: board_module_default.field,
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-									className: board_module_default.fieldLabel,
-									children: t("new.agentPreset")
-								}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
-									className: board_module_default.select,
-									value: mode,
-									onChange: (event) => {
-										setMode(event.target.value);
-									},
-									children: [
-										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-											value: "",
-											children: inheritLabel
-										}),
-										!modeKnown && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
-											value: mode,
-											children: [mode, t("exec.mode.removed")]
-										}),
-										presetRows.builtin.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("optgroup", {
-											label: t("exec.mode.builtinGroup"),
-											children: presetRows.builtin.map((row) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-												value: row.id,
-												disabled: row.disabled,
-												children: row.label
-											}, row.id))
-										}),
-										presetRows.custom.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("optgroup", {
-											label: t("exec.mode.customGroup"),
-											children: presetRows.custom.map((row) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-												value: row.id,
-												disabled: row.disabled,
-												children: row.label
-											}, row.id))
-										})
 									]
 								})]
 							}),
@@ -9700,7 +9615,7 @@ ${e}</tr>
 		}
 		/** The execution-target editor: workspace / mode / permission pickers. */
 		function ExecutionSettingsSection({ controller, task, pending, executionOptions, goalRunEnabled }) {
-			let options = executionOptions, models = options.models ?? [], workspaceId = task.workspaceId ?? "", mode = task.mode ?? "", permission = task.permission ?? "", model = task.model ?? "", reasoningEffort = task.reasoningEffort ?? "", workspaceKnown = workspaceId === "" || options.workspaces.some((item) => item.workspaceId === workspaceId), modeKnown = mode === "" || options.presets.some((item) => item.id === mode), modelKnown = model === "" || models.some((item) => item.id === model), advancedOn = [];
+			let options = executionOptions, models = options.models ?? [], workspaceId = task.workspaceId ?? "", permission = task.permission ?? "", model = task.model ?? "", reasoningEffort = task.reasoningEffort ?? "", workspaceKnown = workspaceId === "" || options.workspaces.some((item) => item.workspaceId === workspaceId), modelKnown = model === "" || models.some((item) => item.id === model), advancedOn = [];
 			task.reuseSession === !0 && advancedOn.push(t("detail.settings.summary.reuseSession")), task.goalRun === !0 && advancedOn.push(t("detail.settings.summary.goal")), task.skipVerification === !0 && advancedOn.push(t("detail.settings.summary.skipVerification"));
 			let advancedSummary = advancedOn.length === 0 ? t("detail.settings.summary.none") : advancedOn.join(" · ");
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
@@ -9737,39 +9652,6 @@ ${e}</tr>
 									value: workspace.workspaceId,
 									children: workspace.title
 								}, workspace.workspaceId))
-							]
-						})]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-						className: board_module_default.field,
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-							className: board_module_default.fieldLabel,
-							children: t("new.agentPreset")
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
-							className: board_module_default.select,
-							value: mode,
-							disabled: pending,
-							onChange: (event) => {
-								controller.updateTask(task.id, { mode: event.target.value });
-							},
-							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-									value: "",
-									children: inheritPresetLabel(options.presets)
-								}),
-								!modeKnown && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
-									value: mode,
-									children: [mode, t("exec.mode.removed")]
-								}),
-								options.presets.map((preset) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
-									value: preset.id,
-									disabled: preset.broken !== void 0,
-									children: [
-										presetLabel(preset),
-										preset.isDefault ? t("exec.mode.defaultSuffix") : "",
-										preset.broken === void 0 ? "" : t("exec.mode.brokenSuffix")
-									]
-								}, preset.id))
 							]
 						})]
 					}),
@@ -10516,10 +10398,6 @@ ${e}</tr>
 															t("new.workspace"),
 															": ",
 															current.handover.workspaceId ?? t("exec.workspace.recent"),
-															" · ",
-															t("new.agentPreset"),
-															": ",
-															current.handover.mode ?? t("exec.mode.inherit"),
 															" · ",
 															t("new.permission"),
 															": ",
@@ -11531,81 +11409,6 @@ ${e}</tr>
 			toggleThumb: "KApx_W_toggleThumb",
 			toggleTrack: "KApx_W_toggleTrack"
 		};
-		// src/client/CardDefaultPresetField.tsx
-		/**
-		* Render the default-preset select.
-		* @param props - the field contract and the roster to list.
-		* @returns the field.
-		*/
-		function CardDefaultPresetField(props) {
-			let presets = props.presets, rows = presetChoiceRows(presets ?? []), unlisted = props.text !== "" && presets !== void 0 && !presets.some((preset) => preset.id === props.text);
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-				className: settings_card_module_default.field,
-				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: settings_card_module_default.head,
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("label", {
-							className: settings_card_module_default.label,
-							htmlFor: props.id,
-							children: props.label
-						}), props.overridden ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-							className: settings_card_module_default.badges,
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-								className: settings_card_module_default.badge,
-								children: props.overriddenLabel
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: settings_card_module_default.reset,
-								disabled: props.disabled,
-								onClick: props.onReset,
-								children: props.resetLabel
-							})]
-						}) : null]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
-						id: props.id,
-						className: settings_card_module_default.select,
-						value: props.text,
-						disabled: props.disabled,
-						"aria-invalid": props.invalid || void 0,
-						onChange: (event) => {
-							props.onEdit(event.target.value);
-						},
-						children: [
-							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-								value: "",
-								children: inheritPresetLabel(presets ?? [])
-							}),
-							unlisted ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
-								value: props.text,
-								children: [props.text, t("exec.mode.removed")]
-							}) : null,
-							rows.builtin.length > 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("optgroup", {
-								label: t("exec.mode.builtinGroup"),
-								children: rows.builtin.map((row) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-									value: row.id,
-									disabled: row.disabled,
-									children: row.label
-								}, row.id))
-							}) : null,
-							rows.custom.length > 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("optgroup", {
-								label: t("exec.mode.customGroup"),
-								children: rows.custom.map((row) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-									value: row.id,
-									disabled: row.disabled,
-									children: row.label
-								}, row.id))
-							}) : null
-						]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
-						className: props.invalid ? settings_card_module_default.invalid : settings_card_module_default.hint,
-						title: props.hintTitle,
-						children: props.invalid ? props.invalidLabel : props.hint
-					})
-				]
-			});
-		}
 		/** The nearest ancestor that scrolls vertically, or the viewport's root. */
 		function scroller(node) {
 			for (let parent = node.parentElement; parent !== null; parent = parent.parentElement) {
@@ -13204,21 +13007,6 @@ ${e}</tr>
 							onSave: props.save,
 							onDiscard: props.discard,
 							children: [
-								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(CardDefaultPresetField, {
-									id: "settings-task-board-card-default-mode",
-									label: t("new.agentPreset"),
-									hint: t("settings.cardDefaultModeHintBrief"),
-									hintTitle: t("settings.cardDefaultModeHint"),
-									presets: state.presets,
-									...fieldProps,
-									...state.cardDefaultMode,
-									onEdit: (text) => {
-										props.edit("cardDefaultMode", text);
-									},
-									onReset: () => {
-										props.resetField("cardDefaultMode");
-									}
-								}),
 								/* @__PURE__ */ (0, react_jsx_runtime.jsx)(ChoiceField, {
 									id: "settings-task-board-card-default-permission",
 									label: t("new.permission"),

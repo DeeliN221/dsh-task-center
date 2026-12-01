@@ -25,7 +25,6 @@ import { IconClose, IconPlus } from './icons.tsx'
 import { LinkSubtaskModal } from './LinkSubtaskModal.tsx'
 import { NewTaskModal } from './NewTaskModal.tsx'
 import { useDialog, usePresence, type OverlayPhase } from './overlay.tsx'
-import { inheritPresetLabel, presetLabel } from './preset-label.ts'
 import { ReasoningEffortField } from './ReasoningEffortField.tsx'
 import { modelDisplayLabel, reconcileReasoningEffort } from './model-options.ts'
 import { formatHostTimestamp, formatTime } from './TaskCard.tsx'
@@ -210,7 +209,6 @@ function ExecutionSettingsSection({ controller, task, pending, executionOptions,
   const options = executionOptions
   const models = options.models ?? []
   const workspaceId = task.workspaceId ?? ''
-  const mode = task.mode ?? ''
   const permission = task.permission ?? ''
   const model = task.model ?? ''
   const reasoningEffort = task.reasoningEffort ?? ''
@@ -218,7 +216,6 @@ function ExecutionSettingsSection({ controller, task, pending, executionOptions,
   // preset removed); keep it selectable as a stale row instead of silently
   // dropping it, so the user sees exactly what the task will ask for.
   const workspaceKnown = workspaceId === '' || options.workspaces.some(item => item.workspaceId === workspaceId)
-  const modeKnown = mode === '' || options.presets.some(item => item.id === mode)
   const modelKnown = model === '' || models.some(item => item.id === model)
   // One line for the closed fold: which switches are on.
   const advancedOn: string[] = []
@@ -242,25 +239,6 @@ function ExecutionSettingsSection({ controller, task, pending, executionOptions,
           {!workspaceKnown && <option value={workspaceId}>{workspaceId}{t('exec.mode.removed')}</option>}
           {options.workspaces.map(workspace => (
             <option key={workspace.workspaceId} value={workspace.workspaceId}>{workspace.title}</option>
-          ))}
-        </select>
-      </label>
-      <label className={css.field}>
-        <span className={css.fieldLabel}>{t('new.agentPreset')}</span>
-        <select
-          className={css.select}
-          value={mode}
-          disabled={pending}
-          onChange={event => { controller.updateTask(task.id, { mode: event.target.value }) }}
-        >
-          <option value="">{inheritPresetLabel(options.presets)}</option>
-          {!modeKnown && <option value={mode}>{mode}{t('exec.mode.removed')}</option>}
-          {options.presets.map(preset => (
-            <option key={preset.id} value={preset.id} disabled={preset.broken !== undefined}>
-              {presetLabel(preset)}
-              {preset.isDefault ? t('exec.mode.defaultSuffix') : ''}
-              {preset.broken !== undefined ? t('exec.mode.brokenSuffix') : ''}
-            </option>
           ))}
         </select>
       </label>
@@ -1008,7 +986,6 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                   <h4>{t('detail.handover')}</h4>
                   <p className={css.detailText}>
                     {t('new.workspace')}: {current.handover.workspaceId ?? t('exec.workspace.recent')}
-                    {' · '}{t('new.agentPreset')}: {current.handover.mode ?? t('exec.mode.inherit')}
                     {' · '}{t('new.permission')}: {current.handover.permission === undefined ? t('exec.permission.default') : t(`exec.permission.${current.handover.permission}` as TaskBoardKey)}
                   </p>
                   <p className={css.detailText}><strong>{t('detail.handover.references')}</strong></p>
