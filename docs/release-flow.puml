@@ -1,0 +1,24 @@
+@startuml
+!pragma layout smetana
+left to right direction
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam defaultFontName Arial
+skinparam ArrowColor #52606D
+skinparam componentBorderColor #52606D
+skinparam componentBackgroundColor #F4F7FA
+
+component "Source + tests" as source
+component "build-client --check\nverify-bundle\nclient tests" as verify
+component "npm pack\nprivate .tgz\nSHA256" as artifact
+component "Git commit + tag\nv0.2.4" as git
+component "Gitea repository\nzzl/dsh-task-center" as gitea
+component "DSH profiles\ninstall / rollback" as profiles
+
+source --> verify
+verify --> artifact
+source --> git
+git --> gitea
+artifact --> profiles
+profiles ..> gitea : source of record
+@enduml
