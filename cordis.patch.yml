@@ -1,0 +1,28 @@
+# dsh-task-center bundle patch: one row for the whole task centre — the absorbed
+# task-board host (this package provides `taskBoard`), the supervisor, the script
+# scheduler and the managed notification worker.
+#
+# Every path below defaults to the same location derived from `DSH_HOME`; they
+# are spelled out here as this station's explicit config only. `dshHome` moves
+# all of them at once (the board ledger always follows `DSH_HOME`).
+- insert:
+    - id: dsh-task-center
+      name: dsh-task-center
+      config:
+        dshHome: !!js process.env.DSH_HOME || process.env.HOME + '/.dsh'
+        supervisor:
+          settingsFile: !!js (process.env.DSH_HOME || process.env.HOME + '/.dsh') + '/supervisor/settings.json'
+          statePath: !!js (process.env.DSH_HOME || process.env.HOME + '/.dsh') + '/supervisor/notifications.json'
+          deviceName: !!js process.env.DSH_DEVICE_NAME || process.env.HOSTNAME || 'NAS'
+          pollMs: 3000
+          remoteWaitMs: 60000
+          remoteIdleMs: 60000
+        cron:
+          dir: !!js (process.env.DSH_HOME || process.env.HOME + '/.dsh') + '/cron'
+        notifications:
+          enabled: true
+          routesFile: !!js (process.env.DSH_HOME || process.env.HOME + '/.dsh') + '/cron/notify-routes.json'
+          statePath: !!js (process.env.DSH_HOME || process.env.HOME + '/.dsh') + '/cron/state/card-notify.json'
+          sessionRoot: !!js (process.env.DSH_HOME || process.env.HOME + '/.dsh') + '/sessions'
+          pollMs: 3000
+          timeoutMs: 180000

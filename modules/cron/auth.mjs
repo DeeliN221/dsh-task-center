@@ -1,0 +1,163 @@
+// dsh-cron — request trust fence.
+//
+// Two layers, in this order:
+//
+//  1. The host's own `connection` service. When it is mounted, its
+//     WebServer supplies its admitted Peer; only a live owner
+//     Peer is accepted, matching core owner-only HTTP routes. Older Hosts use
+//     `requestRejection(req)` for the
+//     Web GUI: `undefined` means the request carries the deployment's
+//     authenticated browser session, `401`/`403` mean it does not. This works
+//     for the public https origin, a tunnel and a direct loopback client alike.
+//
+//  2. A fallback for hosts without that service: the repository-wide loopback
+//     fence (loopback socket + loopback Host + no forwarding headers + browser
+//     same-origin markers + Origin/Host equality). This is a port of the shared
+//     `dsh-web-shared/host/loopback` module and the guard shape used by
+//     @linxin666/dsh-client-ui-task-board's host-routes.ts; it is not a weaker
+//     ad-hoc check. A bare local curl therefore still fails unless it presents a
+//     browser marker or the deployment's `dsh-auth-*` cookie.
+//
+// Cross-site requests are refused in every case, read-only GET included.
+
+/** IPv4 127/8 predicate. */
+export function isIPv4Loopback(address) {
+  const parts = String(address).split('.');
+  return parts.length === 4
+    && parts[0] === '127'
+    && parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+}
+
+/** Whether a socket remote address names the loopback range (127/8, ::1, IPv4-mapped). */
+export function isLoopbackAddress(address) {
+  if (typeof address !== 'string' || address === '') return false;
+  const normalized = address.toLowerCase();
+  if (normalized === '::1') return true;
+  if (normalized.startsWith('::ffff:')) return isIPv4Loopback(normalized.slice('::ffff:'.length));
+  return isIPv4Loopback(normalized);
+}
+
+/** Whether a URL hostname names the loopback authority (localhost, [::1], 127/8). */
+export function isLoopbackHostname(hostname) {
+  if (hostname === 'localhost' || hostname === '[::1]') return true;
+  return isIPv4Loopback(hostname);
+}
+
+/** Whether a proxy stood between client and host: it stamps one of these. */
+export function isProxiedRequest(req) {
+  return req.headers['cf-connecting-ip'] !== undefined
+    || req.headers['x-forwarded-for'] !== undefined;
+}
+
+function parseAuthority(host) {
+  if (typeof host !== 'string' || host === '') return undefined;
+  try {
+    const url = new URL(`http://${host}`);
+    if (url.username !== '' || url.password !== '' || url.pathname !== '/') return undefined;
+    const rawPort = url.port === '' ? undefined : url.port;
+    return {
+      url,
+      canonical: url.hostname.toLowerCase() + (rawPort === undefined ? '' : `:${rawPort}`),
+      hostname: url.hostname.toLowerCase(),
+      host: url.host.toLowerCase(),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+function carriesBrowserAuthCookie(header) {
+  if (typeof header !== 'string') return false;
+  return header.split(';').some((segment) => segment.trim().startsWith('dsh-auth-'));
+}
+
+/** Browser signal: a first-party page, a first-party cookie, or a desktop shell. */
+export function hasBrowserSameOriginMarker(req) {
+  if (req.headers['sec-fetch-site'] === 'same-origin') return true;
+  if (typeof req.headers.origin === 'string') return true;
+  return carriesBrowserAuthCookie(req.headers.cookie);
+}
+
+function sameAuthority(req, authority) {
+  if (req.headers['sec-fetch-site'] === 'cross-site') return false;
+  const origin = req.headers.origin;
+  // Matches the shared loopback fence: a marker-less first-party client (the
+  // desktop shell forwards without Origin) has already passed the browser
+  // marker check above, so an absent Origin is admitted; a present one must
+  // name the same authority.
+  if (origin === undefined) return true;
+  try {
+    return new URL(origin).host === authority.host;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Fallback fence: a direct request that reached this machine's loopback
+ * listener, addressed to a loopback authority, carrying browser same-origin
+ * markers and an Origin equal to the Host.
+ */
+export function isLoopbackRequest(req) {
+  if (!isLoopbackAddress(req.socket && req.socket.remoteAddress)) return false;
+  if (isProxiedRequest(req)) return false;
+  const authority = parseAuthority(req.headers.host);
+  if (authority === undefined) return false;
+  if (authority.canonical !== String(req.headers.host).toLowerCase()) return false;
+  if (!isLoopbackHostname(authority.hostname)) return false;
+  if (req.headers['sec-fetch-site'] === 'cross-site') return false;
+  if (!hasBrowserSameOriginMarker(req)) return false;
+  return sameAuthority(req, authority);
+}
+
+function connectionOf(getConnection) {
+  if (typeof getConnection !== 'function') return undefined;
+  return getConnection();
+}
+
+/**
+ * Decide one request.
+ * @param {import('node:http').IncomingMessage} req
+ * @param {() => any} getConnection returns the host's `connection` service (or undefined)
+ * @returns {{allowed:boolean, status:number, reason:string}}
+ */
+export function authorizeRequest(req, getConnection, peer) {
+  // Reject browser cross-site calls before consulting a host auth adapter.
+  if (req.headers['sec-fetch-site'] === 'cross-site') return {allowed: false, status: 403, reason: 'cross-site'};
+  if (req.headers.origin) {
+    try {if (new URL(req.headers.origin).host !== req.headers.host) return {allowed: false, status: 403, reason: 'cross-origin'};}
+    catch {return {allowed: false, status: 403, reason: 'bad-origin'};}
+  }
+  let connection;
+  try { connection = connectionOf(getConnection); }
+  catch { return {allowed: false, status: 403, reason: 'connection-unavailable'}; }
+  let admit;
+  try { admit = connection?.admit; }
+  catch { return {allowed: false, status: 403, reason: 'connection-unavailable'}; }
+  if (admit !== undefined && typeof admit !== 'function') return {allowed: false, status: 403, reason: 'invalid-admission-interface'};
+  if (typeof admit === 'function') {
+    // WebServer already applied source policy and authentication. Reading the
+    // server-supplied Peer avoids re-entering scoped authentication services.
+    try {
+      if (peer?.principal?.kind !== 'owner' || peer?.signal?.aborted !== false) return {allowed: false, status: 403, reason: 'owner-required'};
+      return {allowed: true, status: 200, reason: 'connection-session'};
+    } catch { return {allowed: false, status: 403, reason: 'invalid-peer'}; }
+  }
+  let legacy;
+  try { legacy = connection?.requestRejection; }
+  catch { return {allowed: false, status: 403, reason: 'connection-unavailable'}; }
+  if (typeof legacy === 'function') {
+    let rejection;
+    try {
+      rejection = legacy.call(connection, req);
+    } catch {
+      return { allowed: false, status: 403, reason: 'connection-rejection-threw' };
+    }
+    if (rejection === undefined || rejection === null) return { allowed: true, status: 200, reason: 'connection-session' };
+    const status = rejection === 401 ? 401 : 403;
+    return { allowed: false, status, reason: 'connection-rejected' };
+  }
+  if (connection !== undefined && connection !== null) return {allowed: false, status: 403, reason: 'unsupported-connection'};
+  if (isLoopbackRequest(req)) return { allowed: true, status: 200, reason: 'loopback-fence' };
+  return { allowed: false, status: 403, reason: 'not-trusted' };
+}
