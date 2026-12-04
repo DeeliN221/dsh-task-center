@@ -1,6 +1,6 @@
 {
   "name": "dsh-task-center",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "private": false,
   "license": "MIT",
   "author": "zzl",
@@ -39,21 +39,24 @@
     "README.zh.md",
     "CHANGELOG.md",
     "NOTICE.md",
-    "LICENSE"
+    "LICENSE",
+    "tsconfig.json",
+    "tsconfig.build.json",
+    "tsconfig.client.json",
+    "tsconfig.dev.json",
+    "tsconfig.client-build.json"
   ],
   "scripts": {
-    "test": "node --import ./modules/supervisor/test-support/register.mjs --test modules/**/*.test.mjs client/src/*.test.mjs client/test/*.test.mjs",
-    "verify": "node scripts/build-client.mjs --check && node scripts/replay-board.mjs --fixture test/fixtures/task-board-sample.json && node scripts/verify-bundle.mjs",
-    "pack": "node scripts/package-bundle.mjs"
+    "build": "pnpm -s run build:host && pnpm -s run build:client",
+    "build:host": "tsc -p tsconfig.build.json",
+    "build:client": "node scripts/build-client.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json && node scripts/build-client.ts --check",
+    "test": "pnpm -s run build:host && node --import ./modules/supervisor/test-support/register.mjs --test \"modules/**/*.test.ts\" \"modules/*.test.ts\" \"client/src/*.test.ts\" \"client/test/*.test.ts\"",
+    "verify": "node scripts/build-client.ts --check && node scripts/replay-board.ts --fixture test/fixtures/task-board-sample.json && node scripts/verify-bundle.ts",
+    "pack": "node scripts/package-bundle.ts"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "~3.19.0"
-  },
-  "peerDependencies": {
-    "@deepseek-ai/cordis": ">=4.1.0 <5",
-    "@deepseek-ai/dsh-tools": "0.2.3",
-    "react": "^18.2.0",
-    "@deepseek-ai/dsh-llm": "0.2.3"
   },
   "engines": {
     "dsh": ">=0.2.2-rc.1 <0.3.0-0",
@@ -81,7 +84,15 @@
     "manifestVersion": 1
   },
   "devDependencies": {
-    "semver": "^7.7.3"
+    "@types/node": "^24.19.4",
+    "@types/react": "^18.3.32",
+    "lightningcss": "1.33.0",
+    "marked": "18.1.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "rolldown": "1.2.19",
+    "semver": "^7.7.3",
+    "typescript": "6.0.3"
   },
   "keywords": [
     "deepseek-harness",
@@ -92,5 +103,14 @@
     "task-supervisor",
     "cron-scheduler",
     "notifications"
-  ]
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/cordis": ">=4.1.0 <5",
+    "@deepseek-ai/dsh-tools": "0.2.3",
+    "react": "^18.2.0",
+    "@deepseek-ai/dsh-llm": "0.2.3"
+  },
+  "pnpm": {
+    "verifyDepsBeforeRun": false
+  }
 }

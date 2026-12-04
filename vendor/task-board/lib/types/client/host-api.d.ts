@@ -96,4 +96,3 @@ export declare class HttpTaskBoardHostTransport implements TaskBoardHostTranspor
     uploadAttachment(file: File, kind: TaskAttachmentKind): Promise<TaskAttachment>;
     subscribe(listener: (event?: TaskBoardAnnouncement) => void): () => void;
 }
-//# sourceMappingURL=host-api.d.ts.map

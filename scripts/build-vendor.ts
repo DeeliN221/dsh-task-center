@@ -15,6 +15,8 @@ const tools = createRequire(process.env.DSH_BUILD_MODULE_ROOT
 
 // Refresh only declarations whose transport implementation changed locally.
 // Unrelated upstream declarations remain byte-identical.
+const HOST_MODULE = /^\.\.\/\.\.\/\.\.\/(?:lib|modules)\/.*\.mjs$/;
+
 const DECLARATION_SOURCES = ['client/host-api', 'core/controller', 'host-routes', 'core/remote-transport'];
 
 function declarationArtifacts(ts) {
@@ -28,7 +30,9 @@ function declarationArtifacts(ts) {
       compilerOptions: {
         target: ts.ScriptTarget.ES2022,
         module: ts.ModuleKind.ESNext,
-        declarationMap: true,
+        // No declaration maps: they only help inside the vendored sources,
+        // which are already shipped, so they are build output, not an asset.
+        declarationMap: false,
         newLine: ts.NewLineKind.LineFeed,
       },
     });
@@ -43,14 +47,8 @@ function declarationArtifacts(ts) {
       });
       throw new Error(`build-vendor: declaration emit failed\n${diagnostics.join('\n')}`);
     }
-    if (!result.sourceMapText || !result.outputText) throw new Error(`build-vendor: missing declaration output for ${name}`);
-    const map = JSON.parse(result.sourceMapText);
-    // The transpiler emits beside its virtual input. These files live under
-    // lib/types instead, so map the unchanged positions to the actual source.
-    map.file = `${name.split('/').at(-1)}.d.ts`;
-    map.sourceRoot = '';
-    map.sources = [relative(dirname(target), source).replaceAll('\\', '/')];
-    artifacts.push({target, content: result.outputText}, {target: `${target}.map`, content: JSON.stringify(map)});
+    if (!result.outputText) throw new Error(`build-vendor: missing declaration output for ${name}`);
+    artifacts.push({target, content: result.outputText});
   }
   return artifacts;
 }
@@ -76,7 +74,10 @@ export async function buildVendorAssets({check = false} = {}) {
     const bundle = await rolldown({
       cwd: vendor,
       input: client ? 'src/client/index.ts' : 'src/index.ts',
-      external: id => id.startsWith('node:') || id.includes('lib/board-validator.mjs')
+      // Host-side modules stay outside the vendored bundle: they are emitted by
+      // this plugin's own build and are imported from the same files the host
+      // half uses, so both sides share one implementation.
+      external: id => id.startsWith('node:') || HOST_MODULE.test(id)
         || (!id.startsWith('.') && !id.startsWith('/') && id !== 'marked' && id !== '\0task-board-marked'),
       transform: {jsx: {runtime: 'automatic'}},
       plugins: [{
@@ -105,7 +106,8 @@ export default ${JSON.stringify(classes)};`};
       const {output} = await bundle.generate({
         format: client ? 'cjs' : 'es',
         file: `lib/${entry}.js`,
-        sourcemap: true,
+        // No source maps: they are build debug output, not a shipped asset.
+        sourcemap: false,
         minify: {compress: true, mangle: false, codegen: false},
         exports: 'named',
         ...(client ? {

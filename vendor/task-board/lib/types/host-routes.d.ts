@@ -99,4 +99,3 @@ interface ResolvedRouteAccess {
 export declare function isTrustedTaskBoardRequest(req: IncomingMessage, access: ResolvedRouteAccess, peer?: PeerScope): boolean;
 export declare function makeTaskBoardRoutes(service: TaskBoardHostService, access?: TaskBoardRouteAccess, options?: TaskBoardRouteOptions): WebRoute[];
 export {};
-//# sourceMappingURL=host-routes.d.ts.map

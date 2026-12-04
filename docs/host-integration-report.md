@@ -1,5 +1,8 @@
 # BetterDSH 原生 Host services/API 集成补验
 
+
+> 说明（2026-12-04）：`docs/host-integration-evidence/` 原始证据已从仓库与提交历史中移除；本文结论按当时固定副本记录。
+
 2026-11-20，NAS，同一 owner 原会话返工。基线候选 `dfceda26861cc480e8b98d8371344e780fae0594` / `0.2.11-betterdsh.1`。本阶段只补测试与证据，没有改变产品范围、运行代码或生产实例。最终补验提交见交付根目录的 `host-integration-acceptance.json`；旧 REPORT.md 和 acceptance.json 保持原样。
 
 ## 结论与验收层级

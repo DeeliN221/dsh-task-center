@@ -2,407 +2,602 @@ import { mkdir, open, readFile, rename, unlink, rmdir, realpath, lstat } from 'n
 import { constants } from 'node:fs';
 import { dirname, basename, resolve, isAbsolute, relative, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-
-const clone = value => structuredClone(value);
-const text = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 2000;
-const ids = value => Array.isArray(value) && value.every(text) && new Set(value).size === value.length;
+/**
+ * Ledger contract.
+ *
+ * Everything a tool caller supplies is declared as an unvalidated *input* and is
+ * narrowed by the guards below before it reaches a task; everything the host
+ * observes (device samples, remote envelopes, adapter receipts) is declared as
+ * the protocol shape it must satisfy and is re-checked field by field on use.
+ */
+/** Ledger states a registered task can hold. */
 const states = ['pending', 'running', 'unknown', 'failed', 'awaiting_acceptance', 'accepted'];
+/** Terminal results the observation maps onto a ledger state. */
+const terminalResults = ['succeeded', 'failed', 'cancelled'];
+/**
+ * `text` also widens: the length/emptiness guards below are the only admission a
+ * caller-supplied string ever gets, so they are declared as predicates.
+ */
+const text = (value) => typeof value === 'string' && value.trim().length > 0 && value.length <= 2000;
+const ids = (value) => Array.isArray(value) && value.every(text) && new Set(value).size === value.length;
+/** A finite number: only after this guard does a sample get compared or stored. */
+const finite = (value) => Number.isFinite(value);
+/** A non-negative integer counter from a host sample. */
+const count = (value) => Number.isInteger(value);
+/** An empty array, used where the native queue is `null` on a cold session. */
+const emptyArray = (value) => Array.isArray(value) && value.length === 0;
+/** A sequence number: safe integers only, exactly the gate the native cut uses. */
+const seq = (value) => Number.isSafeInteger(value);
+/** Membership in a literal list, tolerant of an absent value. */
+const oneOf = (value, allowed) => typeof value === 'string' && allowed.includes(value);
+const clone = (value) => structuredClone(value);
 // Resource labels are descriptive, never a caller-controlled way to bypass a path conflict.
 const overlap = (a, b) => a.path === b.path || a.path.startsWith(b.path + '/') || b.path.startsWith(a.path + '/');
-const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-const executionKey = execution => JSON.stringify([execution.device, execution.sessionId, execution.requestId, execution.executionId]);
+const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const executionKey = (execution) => JSON.stringify([execution.device, execution.sessionId, execution.requestId, execution.executionId]);
 function boundedPath(path) {
-  if (!text(path) || !isAbsolute(path) || path.includes('\0') || resolve(path) === '/') throw new Error('A bounded absolute path is required');
-  return resolve(path);
+    if (!text(path) || !isAbsolute(path) || path.includes('\0') || resolve(path) === '/')
+        throw new Error('A bounded absolute path is required');
+    return resolve(path);
 }
 async function canonicalScopePath(path) {
-  let ancestor = path;
-  const suffix = [];
-  while (true) {
-    try { return join(await realpath(ancestor), ...suffix); }
-    catch (error) {
-      if (error.code !== 'ENOENT' || dirname(ancestor) === ancestor) throw error;
-      suffix.unshift(basename(ancestor)); ancestor = dirname(ancestor);
+    let ancestor = path;
+    const suffix = [];
+    while (true) {
+        try {
+            return join(await realpath(ancestor), ...suffix);
+        }
+        catch (error) {
+            if (error.code !== 'ENOENT' || dirname(ancestor) === ancestor)
+                throw error;
+            suffix.unshift(basename(ancestor));
+            ancestor = dirname(ancestor);
+        }
     }
-  }
 }
 function validateTask(input) {
-  if (!text(input.id) || !text(input.title) || !ids(input.dependencies) || !ids(input.capabilities) || !ids(input.allowedDevices) || !input.allowedDevices.length || !ids(input.authorizedModels) || !Number.isFinite(input.priority)) throw new Error('Task requires id/title, dependencies, priority, capabilities, allowedDevices and authorizedModels');
-  if (!Array.isArray(input.writeScopes) || !Array.isArray(input.artifacts) || !input.artifacts.length) throw new Error('Explicit writeScopes and acceptance artifacts are required');
-  const writeScopes = input.writeScopes.map(scope => {
-    if (!text(scope.resource)) throw new Error('Write scope requires a shared storage resource identity');
-    return {resource: scope.resource, path: boundedPath(scope.path)};
-  });
-  const artifacts = input.artifacts.map(artifact => {
-    if (artifact.sha256 !== undefined && !/^[a-f0-9]{64}$/.test(artifact.sha256)) throw new Error('Invalid declared SHA-256');
-    if (!artifact.sha256 && !text(artifact.criterion)) throw new Error('Artifact requires a predeclared SHA-256 or a review criterion');
-    return {path: boundedPath(artifact.path), ...(artifact.sha256 ? {sha256: artifact.sha256} : {criterion: artifact.criterion})};
-  });
-  return {id: input.id, title: input.title, ...(input.ownerSessionId ? {ownerSessionId: input.ownerSessionId} : {}), dependencies: [...input.dependencies], priority: input.priority,
-    capabilities: [...input.capabilities], allowedDevices: [...input.allowedDevices], authorizedModels: [...input.authorizedModels], writeScopes, artifacts};
+    if (!text(input.id) || !text(input.title) || !ids(input.dependencies) || !ids(input.capabilities) || !ids(input.allowedDevices) || !input.allowedDevices.length || !ids(input.authorizedModels) || !finite(input.priority))
+        throw new Error('Task requires id/title, dependencies, priority, capabilities, allowedDevices and authorizedModels');
+    if (!Array.isArray(input.writeScopes) || !Array.isArray(input.artifacts) || !input.artifacts.length)
+        throw new Error('Explicit writeScopes and acceptance artifacts are required');
+    const writeScopes = input.writeScopes.map((scope) => {
+        if (!text(scope.resource))
+            throw new Error('Write scope requires a shared storage resource identity');
+        return { resource: scope.resource, path: boundedPath(scope.path) };
+    });
+    const artifacts = input.artifacts.map((artifact) => {
+        if (artifact.sha256 !== undefined && !/^[a-f0-9]{64}$/.test(artifact.sha256))
+            throw new Error('Invalid declared SHA-256');
+        if (!artifact.sha256 && !text(artifact.criterion))
+            throw new Error('Artifact requires a predeclared SHA-256 or a review criterion');
+        return { path: boundedPath(artifact.path), ...(artifact.sha256 ? { sha256: artifact.sha256 } : { criterion: artifact.criterion }) };
+    });
+    return { id: input.id, title: input.title, ...(input.ownerSessionId ? { ownerSessionId: input.ownerSessionId } : {}), dependencies: [...input.dependencies], priority: input.priority,
+        capabilities: [...input.capabilities], allowedDevices: [...input.allowedDevices], authorizedModels: [...input.authorizedModels], writeScopes, artifacts };
 }
-
 /** Host-injected observations only. No device/model claims from tool callers. */
-export function recommendDevices(task, devices, {now = Date.now(), maxAgeMs = 30000} = {}) {
-  const candidates = [], conditional = [], rejected = [];
-  const fresh = row => text(row?.source) && Number.isFinite(row?.observedAt) && row.observedAt <= now && now - row.observedAt <= maxAgeMs;
-  // A shared account observation must agree across workers; never sum per-device capacity.
-  const groups = new Map();
-  for (const device of devices) {
-    const group = device.account;
-    if (!group?.id) continue;
-    const signature = JSON.stringify([group.active, group.limit, group.remaining, group.observedAt, group.source]);
-    const prior = groups.get(group.id);
-    groups.set(group.id, {signature, conflict: !!prior && (prior.conflict || prior.signature !== signature)});
-  }
-  for (const device of devices) {
-    const reasons = [], account = device.account, route = device.route;
-    if (!task.allowedDevices.includes(device.id)) reasons.push('device_not_allowed');
-    if (!fresh(device) || device.online !== true) reasons.push('device_unknown_stale_or_offline');
-    if (!Array.isArray(device.capabilities) || task.capabilities.some(value => !device.capabilities.includes(value))) reasons.push('capability_unverified');
-    if (!fresh(device.load) || !Number.isInteger(device.load.active) || device.load.active < 0 || !Number.isInteger(device.load.limit) || device.load.limit <= device.load.active) reasons.push('load_unknown_stale_or_full');
-    if (!fresh(account) || !text(account.id) || !Number.isInteger(account.active) || account.active < 0 || !Number.isInteger(account.limit) || account.limit <= account.active || !Number.isFinite(account.remaining) || account.remaining <= 0 || groups.get(account.id)?.conflict) reasons.push('shared_account_capacity_unverified_or_full');
-    if (!fresh(route) || route.billing !== 'subscription' || !Array.isArray(route.models) || !route.models.length || route.models.some(model => !task.authorizedModels.includes(model)) || route.fallbackVerified !== true) reasons.push('model_or_fallback_unauthorized_or_unknown');
-    if (reasons.length) {
-      rejected.push({device: device.id, reasons});
-      const knownRefusal = (fresh(device.load) && Number.isInteger(device.load.active) && Number.isInteger(device.load.limit) && device.load.active >= device.load.limit)
-        || (fresh(account) && ((Number.isFinite(account.remaining) && account.remaining <= 0) || (Number.isInteger(account.active) && Number.isInteger(account.limit) && account.active >= account.limit)))
-        || (fresh(route) && ((route.billing && route.billing !== 'subscription') || (Array.isArray(route.models) && route.models.some(model => !task.authorizedModels.includes(model)))));
-      if (!knownRefusal && !reasons.some(reason => ['device_not_allowed', 'device_unknown_stale_or_offline', 'capability_unverified'].includes(reason))) {
-        conditional.push({device: device.id, requiresAdmission: true, blockingEvidence: reasons,
-          knownActive: fresh(device.load) && Number.isInteger(device.load.active) ? device.load.active : null});
-      }
-    } else candidates.push({device: device.id, accountGroup: account.id, availableDeviceSlots: device.load.limit - device.load.active,
-      sharedAccountSlots: account.limit - account.active, observedAt: Math.min(device.observedAt, device.load.observedAt, account.observedAt, route.observedAt), models: route.models});
-  }
-  candidates.sort((a, b) => b.availableDeviceSlots - a.availableDeviceSlots || b.observedAt - a.observedAt || a.device.localeCompare(b.device));
-  conditional.sort((a, b) => (a.knownActive ?? Infinity) - (b.knownActive ?? Infinity) || a.device.localeCompare(b.device));
-  return {candidates, conditional, rejected, advisoryOnly: true, sharedCapacity: 'Candidates sharing accountGroup are alternatives, not independent capacity; native admission remains authoritative.'};
+export function recommendDevices(task, devices, { now = Date.now(), maxAgeMs = 30000 } = {}) {
+    const candidates = [], conditional = [], rejected = [];
+    const fresh = (row) => {
+        if (!row || !text(row.source))
+            return false;
+        const observedAt = row.observedAt;
+        return finite(observedAt) && observedAt <= now && now - observedAt <= maxAgeMs;
+    };
+    // A shared account observation must agree across workers; never sum per-device capacity.
+    const groups = new Map();
+    for (const device of devices) {
+        const group = device.account;
+        if (!group?.id)
+            continue;
+        const signature = JSON.stringify([group.active, group.limit, group.remaining, group.observedAt, group.source]);
+        const prior = groups.get(group.id);
+        groups.set(group.id, { signature, conflict: !!prior && (prior.conflict || prior.signature !== signature) });
+    }
+    for (const device of devices) {
+        const reasons = [], capabilities = device.capabilities, account = device.account, route = device.route;
+        if (!task.allowedDevices.includes(device.id))
+            reasons.push('device_not_allowed');
+        if (!fresh(device) || device.online !== true)
+            reasons.push('device_unknown_stale_or_offline');
+        if (!Array.isArray(capabilities) || task.capabilities.some(value => !capabilities.includes(value)))
+            reasons.push('capability_unverified');
+        if (!fresh(device.load) || !count(device.load.active) || device.load.active < 0 || !count(device.load.limit) || device.load.limit <= device.load.active)
+            reasons.push('load_unknown_stale_or_full');
+        if (!fresh(account) || !text(account.id) || !count(account.active) || account.active < 0 || !count(account.limit) || account.limit <= account.active || !finite(account.remaining) || account.remaining <= 0 || groups.get(account.id)?.conflict)
+            reasons.push('shared_account_capacity_unverified_or_full');
+        if (!fresh(route) || route.billing !== 'subscription' || !Array.isArray(route.models) || !route.models.length || route.models.some(model => !task.authorizedModels.includes(model)) || route.fallbackVerified !== true)
+            reasons.push('model_or_fallback_unauthorized_or_unknown');
+        if (reasons.length) {
+            rejected.push({ device: device.id, reasons });
+            const knownRefusal = (fresh(device.load) && count(device.load.active) && count(device.load.limit) && device.load.active >= device.load.limit)
+                || (fresh(account) && ((finite(account.remaining) && account.remaining <= 0) || (count(account.active) && count(account.limit) && account.active >= account.limit)))
+                || (fresh(route) && ((route.billing && route.billing !== 'subscription') || (Array.isArray(route.models) && route.models.some(model => !task.authorizedModels.includes(model)))));
+            if (!knownRefusal && !reasons.some(reason => ['device_not_allowed', 'device_unknown_stale_or_offline', 'capability_unverified'].includes(reason))) {
+                conditional.push({ device: device.id, requiresAdmission: true, blockingEvidence: reasons,
+                    knownActive: fresh(device.load) && count(device.load.active) ? device.load.active : null });
+            }
+        }
+        else {
+            // Every reason above was cleared, so the guards proved this sample; the
+            // assertion only names what the cleared evidence established.
+            const sample = device;
+            candidates.push({ device: sample.id, accountGroup: sample.account.id, availableDeviceSlots: sample.load.limit - sample.load.active,
+                sharedAccountSlots: sample.account.limit - sample.account.active, observedAt: Math.min(sample.observedAt, sample.load.observedAt, sample.account.observedAt, sample.route.observedAt), models: sample.route.models });
+        }
+    }
+    candidates.sort((a, b) => b.availableDeviceSlots - a.availableDeviceSlots || b.observedAt - a.observedAt || a.device.localeCompare(b.device));
+    conditional.sort((a, b) => (a.knownActive ?? Infinity) - (b.knownActive ?? Infinity) || a.device.localeCompare(b.device));
+    return { candidates, conditional, rejected, advisoryOnly: true, sharedCapacity: 'Candidates sharing accountGroup are alternatives, not independent capacity; native admission remains authoritative.' };
 }
-
 /**
  * Coordination only: never prompts, cancels, retries, or creates an executor.
  * Atomic mkdir serializes processes; a crash leaves a fail-closed lock that must
  * be cleared by an operator ONLY after verifying the former owner has stopped.
  * Bound write claims release only through a host-injected teardown/fence.
  */
-export async function createCoordination({statePath, artifactRoots = [], deviceProvider = async () => [], remote,
-  now = Date.now, maxAgeMs = 30000, fenceExecution, artifactVerifier} = {}) {
-  if (!isAbsolute(statePath || '')) throw new Error('Absolute coordination statePath is required');
-  const roots = await Promise.all(artifactRoots.map(async input => {
-    const configured = boundedPath(input), path = await realpath(configured), identity = await lstat(path);
-    if (!identity.isDirectory()) throw new Error('Artifact verification root must be a directory');
-    return {configured, path, dev: identity.dev, ino: identity.ino};
-  }));
-  /**
- * Re-resolve the path that an open handle still points at.
- *
- * Linux exposes it through /proc/self/fd; other platforms have no equivalent,
- * so there the same identity check is answered by comparing the handle's
- * inode/device with the current lstat() of the path. Either way the caller
- * learns whether the opened file is still the file that now sits at `path`.
- * @param handle - the open FileHandle.
- * @param path - the canonical path the handle was opened from.
- * @returns true when the handle and the path still identify one file.
- */
-async function handleStillResolvesTo(handle, path) {
-  if (process.platform === 'linux') {
-    try {
-      return (await realpath(`/proc/self/fd/${handle.fd}`)) === path;
-    } catch {
-      return false;
-    }
-  }
-  try {
-    const [opened, current] = [await handle.stat(), await lstat(path)];
-    return opened.ino === current.ino && opened.dev === current.dev;
-  } catch {
-    return false;
-  }
-}
-
-async function verifyRoots() {
-    return Promise.all(roots.map(async root => {
-      const current = await realpath(root.configured), identity = await lstat(current);
-      if (current !== root.path || identity.dev !== root.dev || identity.ino !== root.ino || !identity.isDirectory()) throw new Error('Artifact verification root identity changed');
-      return root.path;
+export async function createCoordination({ statePath, artifactRoots = [], deviceProvider = async () => [], remote, now = Date.now, maxAgeMs = 30000, fenceExecution, artifactVerifier } = {}) {
+    const storePath = statePath ?? '';
+    if (!isAbsolute(storePath))
+        throw new Error('Absolute coordination statePath is required');
+    const roots = await Promise.all(artifactRoots.map(async (input) => {
+        const configured = boundedPath(input), path = await realpath(configured), identity = await lstat(path);
+        if (!identity.isDirectory())
+            throw new Error('Artifact verification root must be a directory');
+        return { configured, path, dev: identity.dev, ino: identity.ino };
     }));
-  }
-  await mkdir(dirname(statePath), {recursive: true, mode: 0o700});
-  const lockPath = `${statePath}.lock`;
-  let queue = Promise.resolve(), closed = false;
-  async function loadState() {
-    let state;
-    try { state = JSON.parse(await readFile(statePath, 'utf8')); }
-    catch (error) { if (error.code !== 'ENOENT') throw error; state = {version: 1, tasks: []}; }
-    if (state.version !== 1 || !Array.isArray(state.tasks) || state.tasks.some(task => !states.includes(task.state))) throw new Error('Invalid coordination state; refusing reset');
-    return state;
-  }
-  async function transaction(operation) {
-    if (closed) throw new Error('Coordination is closed');
-    try { await mkdir(lockPath, {mode: 0o700}); }
-    catch (error) { if (error.code === 'EEXIST') throw new Error('Coordination is exclusively locked; verify old owner stopped before operator recovery'); throw error; }
-    let temp;
-    try {
-      const owner = await open(`${lockPath}/owner.json`, 'wx', 0o600);
-      try { await owner.writeFile(JSON.stringify({pid: process.pid, startedAt: now()})); await owner.sync(); } finally { await owner.close(); }
-      const state = await loadState();
-      const previous = JSON.stringify(state);
-      const result = await operation(state);
-      if (JSON.stringify(state) === previous) return clone(result);
-      temp = `${statePath}.${randomUUID()}.tmp`;
-      const handle = await open(temp, 'wx', 0o600);
-      try { await handle.writeFile(JSON.stringify(state) + '\n'); await handle.sync(); } finally { await handle.close(); }
-      await rename(temp, statePath); temp = undefined;
-      const dir = await open(dirname(statePath), 'r'); try { await dir.sync(); } finally { await dir.close(); }
-      return clone(result);
-    } finally {
-      if (temp) await unlink(temp).catch(() => {});
-      await unlink(`${lockPath}/owner.json`).catch(error => { if (error.code !== 'ENOENT') throw error; });
-      await rmdir(lockPath);
-    }
-  }
-  const run = operation => { const next = queue.then(() => transaction(operation)); queue = next.catch(() => {}); return next; };
-  const get = (state, id) => { const task = state.tasks.find(row => row.id === id); if (!task) throw new Error('Unknown coordination task'); return task; };
-  const ready = state => {
-    const downstream = id => {
-      const seen = new Set();
-      const visit = key => { for (const row of state.tasks) if (row.state !== 'accepted' && row.dependencies.includes(key) && !seen.has(row.id)) { seen.add(row.id); visit(row.id); } };
-      visit(id); return seen.size;
-    };
-    return state.tasks.filter(task => task.state === 'pending' && task.dependencies.every(id => get(state, id).state === 'accepted'))
-      .map(task => ({...task, downstream: downstream(task.id)})).sort((a, b) => b.priority - a.priority || b.downstream - a.downstream || a.createdAt - b.createdAt || a.id.localeCompare(b.id));
-  };
-  const mutable = task => { if (task.writeRelease) throw new Error('Released execution is permanently retired'); };
-  async function authorizationFor(execution) {
-    let authorization = {status: 'unknown', reason: 'Original session model and fallback not verified'};
-    if (remote?.status && execution?.device && execution?.sessionId) {
-      try {
-        const observed = await remote.status(execution.device, execution.sessionId);
-        if (observed?.session?.sessionId === execution.sessionId && observed.observation?.stale !== true
-          && observed.observation?.unknown !== true && observed.observation?.status !== 'unknown') {
-          const projections = observed.session.projections, next = projections?.values?.modelSelection?.next;
-          const model = projections?.kind === 'sequenced' && Number.isSafeInteger(projections.asOfSeq) && projections.asOfSeq >= 0
-            && next && text(next.provider) && text(next.model) ? `${next.provider}/${next.model}` : undefined;
-          if (typeof model === 'string') authorization = {status: 'model_observed_fallback_unknown', model, source: 'original-session-projections', observedAt: now()};
+    /**
+   * Re-resolve the path that an open handle still points at.
+   *
+   * Linux exposes it through /proc/self/fd; other platforms have no equivalent,
+   * so there the same identity check is answered by comparing the handle's
+   * inode/device with the current lstat() of the path. Either way the caller
+   * learns whether the opened file is still the file that now sits at `path`.
+   * @param handle - the open FileHandle.
+   * @param path - the canonical path the handle was opened from.
+   * @returns true when the handle and the path still identify one file.
+   */
+    async function handleStillResolvesTo(handle, path) {
+        if (process.platform === 'linux') {
+            try {
+                return (await realpath(`/proc/self/fd/${handle.fd}`)) === path;
+            }
+            catch {
+                return false;
+            }
         }
-      } catch { /* Missing evidence stays unknown. */ }
+        try {
+            const [opened, current] = [await handle.stat(), await lstat(path)];
+            return opened.ino === current.ino && opened.dev === current.dev;
+        }
+        catch {
+            return false;
+        }
     }
-    return authorization;
-  }
-  async function applyOperation(state, operation) {
-    if (operation.action === 'register') {
-      const spec = validateTask(operation.spec);
-      for (const scope of spec.writeScopes) scope.path = await canonicalScopePath(scope.path);
-      const prior = state.tasks.find(task => task.id === spec.id);
-      if (prior) { mutable(prior); if (JSON.stringify(prior.spec) !== JSON.stringify(spec)) throw new Error('Task ID belongs to different immutable requirements'); return prior; }
-      if (spec.dependencies.includes(spec.id) || spec.dependencies.some(id => !state.tasks.some(task => task.id === id))) throw new Error('Dependencies must already exist and cannot reference self');
-      const task = {...spec, spec, state: 'pending', createdAt: now(), checkpoints: []}; state.tasks.push(task); return task;
+    async function verifyRoots() {
+        return Promise.all(roots.map(async (root) => {
+            const current = await realpath(root.configured), identity = await lstat(current);
+            if (current !== root.path || identity.dev !== root.dev || identity.ino !== root.ino || !identity.isDirectory())
+                throw new Error('Artifact verification root identity changed');
+            return root.path;
+        }));
     }
-    const task = get(state, operation.id); mutable(task);
-    const scopeOccupied = () => state.tasks.some(other => other.id !== task.id && (other.execution || other.writeReservation) && !other.writeRelease
-      && other.writeScopes.some(a => task.writeScopes.some(b => overlap(a, b))));
-    if (operation.action === 'reserveWrites') {
-      if (task.writeReservation) return task;
-      if (task.execution || !ready(state).some(row => row.id === task.id)) throw new Error('Write reservation requires a ready unbound task');
-      if (scopeOccupied()) throw new Error('Persistent exclusive write scope is occupied');
-      task.writeReservation = {id: randomUUID(), reservedAt: now()}; return task;
+    await mkdir(dirname(storePath), { recursive: true, mode: 0o700 });
+    const lockPath = `${storePath}.lock`;
+    let queue = Promise.resolve(), closed = false;
+    async function loadState() {
+        // The persisted document is named by `PersistedState` and re-validated field
+        // by field on the next line; the parse itself stays unchecked.
+        let state;
+        try {
+            state = JSON.parse(await readFile(storePath, 'utf8'));
+        }
+        catch (error) {
+            if (error.code !== 'ENOENT')
+                throw error;
+            state = { version: 1, tasks: [] };
+        }
+        if (state.version !== 1 || !Array.isArray(state.tasks) || state.tasks.some(task => !states.includes(task.state)))
+            throw new Error('Invalid coordination state; refusing reset');
+        return state;
     }
-    if (operation.action === 'bind') {
-      const {authorization} = operation, supplied = operation.execution;
-      if (!text(supplied?.device) || !text(supplied.sessionId) || !text(supplied.requestId) || !text(supplied.executionId)) throw new Error('Existing execution requires device, sessionId, stable requestId and executionId');
-      const execution = {device: supplied.device, sessionId: supplied.sessionId, requestId: supplied.requestId, executionId: supplied.executionId,
-        ...(supplied.source ? {source: clone(supplied.source)} : {})};
-      if (state.tasks.some(other => other.writeRelease && other.execution.device === execution.device && other.execution.sessionId === execution.sessionId
-        && (other.execution.requestId === execution.requestId || other.execution.executionId === execution.executionId))) throw new Error('Released execution is permanently retired');
-      if (task.execution) {
-        if (JSON.stringify(task.execution) === JSON.stringify(execution)) return task;
-        throw new Error('Execution already bound; write takeover and duplicate execution are forbidden. Query original session or use an isolated task scope.');
-      }
-      if (!ready(state).some(row => row.id === task.id) || !task.allowedDevices.includes(execution.device)) throw new Error('Task is not ready or device not allowed');
-      if (scopeOccupied()) throw new Error('Persistent exclusive write scope is occupied (including unknown or accepted executions)');
-      if (task.authorizedModels.length && (!authorization.model || !task.authorizedModels.includes(authorization.model))) throw new Error('Original session model is unknown or outside authorizedModels');
-      task.execution = clone(execution); task.authorization = authorization; task.state = 'unknown'; task.boundAt = now(); return task;
+    async function transaction(operation) {
+        if (closed)
+            throw new Error('Coordination is closed');
+        try {
+            await mkdir(lockPath, { mode: 0o700 });
+        }
+        catch (error) {
+            if (error.code === 'EEXIST')
+                throw new Error('Coordination is exclusively locked; verify old owner stopped before operator recovery');
+            throw error;
+        }
+        let temp;
+        try {
+            const owner = await open(`${lockPath}/owner.json`, 'wx', 0o600);
+            try {
+                await owner.writeFile(JSON.stringify({ pid: process.pid, startedAt: now() }));
+                await owner.sync();
+            }
+            finally {
+                await owner.close();
+            }
+            const state = await loadState();
+            const previous = JSON.stringify(state);
+            const result = await operation(state);
+            if (JSON.stringify(state) === previous)
+                return clone(result);
+            temp = `${storePath}.${randomUUID()}.tmp`;
+            const handle = await open(temp, 'wx', 0o600);
+            try {
+                await handle.writeFile(JSON.stringify(state) + '\n');
+                await handle.sync();
+            }
+            finally {
+                await handle.close();
+            }
+            await rename(temp, storePath);
+            temp = undefined;
+            const dir = await open(dirname(storePath), 'r');
+            try {
+                await dir.sync();
+            }
+            finally {
+                await dir.close();
+            }
+            return clone(result);
+        }
+        finally {
+            if (temp)
+                await unlink(temp).catch(() => { });
+            await unlink(`${lockPath}/owner.json`).catch(error => { if (error.code !== 'ENOENT')
+                throw error; });
+            await rmdir(lockPath);
+        }
     }
-    if (operation.action === 'checkpoint') {
-      const checkpoint = operation.checkpoint;
-      if (!task.execution || task.state === 'accepted') throw new Error('Checkpoint requires a bound unaccepted execution');
-      if (!Number.isInteger(checkpoint?.cursor) || checkpoint.cursor < 0 || checkpoint.cursor < (task.cursor ?? -1) || !text(checkpoint.summary) || !ids(checkpoint.artifacts)) throw new Error('Checkpoint requires monotonic cursor, summary and artifact references');
-      task.cursor = checkpoint.cursor; task.checkpoints.push({...clone(checkpoint), recordedAt: now()}); return task;
+    const run = (operation) => {
+        const next = queue.then(() => transaction(operation));
+        queue = next.catch(() => { });
+        return next;
+    };
+    const get = (state, id) => { const task = state.tasks.find(row => row.id === id); if (!task)
+        throw new Error('Unknown coordination task'); return task; };
+    const ready = (state) => {
+        const downstream = (id) => {
+            const seen = new Set();
+            const visit = (key) => { for (const row of state.tasks)
+                if (row.state !== 'accepted' && row.dependencies.includes(key) && !seen.has(row.id)) {
+                    seen.add(row.id);
+                    visit(row.id);
+                } };
+            visit(id);
+            return seen.size;
+        };
+        return state.tasks.filter(task => task.state === 'pending' && task.dependencies.every(id => get(state, id).state === 'accepted'))
+            .map(task => ({ ...task, downstream: downstream(task.id) })).sort((a, b) => b.priority - a.priority || b.downstream - a.downstream || a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+    };
+    const mutable = (task) => { if (task.writeRelease)
+        throw new Error('Released execution is permanently retired'); };
+    async function authorizationFor(execution) {
+        let authorization = { status: 'unknown', reason: 'Original session model and fallback not verified' };
+        if (remote?.status && execution?.device && execution?.sessionId) {
+            try {
+                const observed = await remote.status(execution.device, execution.sessionId);
+                if (observed?.session?.sessionId === execution.sessionId && observed.observation?.stale !== true
+                    && observed.observation?.unknown !== true && observed.observation?.status !== 'unknown') {
+                    const projections = observed.session.projections, next = projections?.values?.modelSelection?.next;
+                    const model = projections?.kind === 'sequenced' && finite(projections.asOfSeq) && projections.asOfSeq >= 0
+                        && next && text(next.provider) && text(next.model) ? `${next.provider}/${next.model}` : undefined;
+                    if (typeof model === 'string')
+                        authorization = { status: 'model_observed_fallback_unknown', model, source: 'original-session-projections', observedAt: now() };
+                }
+            }
+            catch { /* Missing evidence stays unknown. */ }
+        }
+        return authorization;
     }
-    throw new Error('Unsupported batch operation');
-  }
-  async function observeOriginal(baseline) {
-    if (!baseline.execution) throw new Error('No bound original execution');
-    if (baseline.writeRelease || baseline.state === 'accepted') return clone(baseline);
-      const execution = baseline.execution;
-      let status, record, outcome, observationError;
-      try {
-        if (!remote?.status || !remote?.tasks) throw new Error('Original session observation adapter unavailable');
-        // Read-only existing bridge recovery happens outside the cross-process lock.
-        status = await (remote.observe || remote.status).call(remote, execution.device, execution.sessionId);
-        const records = await remote.tasks(execution.device);
-        record = records.find(row => row.deviceId === execution.device && row.sessionId === execution.sessionId && row.requestId === execution.requestId);
-        outcome = record?.executions?.find(row => row.id === execution.executionId);
-        if (status?.session?.sessionId !== execution.sessionId || status.observation?.stale === true || status.observation?.unknown === true || status.observation?.status === 'unknown' || !record || record.observationError) throw new Error('Original session/request cannot be verified');
-      } catch (error) { observationError = String(error.message).slice(0, 500); }
-    const native = execution.source?.kind === 'native-subagent', liveState = status?.state ?? status?.session?.state;
-    if (status?.state && status?.session?.state && JSON.stringify(status.state) !== JSON.stringify(status.session.state)) observationError = 'Conflicting native state envelopes';
-    let quiescent = status?.session?.running === false;
-    if (native || liveState !== undefined) {
-      const validState = liveState && typeof liveState.active === 'boolean' && liveState.running === false
-        && Number.isSafeInteger(liveState.cursor) && liveState.cursor >= 0
-        && Array.isArray(liveState.pendingInput) && liveState.pendingInput.length === 0;
-      const terminal = outcome?.endedAt && ['succeeded', 'failed', 'cancelled'].includes(outcome.result);
-      const exactCut = !native || (Number.isSafeInteger(outcome?.endSeq) && outcome.endSeq <= liveState?.cursor);
-      // A cold session has no readable Agent queue. It is idle only under the
-      // explicit policy: no live Agent, no pending input and exact terminal proof.
-      const cold = validState && liveState.active === false && liveState.queue === null && terminal && exactCut;
-      const live = validState && liveState.active === true && Array.isArray(liveState.queue) && liveState.queue.length === 0 && exactCut;
-      quiescent = quiescent && !!(cold || live);
+    async function applyOperation(state, operation) {
+        if (operation.action === 'register') {
+            const spec = validateTask(operation.spec);
+            for (const scope of spec.writeScopes)
+                scope.path = await canonicalScopePath(scope.path);
+            const prior = state.tasks.find(task => task.id === spec.id);
+            if (prior) {
+                mutable(prior);
+                if (JSON.stringify(prior.spec) !== JSON.stringify(spec))
+                    throw new Error('Task ID belongs to different immutable requirements');
+                return prior;
+            }
+            if (spec.dependencies.includes(spec.id) || spec.dependencies.some(id => !state.tasks.some(task => task.id === id)))
+                throw new Error('Dependencies must already exist and cannot reference self');
+            const task = { ...spec, spec, state: 'pending', createdAt: now(), checkpoints: [] };
+            state.tasks.push(task);
+            return task;
+        }
+        const task = get(state, operation.id);
+        mutable(task);
+        const scopeOccupied = () => state.tasks.some(other => other.id !== task.id && (other.execution || other.writeReservation) && !other.writeRelease
+            && other.writeScopes.some(a => task.writeScopes.some(b => overlap(a, b))));
+        if (operation.action === 'reserveWrites') {
+            if (task.writeReservation)
+                return task;
+            if (task.execution || !ready(state).some(row => row.id === task.id))
+                throw new Error('Write reservation requires a ready unbound task');
+            if (scopeOccupied())
+                throw new Error('Persistent exclusive write scope is occupied');
+            task.writeReservation = { id: randomUUID(), reservedAt: now() };
+            return task;
+        }
+        if (operation.action === 'bind') {
+            const { authorization } = operation, supplied = operation.execution;
+            if (!text(supplied?.device) || !text(supplied.sessionId) || !text(supplied.requestId) || !text(supplied.executionId))
+                throw new Error('Existing execution requires device, sessionId, stable requestId and executionId');
+            const execution = { device: supplied.device, sessionId: supplied.sessionId, requestId: supplied.requestId, executionId: supplied.executionId,
+                ...(supplied.source ? { source: clone(supplied.source) } : {}) };
+            if (state.tasks.some(other => other.writeRelease && other.execution?.device === execution.device && other.execution?.sessionId === execution.sessionId
+                && (other.execution?.requestId === execution.requestId || other.execution?.executionId === execution.executionId)))
+                throw new Error('Released execution is permanently retired');
+            if (task.execution) {
+                if (JSON.stringify(task.execution) === JSON.stringify(execution))
+                    return task;
+                throw new Error('Execution already bound; write takeover and duplicate execution are forbidden. Query original session or use an isolated task scope.');
+            }
+            if (!ready(state).some(row => row.id === task.id) || !task.allowedDevices.includes(execution.device))
+                throw new Error('Task is not ready or device not allowed');
+            if (scopeOccupied())
+                throw new Error('Persistent exclusive write scope is occupied (including unknown or accepted executions)');
+            if (task.authorizedModels.length && (!authorization?.model || !task.authorizedModels.includes(authorization.model)))
+                throw new Error('Original session model is unknown or outside authorizedModels');
+            task.execution = clone(execution);
+            task.authorization = authorization;
+            task.state = 'unknown';
+            task.boundAt = now();
+            return task;
+        }
+        if (operation.action === 'checkpoint') {
+            const checkpoint = operation.checkpoint;
+            if (!task.execution || task.state === 'accepted')
+                throw new Error('Checkpoint requires a bound unaccepted execution');
+            if (!Number.isInteger(checkpoint?.cursor) || checkpoint.cursor < 0 || checkpoint.cursor < (task.cursor ?? -1) || !text(checkpoint.summary) || !ids(checkpoint.artifacts))
+                throw new Error('Checkpoint requires monotonic cursor, summary and artifact references');
+            task.cursor = checkpoint.cursor;
+            task.checkpoints.push({ ...clone(checkpoint), recordedAt: now() });
+            return task;
+        }
+        throw new Error('Unsupported batch operation');
     }
-    const task = clone(baseline);
+    async function observeOriginal(baseline) {
+        if (!baseline.execution)
+            throw new Error('No bound original execution');
+        if (baseline.writeRelease || baseline.state === 'accepted')
+            return clone(baseline);
+        const execution = baseline.execution;
+        let status, record, outcome;
+        let observationError;
+        try {
+            if (!remote?.status || !remote?.tasks)
+                throw new Error('Original session observation adapter unavailable');
+            // Read-only existing bridge recovery happens outside the cross-process lock.
+            status = await (remote.observe || remote.status).call(remote, execution.device, execution.sessionId);
+            const records = await remote.tasks(execution.device);
+            record = records.find(row => row.deviceId === execution.device && row.sessionId === execution.sessionId && row.requestId === execution.requestId);
+            outcome = record?.executions?.find(row => row.id === execution.executionId);
+            if (status?.session?.sessionId !== execution.sessionId || status.observation?.stale === true || status.observation?.unknown === true || status.observation?.status === 'unknown' || !record || record.observationError)
+                throw new Error('Original session/request cannot be verified');
+        }
+        catch (error) {
+            observationError = String(error.message).slice(0, 500);
+        }
+        const native = execution.source?.kind === 'native-subagent', liveState = status?.state ?? status?.session?.state;
+        if (status?.state && status?.session?.state && JSON.stringify(status.state) !== JSON.stringify(status.session.state))
+            observationError = 'Conflicting native state envelopes';
+        let quiescent = status?.session?.running === false;
+        if (native || liveState !== undefined) {
+            const validState = liveState && typeof liveState.active === 'boolean' && liveState.running === false
+                && seq(liveState.cursor) && liveState.cursor >= 0
+                && emptyArray(liveState.pendingInput);
+            const terminal = outcome?.endedAt && oneOf(outcome.result, terminalResults);
+            // Both sequence numbers have to be present for the cut; a missing pair never cuts.
+            const endSeq = outcome?.endSeq, cursor = liveState?.cursor;
+            const exactCut = !native || (seq(endSeq) && finite(cursor) && endSeq <= cursor);
+            // A cold session has no readable Agent queue. It is idle only under the
+            // explicit policy: no live Agent, no pending input and exact terminal proof.
+            const cold = validState && liveState?.active === false && liveState?.queue === null && terminal && exactCut;
+            const live = validState && liveState?.active === true && emptyArray(liveState?.queue) && exactCut;
+            quiescent = quiescent && !!(cold || live);
+        }
+        const task = clone(baseline);
         const previous = JSON.stringify(task);
         task.state = 'unknown';
-        if (observationError) task.observationError = observationError;
+        if (observationError)
+            task.observationError = observationError;
         else {
-          const running = status.session.running;
-          if (outcome?.endedAt && outcome.result === 'succeeded' && quiescent) task.state = 'awaiting_acceptance';
-          else if (outcome?.endedAt && ['failed', 'cancelled'].includes(outcome.result) && quiescent) task.state = 'failed';
-          else if (record.delivery === 'accepted' && running === true) task.state = 'running';
-          if (Number.isInteger(record.waitCursor)) task.cursor = Math.max(task.cursor ?? -1, record.waitCursor);
-          task.observation = {state: task.state, delivery: record.delivery, sessionRunning: running, quiescent, result: outcome?.result};
-          delete task.observationError;
+            const running = status?.session?.running;
+            if (outcome?.endedAt && oneOf(outcome.result, ['succeeded']) && quiescent)
+                task.state = 'awaiting_acceptance';
+            else if (outcome?.endedAt && oneOf(outcome.result, ['failed', 'cancelled']) && quiescent)
+                task.state = 'failed';
+            else if (record?.delivery === 'accepted' && running === true)
+                task.state = 'running';
+            const waitCursor = record?.waitCursor;
+            if (count(waitCursor))
+                task.cursor = Math.max(task.cursor ?? -1, waitCursor);
+            task.observation = { state: task.state, delivery: record?.delivery, sessionRunning: running, quiescent, result: outcome?.result };
+            delete task.observationError;
         }
         // Preserve the last *changed* observation time; identical polls need no state publication.
-        if (JSON.stringify(task) !== previous) { task.observedAt = now(); task.lastChangedAt = task.observedAt; }
-    return task;
-  }
-  const publishObservation = (baseline, observed) => run(state => {
-    const task = get(state, baseline.id);
-    if (JSON.stringify(task) !== JSON.stringify(baseline)) throw new Error('Coordination changed during observation; reconcile again without replaying execution');
-    Object.assign(task, observed);
-    if (!observed.observationError) delete task.observationError;
-    return task;
-  });
-  const api = {
-    snapshot: async () => {
-      if (closed) throw new Error('Coordination is closed');
-      await queue;
-      const state = await loadState();
-      return clone({version: state.version, tasks: state.tasks, ready: ready(state), observationFreshness: 'historical; reconcile for a fresh sample', writeClaims: state.tasks.filter(task => (task.execution || task.writeReservation) && !task.writeRelease && task.writeScopes.length).map(task => ({taskId: task.id, scopes: task.writeScopes, state: task.state})), autoExecution: false});
-    },
-    batch: async operations => {
-      if (!Array.isArray(operations) || !operations.length || operations.length > 1000) throw new Error('Batch requires 1..1000 explicit operations');
-      // Freeze input before any asynchronous observation. Caller cannot alter validated identities.
-      const prepared = clone(operations);
-      for (const operation of prepared) {
-        if (!['register', 'reserveWrites', 'bind', 'checkpoint'].includes(operation?.action)) throw new Error('Unsupported batch operation');
-        if (operation.action === 'bind') operation.authorization = await authorizationFor(operation.execution);
-      }
-      return run(async state => {
-        const results = [];
-        for (const operation of prepared) results.push(clone(await applyOperation(state, operation)));
-        return results;
-      });
-    },
-    reserveWrites: async id => (await api.batch([{action: 'reserveWrites', id}]))[0],
-    reserveMany: taskIds => api.batch(taskIds.map(id => ({action: 'reserveWrites', id}))),
-    register: async spec => (await api.batch([{action: 'register', spec}]))[0],
-    registerMany: specs => api.batch(specs.map(spec => ({action: 'register', spec}))),
-    bind: async (id, execution) => (await api.batch([{action: 'bind', id, execution}]))[0],
-    bindMany: entries => api.batch(entries.map(entry => ({action: 'bind', id: entry.id, execution: entry.execution}))),
-    checkpoint: async (id, checkpoint) => (await api.batch([{action: 'checkpoint', id, checkpoint}]))[0],
-    checkpointMany: entries => api.batch(entries.map(entry => ({action: 'checkpoint', id: entry.id, checkpoint: entry.checkpoint}))),
-    recommend: async id => {
-      const task = get(await api.snapshot(), id);
-      return recommendDevices(task, await deviceProvider(), {now: now(), maxAgeMs});
-    },
-    reconcile: async id => {
-      const baseline = get(await api.snapshot(), id);
-      if (baseline.writeRelease || baseline.state === 'accepted') return baseline;
-      const observed = await observeOriginal(baseline), sampledAt = now();
-      const saved = await publishObservation(baseline, observed);
-      return {...saved, observedAt: sampledAt, sampledAt};
-    },
-    reviewArtifacts: (id, review) => run(state => {
-      const task = get(state, id); mutable(task);
-      if (task.state !== 'awaiting_acceptance') throw new Error('Artifacts must await acceptance before review');
-      if (!text(review?.reviewerSessionId) || review.reviewerSessionId === task.execution.sessionId || !text(review.evidence)) throw new Error('Review requires an independent supervisor session and concrete review evidence');
-      if (!Array.isArray(review.artifacts) || review.artifacts.length !== task.artifacts.length) throw new Error('Review must cover every registered artifact');
-      const artifacts = task.artifacts.map(artifact => {
-        const checked = review.artifacts.find(row => row.path === artifact.path);
-        if (!checked || !/^[a-f0-9]{64}$/.test(checked.sha256 || '') || (artifact.sha256 && checked.sha256 !== artifact.sha256)) throw new Error('Reviewed digest must match immutable registered paths and any predeclared digest');
-        return {path: artifact.path, sha256: checked.sha256};
-      });
-      task.artifactReview = {artifacts, evidence: review.evidence, reviewerSessionId: review.reviewerSessionId, reviewedAt: now()};
-      return task;
-    }),
-    accept: async id => {
-      // Recheck the original session immediately before reading artifacts, outside the lock.
-      const original = get(await api.snapshot(), id);
-      const baseline = await observeOriginal(original);
-      if (baseline.state === 'accepted') return baseline;
-      if (baseline.state !== 'awaiting_acceptance') {
-        await publishObservation(original, baseline);
-        throw new Error('Original execution must settle and session must be idle before artifact acceptance');
-      }
-      const expected = baseline.artifacts.map(declared => {
-        const artifact = declared.sha256 ? declared : baseline.artifactReview?.artifacts.find(row => row.path === declared.path);
-        if (!artifact?.sha256) throw new Error('Artifact criterion requires independent review and a locked expected digest before actual file acceptance');
-        return {path: artifact.path, sha256: artifact.sha256};
-      });
-      const receipt = artifactVerifier ? await artifactVerifier(clone({taskId: id, execution: baseline.execution, artifacts: expected})) : null;
-      return run(async state => {
-      const task = get(state, id);
-      if (JSON.stringify(task) !== JSON.stringify(original)) throw new Error('Coordination changed before acceptance; review the original execution again');
-      Object.assign(task, baseline);
-      delete task.observationError;
-      const checks = [];
-      if (receipt != null) {
-        if (receipt.method !== 'trusted-remote-sha256' || !text(receipt.evidence) || JSON.stringify(receipt.execution) !== JSON.stringify(task.execution)
-          || !Array.isArray(receipt.checks) || receipt.checks.length !== expected.length
-          || expected.some(artifact => !receipt.checks.some(check => check.path === artifact.path && check.sha256 === artifact.sha256 && Number.isSafeInteger(check.size) && check.size >= 0 && check.size <= 64 * 1024 * 1024))) throw new Error('Invalid trusted artifact verifier receipt');
-        task.state = 'accepted'; task.acceptance = {verifiedAt: now(), ...clone(receipt)}; return task;
-      }
-      for (const declared of task.artifacts) {
-        const artifact = declared.sha256 ? declared : task.artifactReview?.artifacts.find(row => row.path === declared.path);
-        if (!artifact?.sha256) throw new Error('Artifact criterion requires independent review and a locked expected digest before actual file acceptance');
-        const path = await realpath(artifact.path);
-        const allowed = await verifyRoots();
-        if (!allowed.some(root => path === root || (!relative(root, path).startsWith('..') && !isAbsolute(relative(root, path))))) throw new Error('Artifact is outside trusted local verification roots; remote artifacts need a verifier adapter');
-        const identity = await lstat(path);
-        const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
-        try {
-          const before = await handle.stat();
-          if (!(await handleStillResolvesTo(handle, path)) || before.ino !== identity.ino || before.dev !== identity.dev) throw new Error('Artifact identity changed during open');
-          if (!before.isFile() || before.size > 64 * 1024 * 1024) throw new Error('Artifact must be a regular file of at most 64 MiB');
-          const sha256 = digest(await handle.readFile()), after = await handle.stat();
-          if (!(await handleStillResolvesTo(handle, path)) || before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs || sha256 !== artifact.sha256) throw new Error('Artifact changed or failed declared SHA-256 acceptance');
-          await verifyRoots();
-          checks.push({path, sha256, size: after.size});
-        } finally { await handle.close(); }
-      }
-      task.state = 'accepted'; task.acceptance = {verifiedAt: now(), method: 'actual-file-sha256', checks}; return task;
-      });
-    },
-    releaseWrites: async id => {
-      const baseline = get(await api.snapshot(), id);
-      if (baseline.writeRelease) return baseline;
-      if (!baseline.execution || !['accepted', 'failed'].includes(baseline.state)) throw new Error('Write release requires a terminal accepted or failed execution; unknown retains claims');
-      if (typeof fenceExecution !== 'function') throw new Error('Trusted execution fence adapter unavailable');
-      const receipt = await fenceExecution(clone({taskId: id, execution: baseline.execution, writeScopes: baseline.writeScopes}));
-      if (!receipt || !['native-drain', 'os-fence'].includes(receipt.method) || !text(receipt.evidence)
-        || !Number.isFinite(receipt.fencedAt) || receipt.fencedAt > now() || receipt.fencedAt < baseline.boundAt
-        || JSON.stringify(receipt.execution) !== JSON.stringify(baseline.execution)) throw new Error('Trusted execution fence receipt required');
-      return run(state => {
-        const task = get(state, id);
-        if (JSON.stringify(task) !== JSON.stringify(baseline)) throw new Error('Coordination changed during fencing; retry release against current execution');
-        task.writeRelease = {...clone(receipt), executionKey: executionKey(task.execution), releasedAt: now()}; return task;
-      });
-    },
-    async close() { await queue; closed = true; },
-  };
-  await run(state => { for (const task of state.tasks) if (task.state === 'running') { task.state = 'unknown'; task.observationError = 'Coordinator restarted; reconcile original execution before trusting liveness'; } return null; });
-  return api;
+        if (JSON.stringify(task) !== previous) {
+            task.observedAt = now();
+            task.lastChangedAt = task.observedAt;
+        }
+        return task;
+    }
+    const publishObservation = (baseline, observed) => run(state => {
+        const task = get(state, baseline.id);
+        if (JSON.stringify(task) !== JSON.stringify(baseline))
+            throw new Error('Coordination changed during observation; reconcile again without replaying execution');
+        Object.assign(task, observed);
+        if (!observed.observationError)
+            delete task.observationError;
+        return task;
+    });
+    const api = {
+        snapshot: async () => {
+            if (closed)
+                throw new Error('Coordination is closed');
+            await queue;
+            const state = await loadState();
+            return clone({ version: state.version, tasks: state.tasks, ready: ready(state), observationFreshness: 'historical; reconcile for a fresh sample', writeClaims: state.tasks.filter(task => (task.execution || task.writeReservation) && !task.writeRelease && task.writeScopes.length).map(task => ({ taskId: task.id, scopes: task.writeScopes, state: task.state })), autoExecution: false });
+        },
+        batch: async (operations) => {
+            if (!Array.isArray(operations) || !operations.length || operations.length > 1000)
+                throw new Error('Batch requires 1..1000 explicit operations');
+            // Freeze input before any asynchronous observation. Caller cannot alter validated identities.
+            const prepared = clone(operations);
+            for (const operation of prepared) {
+                if (!['register', 'reserveWrites', 'bind', 'checkpoint'].includes(operation?.action))
+                    throw new Error('Unsupported batch operation');
+                if (operation.action === 'bind')
+                    operation.authorization = await authorizationFor(operation.execution);
+            }
+            return run(async (state) => {
+                const results = [];
+                for (const operation of prepared)
+                    results.push(clone(await applyOperation(state, operation)));
+                return results;
+            });
+        },
+        reserveWrites: async (id) => (await api.batch([{ action: 'reserveWrites', id }]))[0],
+        reserveMany: taskIds => api.batch(taskIds.map((id) => ({ action: 'reserveWrites', id }))),
+        register: async (spec) => (await api.batch([{ action: 'register', spec }]))[0],
+        registerMany: specs => api.batch(specs.map((spec) => ({ action: 'register', spec }))),
+        bind: async (id, execution) => (await api.batch([{ action: 'bind', id, execution }]))[0],
+        bindMany: entries => api.batch(entries.map((entry) => ({ action: 'bind', id: entry.id, execution: entry.execution }))),
+        checkpoint: async (id, checkpoint) => (await api.batch([{ action: 'checkpoint', id, checkpoint }]))[0],
+        checkpointMany: entries => api.batch(entries.map((entry) => ({ action: 'checkpoint', id: entry.id, checkpoint: entry.checkpoint }))),
+        recommend: async (id) => {
+            const task = get(await api.snapshot(), id);
+            return recommendDevices(task, await deviceProvider(), { now: now(), maxAgeMs });
+        },
+        reconcile: async (id) => {
+            const baseline = get(await api.snapshot(), id);
+            if (baseline.writeRelease || baseline.state === 'accepted')
+                return baseline;
+            const observed = await observeOriginal(baseline), sampledAt = now();
+            const saved = await publishObservation(baseline, observed);
+            return { ...saved, observedAt: sampledAt, sampledAt };
+        },
+        reviewArtifacts: (id, review) => run(state => {
+            const task = get(state, id);
+            mutable(task);
+            if (task.state !== 'awaiting_acceptance')
+                throw new Error('Artifacts must await acceptance before review');
+            if (!text(review?.reviewerSessionId) || review.reviewerSessionId === task.execution?.sessionId || !text(review.evidence))
+                throw new Error('Review requires an independent supervisor session and concrete review evidence');
+            if (!Array.isArray(review.artifacts) || review.artifacts.length !== task.artifacts.length)
+                throw new Error('Review must cover every registered artifact');
+            const artifacts = task.artifacts.map((artifact) => {
+                const checked = review.artifacts?.find(row => row.path === artifact.path);
+                if (!checked || !/^[a-f0-9]{64}$/.test(checked.sha256 || '') || (artifact.sha256 && checked.sha256 !== artifact.sha256))
+                    throw new Error('Reviewed digest must match immutable registered paths and any predeclared digest');
+                return { path: artifact.path, sha256: checked.sha256 };
+            });
+            task.artifactReview = { artifacts, evidence: review.evidence, reviewerSessionId: review.reviewerSessionId, reviewedAt: now() };
+            return task;
+        }),
+        accept: async (id) => {
+            // Recheck the original session immediately before reading artifacts, outside the lock.
+            const original = get(await api.snapshot(), id);
+            const baseline = await observeOriginal(original);
+            if (baseline.state === 'accepted')
+                return baseline;
+            if (baseline.state !== 'awaiting_acceptance') {
+                await publishObservation(original, baseline);
+                throw new Error('Original execution must settle and session must be idle before artifact acceptance');
+            }
+            const expected = baseline.artifacts.map((declared) => {
+                const artifact = declared.sha256 ? declared : baseline.artifactReview?.artifacts.find(row => row.path === declared.path);
+                if (!artifact?.sha256)
+                    throw new Error('Artifact criterion requires independent review and a locked expected digest before actual file acceptance');
+                return { path: artifact.path, sha256: artifact.sha256 };
+            });
+            const receipt = artifactVerifier ? await artifactVerifier(clone({ taskId: id, execution: baseline.execution, artifacts: expected })) : null;
+            return run(async (state) => {
+                const task = get(state, id);
+                if (JSON.stringify(task) !== JSON.stringify(original))
+                    throw new Error('Coordination changed before acceptance; review the original execution again');
+                Object.assign(task, baseline);
+                delete task.observationError;
+                const checks = [];
+                if (receipt != null) {
+                    if (receipt.method !== 'trusted-remote-sha256' || !text(receipt.evidence) || JSON.stringify(receipt.execution) !== JSON.stringify(task.execution)
+                        || !Array.isArray(receipt.checks) || receipt.checks.length !== expected.length
+                        || expected.some(artifact => !receipt.checks?.some((check) => check.path === artifact.path && check.sha256 === artifact.sha256 && Number.isSafeInteger(check.size) && check.size >= 0 && check.size <= 64 * 1024 * 1024)))
+                        throw new Error('Invalid trusted artifact verifier receipt');
+                    task.state = 'accepted';
+                    task.acceptance = { verifiedAt: now(), ...clone(receipt) };
+                    return task;
+                }
+                for (const declared of task.artifacts) {
+                    const artifact = declared.sha256 ? declared : task.artifactReview?.artifacts.find(row => row.path === declared.path);
+                    if (!artifact?.sha256)
+                        throw new Error('Artifact criterion requires independent review and a locked expected digest before actual file acceptance');
+                    const path = await realpath(artifact.path);
+                    const allowed = await verifyRoots();
+                    if (!allowed.some(root => path === root || (!relative(root, path).startsWith('..') && !isAbsolute(relative(root, path)))))
+                        throw new Error('Artifact is outside trusted local verification roots; remote artifacts need a verifier adapter');
+                    const identity = await lstat(path);
+                    const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+                    try {
+                        const before = await handle.stat();
+                        if (!(await handleStillResolvesTo(handle, path)) || before.ino !== identity.ino || before.dev !== identity.dev)
+                            throw new Error('Artifact identity changed during open');
+                        if (!before.isFile() || before.size > 64 * 1024 * 1024)
+                            throw new Error('Artifact must be a regular file of at most 64 MiB');
+                        const sha256 = digest(await handle.readFile()), after = await handle.stat();
+                        if (!(await handleStillResolvesTo(handle, path)) || before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs || sha256 !== artifact.sha256)
+                            throw new Error('Artifact changed or failed declared SHA-256 acceptance');
+                        await verifyRoots();
+                        checks.push({ path, sha256, size: after.size });
+                    }
+                    finally {
+                        await handle.close();
+                    }
+                }
+                task.state = 'accepted';
+                task.acceptance = { verifiedAt: now(), method: 'actual-file-sha256', checks };
+                return task;
+            });
+        },
+        releaseWrites: async (id) => {
+            const baseline = get(await api.snapshot(), id);
+            if (baseline.writeRelease)
+                return baseline;
+            const execution = baseline.execution;
+            if (!execution || !['accepted', 'failed'].includes(baseline.state))
+                throw new Error('Write release requires a terminal accepted or failed execution; unknown retains claims');
+            if (typeof fenceExecution !== 'function')
+                throw new Error('Trusted execution fence adapter unavailable');
+            const receipt = await fenceExecution(clone({ taskId: id, execution, writeScopes: baseline.writeScopes }));
+            if (!receipt || !oneOf(receipt.method, ['native-drain', 'os-fence']) || !text(receipt.evidence)
+                || !finite(receipt.fencedAt) || receipt.fencedAt > now() || receipt.fencedAt < (baseline.boundAt ?? -Infinity)
+                || JSON.stringify(receipt.execution) !== JSON.stringify(execution))
+                throw new Error('Trusted execution fence receipt required');
+            return run(state => {
+                const task = get(state, id);
+                if (JSON.stringify(task) !== JSON.stringify(baseline))
+                    throw new Error('Coordination changed during fencing; retry release against current execution');
+                // The CAS above proved the task still carries the baseline execution.
+                task.writeRelease = { ...clone(receipt), executionKey: executionKey(execution), releasedAt: now() };
+                return task;
+            });
+        },
+        async close() { await queue; closed = true; },
+    };
+    await run(state => { for (const task of state.tasks)
+        if (task.state === 'running') {
+            task.state = 'unknown';
+            task.observationError = 'Coordinator restarted; reconcile original execution before trusting liveness';
+        } return null; });
+    return api;
 }

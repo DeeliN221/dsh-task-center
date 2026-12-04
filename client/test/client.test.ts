@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {createRequire} from 'node:module';
-import {english,translate} from '../src/translations.mjs';
+import {english,translate} from '../src/translations.ts';
 const require=createRequire(process.env.DSH_REACT_TEST_PACKAGE || import.meta.url);
 const React=require('react');
 const {renderToStaticMarkup}=require('react-dom/server');
 const source=readFileSync(new URL('../index.js',import.meta.url),'utf8');
 const BOARD_MODULE='@linxin666/dsh-client-ui-task-board';
 const BOARD_INJECT=['slots','sessions','workspaces','connection','configForms','locale','remote','remote.session','uiWorkspace','layout'];
-// One asset, three registrations: the deep-link helper, the panel, and the boarded UI.
+// One asset, four registrations: the deep-link helper, the panel, the boarded
+// UI, and the scheduled-session mark.
 function load(react=React,extras={},options={}) {
   const factories=new Map(),materialized=new Map(),boardCalls=[];
   const board=options.board===undefined?{name:'fake-board',inject:BOARD_INJECT,apply:ctx=>boardCalls.push(ctx)}:options.board;
@@ -159,7 +160,7 @@ test('actual useResource gates requests by selection, document.hidden, and deman
   cleanups=mount(false);assert.equal(calls.length,1);cleanups.reverse().forEach(fn=>fn());
 });
 test('all static Chinese UI text has English keys, plus dynamic templates',()=>{
-  const original=readFileSync(new URL('../src/client.mjs',import.meta.url),'utf8');
+  const original=readFileSync(new URL('../src/client.ts',import.meta.url),'utf8');
   const strings=[...original.matchAll(/tr\('((?:\\.|[^'\\])*)'\)/g)].map(x=>x[1]);
   for(const text of strings)assert.ok(Object.hasOwn(english,text),text);
   for(const [,template] of original.matchAll(/tr`([^`]*)`/g)) {
@@ -251,7 +252,7 @@ test('production router keeps startup, history, missing, archived and disposal b
 
 test('one asset registers two modules and mounts the board on the panel fiber',()=>{
   const {plugin,board,boardCalls,factories}=load();
-  assert.deepEqual([...factories.keys()],['dsh-session-links-navigation','dsh-task-center',BOARD_MODULE]);
+  assert.deepEqual([...factories.keys()],['dsh-session-links-navigation','dsh-task-center',BOARD_MODULE,'dsh-scheduled-mark']);
   assert.deepEqual([...plugin.inject],[...new Set(['slots','locale','layout',...BOARD_INJECT])]);
   assert.ok(!plugin.inject.includes('sidebarRightTabs'));
   assert.ok(!plugin.inject.includes('sidebarRight'));

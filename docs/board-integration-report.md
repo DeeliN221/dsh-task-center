@@ -1,5 +1,7 @@
 # BetterDSH 真实 vendored board 接线补验
 
+
+> 说明（2026-12-04）：为压缩仓库体积，`docs/board-integration-evidence/` 原始证据已从仓库与提交历史中移除；本文的结论与断言按当时固定副本记录，不再随证据目录附送。
 2026-11-21，NAS；基线 `799afcec9966612c39c4ec933441424180fdc004`。原卡唯一 owner 在原会话续做有限补验，写入仅限 `/data/workspace/state/betterdsh-20261120/task-runtime`。本轮承接已接受的原生 services/API 业务方法层，**不重复其 run-07 全套，不重跑旧 163 测试，不替换既有候选包**。
 
 ## 目标、状态和可接受结论

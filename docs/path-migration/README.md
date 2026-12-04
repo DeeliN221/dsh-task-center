@@ -114,8 +114,8 @@ curl -sS --cookie "$DSH_AUTH_COOKIE" \
 | `vendor/task-board/src/host-ledger.ts` | revision/digest 门、ledger 顶层 `migrationCommits` 原子记录、投影状态机、boot/读取恢复 |
 | `vendor/task-board/src/host-service.ts` | 注册 action kind、预览方法、审计读取 |
 | `vendor/task-board/src/host-routes.ts` | `GET /path-migration/preview`、`GET /path-migration/audit`，复用同一认证围栏 |
-| `modules/board/path-migration.test.mjs` | 19 项端到端测试（含 listener 抛错、boot 重建投影、failed 投影纠正、floor 恢复、保留窗口轮转） |
-| `vendor/task-board/lib/**`、`client/index.js` | `node scripts/build-client.mjs` 确定性重建产物 |
+| `modules/board/path-migration.test.ts` | 19 项端到端测试（含 listener 抛错、boot 重建投影、failed 投影纠正、floor 恢复、保留窗口轮转） |
+| `vendor/task-board/lib/**`、`client/index.js` | `node scripts/build-client.ts` 确定性重建产物 |
 
 生命周期：action 只显式调用时运行；执行后卡回到普通冻结语义（普通 `update` 仍拒绝文本，测试保护）；重复调用为 no-op。移除该分支即回滚代码。
 
@@ -125,13 +125,13 @@ curl -sS --cookie "$DSH_AUTH_COOKIE" \
 
 | 命令 | 结果 |
 |---|---|
-| `node --test modules/board/path-migration.test.mjs` | 19/19 PASS |
+| `node --test modules/board/path-migration.test.ts` | 19/19 PASS |
 | `node --test modules/board/{state,routes,validator,delta}.test.mjs` | 34/34 PASS |
 | 全量 `npm test`（本分支） | 263 项 / 255 通过 / 8 失败（`tests-full-branch.txt`） |
 | 全量 `npm test`（master 249522d 基线，独立 detached worktree） | 244 项 / 236 通过 / **同样 8 项失败**（`tests-full-baseline-master.txt`）：coordination-wiring×4、panel-sampling、remote-probe、session-admission、unified-index —— 与本改动无关，非猜测 |
-| `node scripts/build-client.mjs --check` | 12 产物 + 客户端资产一致 |
-| `node scripts/replay-board.mjs --fixture …` | PASS |
-| `node scripts/verify-bundle.mjs` | 22/22 PASS |
+| `node scripts/build-client.ts --check` | 12 产物 + 客户端资产一致 |
+| `node scripts/replay-board.ts --fixture …` | PASS |
+| `node scripts/verify-bundle.ts` | 22/22 PASS |
 | TypeScript 6.0.3 `--strict --noEmit`（`path-migration.ts` + `protocol.ts` + `host-ledger.ts`） | exit 0（`typecheck-core.txt`） |
 | `host-service.ts` + `host-routes.ts` | 仅缺 peer 类型声明（`TS2307`）与由此产生的 `TS7006`；无本改动新增类型错误（`typecheck-service-routes.txt`） |
 

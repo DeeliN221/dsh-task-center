@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPanelPoll} from './panel-poll.mjs';
+import {createPanelPoll} from './panel-poll.ts';
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function harness(options = {}) {
   let seq = 0;

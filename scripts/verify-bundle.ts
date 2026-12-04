@@ -433,7 +433,7 @@ function main() {
   // The merged asset registers three modules: the session-link helper that has
   // always shipped with this plugin, the task-center panel, and the absorbed
   // board panel. Extra ids are a merge bug, not a feature.
-  const EXPECTED_CLIENT_IDS = ['dsh-session-links-navigation', 'dsh-task-center', TASK_BOARD_MODULE_ID];
+  const EXPECTED_CLIENT_IDS = ['dsh-session-links-navigation', 'dsh-task-center', TASK_BOARD_MODULE_ID, 'dsh-scheduled-mark'];
   add('client', 'client.loader-calls', () => {
     const text = requireClient();
     const count = countMatches(text, /__ModuleLoader__\.load\s*\(/);

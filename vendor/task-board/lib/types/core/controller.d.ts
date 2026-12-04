@@ -427,4 +427,3 @@ export declare class BoardController {
     private acceptRemote;
     private notify;
 }
-//# sourceMappingURL=controller.d.ts.map

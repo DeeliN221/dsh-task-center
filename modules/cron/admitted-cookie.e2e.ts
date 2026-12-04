@@ -16,7 +16,7 @@ const {Context}=await import(req.resolve('@deepseek-ai/cordis'));
 const Connection=await import(pathToFileURL(core+'/packages/client/connection/lib/index.js'));
 const Token=await import(pathToFileURL(core+'/packages/host/authentication-token/lib/index.js'));
 const {WebServer}=await import(pathToFileURL(core+'/packages/host/webserver/lib/index.js'));
-const Cron=await import(pathToFileURL(tc+'/modules/cron/index.js'));
+const Cron=await import(pathToFileURL(tc+'/modules/cron/index.mjs'));
 const Fts=await import(pathToFileURL(fts+'/index.js'));
 const Supervisor=await import(pathToFileURL(tc+'/modules/supervisor/index.mjs'));
 const ctx=new Context(),root=mkdtempSync(join(tmpdir(),'dsh-real-cookie-'));

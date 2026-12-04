@@ -20,4 +20,3 @@ export interface TaskBoardAnnouncement {
 }
 /** Reject partial, ambiguous or contradictory row sets before projecting them. */
 export declare function mergeTaskDelta(tasks: readonly TaskRecord[], value: unknown): TaskRecord[] | undefined;
-//# sourceMappingURL=remote-transport.d.ts.map

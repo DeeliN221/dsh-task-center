@@ -34,7 +34,7 @@
 运行无外部依赖的回放脚本验证夹具与期望统计一致（一致退出 `0`，不一致退出 `1`）：
 
 ```sh
-node scripts/replay-board.mjs --fixture test/fixtures/task-board-sample.json
+node scripts/replay-board.ts --fixture test/fixtures/task-board-sample.json
 ```
 
 ## 4. 合并前后使用真实 Board 目录做对照
@@ -45,10 +45,10 @@ node scripts/replay-board.mjs --fixture test/fixtures/task-board-sample.json
 
 ```sh
 # 打印可读统计表
-node scripts/replay-board.mjs --board /data/dsh/task-board
+node scripts/replay-board.ts --board /data/dsh/task-board
 
 # 导出 JSON 基线供合并后自动比对
-node scripts/replay-board.mjs --board /data/dsh/task-board --json > /tmp/task-board-baseline.json
+node scripts/replay-board.ts --board /data/dsh/task-board --json > /tmp/task-board-baseline.json
 ```
 
 ### 第二步：合并后复核一致性
@@ -56,7 +56,7 @@ node scripts/replay-board.mjs --board /data/dsh/task-board --json > /tmp/task-bo
 在合并 `task-board` 宿主进 `dsh-task-center` 后，再次对同一目录执行只读核对，验证总卡片数、各列计数、调度计数、子任务对数与执行记录分布完全一致：
 
 ```sh
-node scripts/replay-board.mjs --board /data/dsh/task-board --expected /tmp/task-board-baseline.json
+node scripts/replay-board.ts --board /data/dsh/task-board --expected /tmp/task-board-baseline.json
 ```
 
 - 返回码 `0` 表示合并前后指标完全一致；
@@ -65,5 +65,5 @@ node scripts/replay-board.mjs --board /data/dsh/task-board --expected /tmp/task-
 ## 5. 只读与不改生产约束
 
 1. **严禁修改生产数据**：任何回归核对流程与脚本都不得对 `/data/dsh/**` 执行写入、创建临时文件、修改权限（`chmod`）、移动（`mv`）或删除操作。
-2. **脚本静态保证**：[scripts/replay-board.mjs](file:///data/workspace/state/tc-absorb/wt-fixtures/scripts/replay-board.mjs) 仅导入并使用 `node:fs` 的 `readFileSync` 与 `statSync`，不包含任何文件写入、目录创建或重命名调用。
+2. **脚本静态保证**：[scripts/replay-board.ts](file:///data/workspace/state/tc-absorb/wt-fixtures/scripts/replay-board.ts) 仅导入并使用 `node:fs` 的 `readFileSync` 与 `statSync`，不包含任何文件写入、目录创建或重命名调用。
 3. **无副作用对比**：基线 JSON（如 `/tmp/task-board-baseline.json`）必须输出到 `/data/dsh` 之外的位置；`--board` 模式下禁止创建任何锁文件或缓存文件。
