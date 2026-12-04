@@ -21,13 +21,13 @@
 
 ```sh
 # (1) 清单与合流检查：必须 Result: PASS，退出码 0
-node scripts/verify-bundle.mjs
+node scripts/verify-bundle.ts
 
 # (2) 采集数据基线（写到 /data/dsh 之外）
-node scripts/replay-board.mjs --board /data/dsh/task-board --json > /tmp/task-board-baseline.json
+node scripts/replay-board.ts --board /data/dsh/task-board --json > /tmp/task-board-baseline.json
 
 # (3) 打标准 bundle 包并校验内容
-node scripts/package-bundle.mjs --out /data/dsh/plugins/dist
+node scripts/package-bundle.ts --out /data/dsh/plugins/dist
 ```
 
 期望：
@@ -36,7 +36,7 @@ node scripts/package-bundle.mjs --out /data/dsh/plugins/dist
 - (2) 生成 `totalTasks` / `byStatus` / `executionsByResult` 基线，供上线后比对；
 - (3) 打印 `tarball` 绝对路径、`sha256` 与 8 项 `PASS`，并给出可直接使用的 `file:` 安装串。
 
-任一条退出码非 0 就停止上线：`verify-bundle.mjs` 的 FAIL 项直接指向未合流的工作流（`package.json` 清单、`cordis.patch.yml`、`client/index.js`、宿主 `lib/`、可移植路径、`locale/`、`vendor/`）。
+任一条退出码非 0 就停止上线：`verify-bundle.ts` 的 FAIL 项直接指向未合流的工作流（`package.json` 清单、`cordis.patch.yml`、`client/index.js`、宿主 `lib/`、可移植路径、`locale/`、`vendor/`）。
 
 ```sh
 sha256sum /data/dsh/plugins/dist/dsh-task-center-<version>.tgz   # 必须与 (3) 打印值一致
@@ -101,7 +101,7 @@ ln -sfn /data/dsh/vendor/dsh-task-center-deps/node_modules node_modules
 | 2 | 侧栏同时出现「任务中心」与「看板」两个面板，来自同一份客户端资产 | GUI 目视 + 浏览器网络面板只有一次 `/plugins/dsh-task-center/client.js` |
 | 3 | 工具表齐全：8 个 `task_board_*`（`list`/`get`/`create`/`update`/`set_parent`/`run`/`manage`/`schedule`）+ 5 个 `supervisor_*`（`coordination`/`follow_up`/`notification_retry`/`remote`/`status`） | 新会话工具列表 |
 | 4 | 路由可用：`/plugins/dsh-task-center/panel`、`/state`、`/action`、`/notifications` 均返回 200，且 `state` 含 `supervisor`/`cron`/`notifications` 三段 | HTTP 请求或 GUI 面板数据自更新 |
-| 5 | 数据未漂移：`totalTasks`、`byStatus`、`executionsByResult` 与 `/tmp/task-board-baseline.json` 完全一致 | `node scripts/replay-board.mjs --board /data/dsh/task-board --expected /tmp/task-board-baseline.json` 退出码 0 |
+| 5 | 数据未漂移：`totalTasks`、`byStatus`、`executionsByResult` 与 `/tmp/task-board-baseline.json` 完全一致 | `node scripts/replay-board.ts --board /data/dsh/task-board --expected /tmp/task-board-baseline.json` 退出码 0 |
 | 6 | 宿主日志无 `taskBoard` 重复 provide、无未满足 `inject`、无 `ui-task-board` 加载记录 | 宿主日志 |
 
 ## 7. 失败判定
@@ -110,7 +110,7 @@ ln -sfn /data/dsh/vendor/dsh-task-center-deps/node_modules node_modules
 
 | 现象 | 判定 |
 |---|---|
-| `verify-bundle.mjs` 任一 FAIL，或 `package-bundle.mjs` 报告缺件 | 包不完整，禁止安装 |
+| `verify-bundle.ts` 任一 FAIL，或 `package-bundle.ts` 报告缺件 | 包不完整，禁止安装 |
 | `plugin_manager install_bundle` 报 `engines.dsh` 不满足、包解析失败 | 版本或打包不匹配 |
 | 宿主启动报 `provide` 冲突 / `taskBoard` 重复注册 / `inject` 缺失 | 宿主 `apply` 未合流 |
 | GUI 控制台报模块加载失败、两个面板缺一、或出现两套看板 | 客户端资产或 bundle 绑定未生效 |

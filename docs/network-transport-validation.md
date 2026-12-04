@@ -16,10 +16,10 @@ The existing build-client command now rebuilds the embedded vendor first, then c
 
 ```sh
 pnpm --dir "$TOOLS" add rolldown@1.2.19 lightningcss@1.33.0 marked@18.1.1 typescript@6.0.3
-DSH_BUILD_MODULE_ROOT="$TOOLS/node_modules" node scripts/build-client.mjs
-DSH_BUILD_MODULE_ROOT="$TOOLS/node_modules" node scripts/build-client.mjs --check
-node scripts/verify-bundle.mjs
-node scripts/replay-board.mjs --fixture test/fixtures/task-board-sample.json
+DSH_BUILD_MODULE_ROOT="$TOOLS/node_modules" node scripts/build-client.ts
+DSH_BUILD_MODULE_ROOT="$TOOLS/node_modules" node scripts/build-client.ts --check
+node scripts/verify-bundle.ts
+node scripts/replay-board.ts --fixture test/fixtures/task-board-sample.json
 ```
 
 The build checks vendor JS and source maps, declarations and declaration maps for the four modified transport sources (12 vendor artifacts), as well as the concatenated client. CSS module exports are sorted; a stable virtual module identifies marked so isolated tool paths do not leak into artifacts. Source maps were checked for absolute Mac/tool paths.
@@ -31,7 +31,7 @@ Both runs used the same installed Mac host packages through `node_modules` and t
 ```sh
 DSH_TEST_MODULE_ROOT="$MAC_HOST/node_modules" \
   node --import ./modules/supervisor/test-support/register.mjs --test \
-  modules/**/*.test.mjs client/src/*.test.mjs client/test/*.test.mjs
+  modules/**/*.test.ts client/src/*.test.ts client/test/*.test.ts
 ```
 
 | Run | Tests | Pass | Fail | Skipped/cancelled |
@@ -41,11 +41,11 @@ DSH_TEST_MODULE_ROOT="$MAC_HOST/node_modules" \
 
 The failure sets are exactly equal: no new failures, with 68 additional passing tests. The older report of seven failures does not describe this Mac/real-master run. All five observed failures are existing fixtures without `ctx.inject`, while the actual master entry requires it:
 
-- `modules/supervisor/coordination-wiring.test.mjs`: task-center exposes one coordination tool, keeps its state shape and scopes changes to the owner.
+- `modules/supervisor/coordination-wiring.test.ts`: task-center exposes one coordination tool, keeps its state shape and scopes changes to the owner.
 - Same file: bind refuses native children and unverifiable executions.
 - Same file: a broken coordination store never prevents the rest of the plugin from loading.
 - Same file: coordination can be disabled without touching the existing state contract.
-- `modules/supervisor/unified-index.test.mjs`: actual index apply preserves legacy state and registers bounded authenticated cached panel.
+- `modules/supervisor/unified-index.test.ts`: actual index apply preserves legacy state and registers bounded authenticated cached panel.
 
 The newly added route integration fixture models the real child injection and exercises both summary and full routes. Existing unrelated failing fixtures were retained.
 
@@ -58,10 +58,10 @@ These are deterministic local test-fixture UTF-8 application payload bytes, befo
 | Observe | Mac fixture result | Expected after rollout | Implementation |
 |---|---|---|---|
 | Idle conditional state GET | 304, body 0 bytes | Repeat with returned `If-None-Match`: only response headers, `no-cache`, same strong ETag; do not download a JSON body | `vendor/task-board/src/host-routes.ts`, `lib/board-validator.mjs` |
-| One task title change | SSE frame 92 bytes; delta body 303 bytes; one changed task, one untouched task omitted | SSE contains IDs, no task payload; `board-delta?since=<prior revision>` contains changed rows/removals and current order/mirror. An unprovable base explicitly returns `fallback: true` | `lib/board-delta.mjs`, `lib/board-routes.mjs`, `vendor/task-board/src/client/host-api.ts`, `vendor/task-board/src/core/{controller,remote-transport}.ts` |
-| Receipts status summary | 61,145 bytes default vs 1,069,875 bytes with `?records=1` (~17.50x smaller), using 200 receipts and 50 follow-ups | Default state omits composed messages and clips instruction previews while preserving counts/delivery; panel list keeps paging, `?section=notifications&id=...` and follow-up detail return complete content | `lib/index.mjs`, `modules/supervisor/{index,notifications,followups,panel-state}.mjs` |
+| One task title change | SSE frame 92 bytes; delta body 303 bytes; one changed task, one untouched task omitted | SSE contains IDs, no task payload; `board-delta?since=<prior revision>` contains changed rows/removals and current order/mirror. An unprovable base explicitly returns `fallback: true` | `lib/board-delta.mts`, `lib/board-routes.mts`, `vendor/task-board/src/client/host-api.ts`, `vendor/task-board/src/core/{controller,remote-transport}.ts` |
+| Receipts status summary | 61,145 bytes default vs 1,069,875 bytes with `?records=1` (~17.50x smaller), using 200 receipts and 50 follow-ups | Default state omits composed messages and clips instruction previews while preserving counts/delivery; panel list keeps paging, `?section=notifications&id=...` and follow-up detail return complete content | `lib/index.mts`, `modules/supervisor/{index,notifications,followups,panel-state}.mjs` |
 
-Diagnostics are emitted by `modules/board/state.test.mjs`, `modules/board/routes.test.mjs` and `modules/supervisor/receipts-summary.test.mjs` so these measurements can be reproduced.
+Diagnostics are emitted by `modules/board/state.test.ts`, `modules/board/routes.test.ts` and `modules/supervisor/receipts-summary.test.ts` so these measurements can be reproduced.
 
 ## Toolbar preservation and vendor source audit
 
@@ -83,7 +83,7 @@ The regenerated toolbar retains compact toolbar layout, project/search controls,
 
 ## Closeout provenance and pending release closure
 
-The original Mac checkpoint remains frozen; the closeout worktree snapshots every tracked/untracked WIP source file without copying node_modules or credentials. The original NAS transport commits are 156791c / 092c080 / 638e0a9. A source comparison found that the earlier Mac port had omitted the task-center layout from NAS base 4a3ae76: client/src/client.mjs is now the exact baseline blob 359cafe8af3f1a0ed4c6c7164a7887344d3cd936, with no layout.patch replay. The two missing English group labels (page actions and task-list actions) are supplied in client/src/translations.mjs. The two PR5 toolbar source files above remain byte-identical to canonical master.
+The original Mac checkpoint remains frozen; the closeout worktree snapshots every tracked/untracked WIP source file without copying node_modules or credentials. The original NAS transport commits are 156791c / 092c080 / 638e0a9. A source comparison found that the earlier Mac port had omitted the task-center layout from NAS base 4a3ae76: client/src/client.ts is now the exact baseline blob 359cafe8af3f1a0ed4c6c7164a7887344d3cd936, with no layout.patch replay. The two missing English group labels (page actions and task-list actions) are supplied in client/src/translations.ts. The two PR5 toolbar source files above remain byte-identical to canonical master.
 
 Version and peer declarations remain unchanged in this source PR. The release engineer must set the intended 0.2.13 candidate against exact core 0.2.3 peers and verify a fresh installation and real Host/client closure. Tests against the source checkout or an older installed Host do not prove that release closure. No npm publication is performed here.
 

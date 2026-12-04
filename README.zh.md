@@ -1,6 +1,6 @@
 # dsh-task-center（任务中心）
 
-Use the WebServer-admitted owner Peer supplied to the route handler; do not re-enter scoped Connection authentication. Reproduce the real-token Cookie E2E using DSH_CORE_ROOT, TC_ROOT and FTS_ROOT with the committed admitted-cookie.e2e.mjs. Version 0.2.14 missed the strict consumer dependency boundary; this patch verifies actual Cookie exchange and HTTP routes.
+Use the WebServer-admitted owner Peer supplied to the route handler; do not re-enter scoped Connection authentication. Reproduce the real-token Cookie E2E using DSH_CORE_ROOT, TC_ROOT and FTS_ROOT with the committed admitted-cookie.e2e.ts. Version 0.2.14 missed the strict consumer dependency boundary; this patch verifies actual Cookie exchange and HTTP routes.
 
 Core 0.2.3 兼容：cron 与任务中心 HTTP 防护复用 Connection 的来源与身份准入，只接受存活的 owner。保留旧核心请求拒绝接口；未知或失败的准入一律拒绝。无需新增调度器或修改监听。
 
@@ -28,9 +28,20 @@ Core 0.2.3 兼容：cron 与任务中心 HTTP 防护复用 Connection 的来源�
 `dsh-task-center` `0.2.0` 吸收了 `@linxin666/dsh-client-ui-task-board` `0.4.15`（位于 `vendor/task-board/`），由单一插件同时提供 `taskBoard` 服务与主管、定时脚本、托管通知能力：
 
 - **唯一插件包**：`dsh-task-center`
-- **统一宿主入口**：`lib/index.mjs` 在同一次 `apply` 中挂载任务看板宿主（提供 `taskBoard` 服务）、任务主管、脚本定时调度与托管通知 worker。
-- **统一客户端资产**：`client/index.js` 在单文件内同时注册 `dsh-task-center`（含 `dsh-session-links-navigation` 会话深链导航）与 `@linxin666/dsh-client-ui-task-board`。
+- **统一宿主入口**：`lib/index.mts` 在同一次 `apply` 中挂载任务看板宿主（提供 `taskBoard` 服务）、任务主管、脚本定时调度与托管通知 worker。
+- **统一客户端资产**：`client/index.js` 单文件内注册四个模块：`dsh-session-links-navigation`（会话深链导航）、`dsh-task-center`、`@linxin666/dsh-client-ui-task-board` 与 `dsh-scheduled-mark`（会话行首定时标记）。
 - **单行配置声明**：`cordis.patch.yml` 仅保留 `dsh-task-center` 一行，不再单独挂载 `ui-task-board`。
+
+## TypeScript 源码与构建
+
+一方源码全部为 TypeScript：宿主模块在 `lib/**/*.mts` 与 `modules/**/*.mts`，由 `pnpm build:host`（`tsc -p tsconfig.build.json`）逐文件 emit 出提交在仓库里的同名 `*.mjs`，因此 git/压缩包安装都不需要构建步骤。客户端源码在 `client/src/**/*.ts`，`node scripts/build-client.ts` 编译后与 vendored 看板资产一起内联、追加 `client/src/scheduled-mark.ts`，确定性产出单文件 `client/index.js`（`--check` 逐字节比对）。测试与开发脚本为 `.ts`，在 Node 24+ 上直接运行（类型擦除）。
+
+```sh
+pnpm -s run typecheck   # lib/modules .mts 与 client .ts
+pnpm -s run build       # 宿主 emit + 客户端资产
+pnpm -s test            # 先 build:host，再跑完整 node --test
+pnpm -s run verify      # 资产 --check、看板回放、bundle 校验
+```
 
 ## 网络传输
 

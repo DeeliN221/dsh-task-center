@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["ES2022"],
+    "types": ["node"],
+    "strict": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": false,
+    "exactOptionalPropertyTypes": false,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "noEmit": true
+  },
+  "include": ["lib/**/*.mts", "modules/**/*.mts", "types/**/*.d.ts"],
+  "exclude": ["**/*.test.ts", "modules/**/*.test.ts", "modules/**/*.e2e.ts", "modules/supervisor/test-support/**", "client/**", "scripts/**", "vendor/**"]
+}

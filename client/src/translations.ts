@@ -1,5 +1,6 @@
 // Native locale dictionaries. Chinese keys keep source text auditable.
-export const english = {
+/** English dictionary; every key is the Chinese source string. */
+export const english: Record<string, string> = {
 "页面操作":"Page actions",
 "任务列表操作":"Task list actions",
 "等待执行":"Waiting",
@@ -22,7 +23,7 @@ export const english = {
 "{0} 个脚本":"{0} scripts",
 "{0}：{1}":"{0}: {1}",
 "{0} 个任务":"{0} tasks","{0} 前":"{0} ago",
-'任务状态':'Task status','个任务':'tasks','打开完整看板':'Open full board','任务详情':'Task details','最后回答':'Last reply','文件预览':'File preview','关闭':'Close','描述':'Description','重跑':'Run again','未记录结论':'No result recorded','执行':'Run','追加':'Follow up','模型':'Model','权限':'Permission','推理强度':'Reasoning effort','工作区':'Workspace','标签':'Tags','执行记录':'Executions','结论':'Result','验收':'Verification','验收未启用':'Verification off','验收通过':'Verified','验收未通过':'Not verified','已归档任务只读':'Archived tasks are read-only','已提交执行请求':'Run requested','显示已归档':'Show archived','隐藏已归档':'Hide archived','暂无任务':'No tasks yet','设备与会话':'Devices and sessions','通知与记录':'Notifications and records',
+'任务详情':'Task details','最后回答':'Last reply','文件预览':'File preview','关闭':'Close','描述':'Description','重跑':'Run again','未记录结论':'No result recorded','执行':'Run','追加':'Follow up','模型':'Model','权限':'Permission','推理强度':'Reasoning effort','工作区':'Workspace','标签':'Tags','执行记录':'Executions','结论':'Result','验收':'Verification','验收未启用':'Verification off','验收通过':'Verified','验收未通过':'Not verified','已归档任务只读':'Archived tasks are read-only','已提交执行请求':'Run requested','显示已归档':'Show archived','隐藏已归档':'Hide archived','暂无任务':'No tasks yet','设备与会话':'Devices and sessions','通知与记录':'Notifications and records',
 
 'AI 任务':'AI tasks','设备执行':'Device execution','定时脚本':'Scheduled scripts','执行中':'Running','已排队':'Queued','待办':'To do','待规划':'Backlog','已完成':'Completed','失败':'Failed','已取消':'Cancelled','等待恢复':'Waiting for recovery','待发送':'Pending delivery','已送达':'Delivered','已接收':'Accepted','跟踪中':'Tracking','等待本次执行结束':'Waiting for the current run','重试中':'Retrying','待确认':'Unconfirmed','未关联':'Not linked','空闲':'Idle','已暂停':'Paused','正在安排':'Arranging','已安排':'Dispatched','未知':'Unknown',
 '服务器返回了无法读取的数据':'The server returned unreadable data.','登录状态已失效或没有权限，请重新登录':'Your session expired or access was denied. Sign in again.','此功能尚未就绪，请检查任务中心插件':'This feature is unavailable. Check the task center plugin.','请求已取消或超时；执行请求可能已接收，请先刷新状态或重试同一请求':'The request was cancelled or timed out. It may have been accepted; refresh status or retry the same request.','请求超时；正在显示上次收到的数据。':'The request timed out. Showing the last received data.','分页':'Pagination','上一页':'Previous','下一页':'Next','收起':'Close','详情':'Details','当前宿主未提供看板导航，请检查布局插件':'Board navigation is unavailable. Check the layout plugin.','会话标识无效':'Invalid session ID.','当前宿主未提供会话导航':'Session navigation is unavailable.','暂无记录':'No records','正在读取…':'Loading…','操作已完成':'Operation completed','重试同一请求':'Retry the same request',
@@ -49,8 +50,8 @@ Object.assign(english, {
 '成功':'Succeeded','无文本':'No text','不影响调度':'Does not affect scheduling','等待':'Waiting','会话由策略引擎管理（复用/轮换）':'Session policy managed by the scheduler (reuse/rotate)','本轮没有新增内容（[SILENT]），按策略已归档。':'No new content this run ([SILENT]); archived by policy.','立即运行这个任务？':'Run this task now?','会消耗模型额度；跑完后结果回到这里，不会新建侧栏会话。':'This uses model quota. The result returns here; no new sidebar session is created.','还没有定时任务。':'No scheduled tasks yet.','本轮结果全文':'Full result text','已提交运行请求':'Run requested','已启用调度':'Schedule enabled','没有已暂停的计划':'No paused schedules','当前筛选没有计划':'No schedules match this filter','{0}：自动调度':'{0}: automatic schedule','完整结果读取失败（{0}），以下是摘要。':'Could not load the full result ({0}); showing the summary.','已逾期':'Overdue','调度已结束':'Schedule ended','已结束':'Ended','已暂停后续调度；当前这轮仍会继续。':'Future runs paused; this run continues.','已跳过':'Skipped','计划已结束':'Schedule ended','上次触发被跳过':'Last trigger was skipped','当前这轮仍在运行':'This run is still running','执行失败：{0}':'Run failed: {0}','摘要已截断，仅显示后 {0} 字。':'Summary truncated; showing the last {0} characters.','下次 {0}':'Next {0}','调度错误：{0}':'Scheduler error: {0}','筛选任务':'Filter tasks','包含文字':'Include text','排除文字':'Exclude text','标签':'Labels','应用':'Apply','清除':'Clear','包含':'Include','排除':'Exclude','不筛选':'No filter','没有符合筛选条件的任务':'No tasks match the filter.','没有标签':'No labels','点击标签切换：包含 / 排除 / 不筛选':'Click a label to cycle include / exclude / off.','按标签筛选':'Filter by label','复用':'Reuse','独立':'Independent','策略':'Policy','跳过':'Skipped','全文':'Full text','{0} 个计划{1}':'{0} schedules{1}',
 });
 
-export const dictionaries={zh:Object.fromEntries(Object.keys(english).map(key=>[key,key])),en:english};
-export function translate(locale,key,values=[]) {
+export const dictionaries: {zh: Record<string, string>; en: Record<string, string>}={zh:Object.fromEntries(Object.keys(english).map(key=>[key,key])),en:english};
+export function translate(locale: string, key: string, values: ReadonlyArray<string | number | null | undefined> = []): string {
   const value=(String(locale).toLowerCase().startsWith('zh')?dictionaries.zh:english)[key]??key;
   return value.replace(/\{(\d+)\}/g,(_,index)=>String(values[index]??''));
 }

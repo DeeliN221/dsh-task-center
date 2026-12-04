@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.client.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": ".client-build",
+    "rootDir": "client/src",
+    "declaration": false,
+    "sourceMap": false,
+    "removeComments": false
+  },
+  "include": ["client/src/**/*.ts", "client/src/**/*.d.ts"],
+  "exclude": ["**/*.test.ts"]
+}

@@ -22,27 +22,52 @@ import vm from 'node:vm';
 const ROOT = new URL('../', import.meta.url);
 const DEFAULT_ASSET = 'client/index.js';
 
-/** Ids this asset must register: the deep-link helper, the panel, the boarded UI. */
-export const EXPECTED_IDS = [
+/** One module a client asset registers with the loader facade. */
+interface LoadEntry {
+  id: string;
+  factory(require: (specifier: string) => unknown): unknown;
+}
+
+/** One evaluated asset: its registrations and the ids it registered twice. */
+interface LoadedAsset {
+  entries: Map<string, LoadEntry>;
+  duplicates: string[];
+  order: string[];
+}
+
+/** What one asset check observed, as both the CLI and the test suite read it. */
+interface AssetReport {
+  ok: boolean;
+  filename: string;
+  problems: string[];
+  order: string[];
+  materialized: {keys: string[]; requires: string[]} | null;
+  duplicates?: string[];
+}
+
+/** Ids this asset must register: the deep-link helper, the panel, the boarded
+ *  UI, and the scheduled-session mark whose host half this plugin also owns. */
+export const EXPECTED_IDS: readonly string[] = [
   'dsh-session-links-navigation',
   'dsh-task-center',
   '@linxin666/dsh-client-ui-task-board',
+  'dsh-scheduled-mark',
 ];
 
 /** A require() that answers itself, so module top-level code evaluates without a runtime. */
-function permissiveRequire(asked) {
-  return (spec) => {
+function permissiveRequire(asked: Set<string>): (specifier: string) => unknown {
+  return (spec: string) => {
     asked.add(spec);
     return new Proxy({}, {get: () => () => ({})});
   };
 }
 
 /** Evaluate the asset against a fake registration facade. */
-export function loadAsset(source, {filename = DEFAULT_ASSET} = {}) {
-  const entries = new Map();
-  const duplicates = [];
-  const order = [];
-  const load = (entry) => {
+export function loadAsset(source: string, {filename = DEFAULT_ASSET}: {filename?: string} = {}): LoadedAsset {
+  const entries = new Map<string, LoadEntry>();
+  const duplicates: string[] = [];
+  const order: string[] = [];
+  const load = (entry: LoadEntry) => {
     order.push(entry.id);
     if (entries.has(entry.id)) duplicates.push(entry.id);
     else entries.set(entry.id, entry);
@@ -56,13 +81,13 @@ export function loadAsset(source, {filename = DEFAULT_ASSET} = {}) {
  * Check one asset source. Returns a plain report instead of throwing so both the
  * CLI and the test suite read the same facts.
  */
-export function checkAsset(source, {filename = DEFAULT_ASSET} = {}) {
-  const problems = [];
-  let loaded;
+export function checkAsset(source: string, {filename = DEFAULT_ASSET}: {filename?: string} = {}): AssetReport {
+  const problems: string[] = [];
+  let loaded: LoadedAsset;
   try {
     loaded = loadAsset(source, {filename});
   } catch (error) {
-    return {ok: false, filename, problems: [`asset did not evaluate: ${error?.message ?? error}`], order: [], materialized: null};
+    return {ok: false, filename, problems: [`asset did not evaluate: ${(error as {message?: string} | undefined)?.message ?? error}`], order: [], materialized: null};
   }
   const {entries, duplicates, order} = loaded;
   for (const id of duplicatedIds(order)) problems.push(`"${id}" is registered more than once`);
@@ -73,26 +98,26 @@ export function checkAsset(source, {filename = DEFAULT_ASSET} = {}) {
   const unexpected = [...entries.keys()].filter((id) => !EXPECTED_IDS.includes(id));
   if (unexpected.length > 0) problems.push(`unexpected extra registration: ${unexpected.join(', ')}`);
 
-  let materialized = null;
+  let materialized: {keys: string[]; requires: string[]} | null = null;
   const board = entries.get('@linxin666/dsh-client-ui-task-board');
   if (board && typeof board.factory === 'function') {
-    const asked = new Set();
+    const asked = new Set<string>();
     try {
-      const exports = board.factory(permissiveRequire(asked));
+      const exports = board.factory(permissiveRequire(asked)) as {apply?: unknown; inject?: unknown} | undefined;
       const keys = Object.keys(exports ?? {}).sort();
       materialized = {keys, requires: [...asked].sort()};
       if (typeof exports?.apply !== 'function') problems.push('board factory did not export apply()');
       if (!Array.isArray(exports?.inject)) problems.push('board factory did not export an inject declaration');
     } catch (error) {
-      problems.push(`board factory failed to evaluate: ${error?.message ?? error}`);
+      problems.push(`board factory failed to evaluate: ${(error as {message?: string} | undefined)?.message ?? error}`);
     }
   }
   return {ok: problems.length === 0, filename, problems, order, materialized, duplicates};
 }
 
-function duplicatedIds(order) {
-  const seen = new Set();
-  const duplicated = new Set();
+function duplicatedIds(order: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const duplicated = new Set<string>();
   for (const id of order) {
     if (seen.has(id)) duplicated.add(id);
     seen.add(id);
@@ -100,7 +125,7 @@ function duplicatedIds(order) {
   return [...duplicated];
 }
 
-function main(argv) {
+function main(argv: readonly string[]): number {
   const index = argv.indexOf('--file');
   const relative = index === -1 ? DEFAULT_ASSET : argv[index + 1];
   if (!relative) {
@@ -111,7 +136,8 @@ function main(argv) {
   try {
     source = readFileSync(new URL(relative, ROOT), 'utf8');
   } catch (error) {
-    console.error(`check-client-asset: cannot read ${relative} (${error.code ?? error.message})`);
+    const failure = error as {code?: string; message?: string};
+    console.error(`check-client-asset: cannot read ${relative} (${failure.code ?? failure.message})`);
     return 1;
   }
   const report = checkAsset(source, {filename: relative});

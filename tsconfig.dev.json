@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "include": [
+    "scripts/**/*.ts",
+    "modules/**/*.test.ts",
+    "modules/**/*.e2e.ts",
+    "client/src/**/*.test.ts",
+    "client/test/**/*.ts",
+    "lib/**/*.mts",
+    "modules/**/*.mts"
+  ],
+  "exclude": ["node_modules", "vendor/**", ".client-build/**", "dist/**"]
+}

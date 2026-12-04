@@ -46,7 +46,7 @@ Reference bundles inspected on this host:
   },
   "icon": "./icon.svg",
   "exports": {
-    ".": "./lib/index.mjs",
+    ".": "./lib/index.mts",
     "./client": "./client/index.js",
     "./package.json": "./package.json",
     "./icon": "./icon.svg",
@@ -91,6 +91,6 @@ Reference bundles inspected on this host:
 
 ## Notes on Conservative Choices
 
-1. **`locale/{zh,en}.json` structure**: Top-level `"meta": { "title", "description" }` is preserved for DSH's bundle metadata reader (consistent with `dsh-plantuml`, `dsh-a2ui`, `dsh-ops-center`, `dsh-context`, and `vendor/task-board`), while all UI copy keys from `client/src/translations.mjs` and panel-level board keys are placed under flat `"taskCenter.*"` keys so they never collide with `"taskBoard.*"`.
+1. **`locale/{zh,en}.json` structure**: Top-level `"meta": { "title", "description" }` is preserved for DSH's bundle metadata reader (consistent with `dsh-plantuml`, `dsh-a2ui`, `dsh-ops-center`, `dsh-context`, and `vendor/task-board`), while all UI copy keys from `client/src/translations.ts` and panel-level board keys are placed under flat `"taskCenter.*"` keys so they never collide with `"taskBoard.*"`.
 2. **`files` array**: Includes `"vendor"` (same pattern as `dsh-plantuml`) so `vendor/task-board/lib`, `vendor/task-board/locale`, `vendor/task-board/LICENSE`, and `vendor/task-board/package.json` are guaranteed to be packaged. If minimizing tarball size later, `"vendor"` may be narrowed to `["vendor/task-board/lib", "vendor/task-board/locale", "vendor/task-board/LICENSE", "vendor/task-board/package.json"]` once W1/W2 confirms no runtime reads from `vendor/task-board/src`.
 3. **`homepage` & `bugs`**: Derived from `ssh://git@gitea/zzl/dsh-task-center.git` using Gitea's standard web URL layout (`https://gitea/zzl/dsh-task-center#readme` and `.../issues`); adjust protocol/host if the local Gitea web interface uses a different hostname.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.23 — 2026-12-04
+
+### 变更
+
+- **全量 TypeScript 化**：宿主源码改为 `lib/**/*.mts` 与 `modules/**/*.mts`（真实类型，`strict`），由 `tsc -p tsconfig.build.json` 逐文件 emit 出原有 `*.mjs` 运行时文件并提交；`pnpm typecheck` 覆盖宿主与客户端。客户端源码 `client/src/**/*.ts` 由 `scripts/build-client.ts` 先编译再内联成单一 `client/index.js`。测试与开发脚本改为 `.ts`，在 Node 24 上直接运行（类型擦除）。`vendor/task-board` 仍按上游源码用 `scripts/build-vendor.ts` 重建，仅把宿主共享模块（`lib/board-validator`、`modules/cron/auth`）改为 external 引用。
+- **构建产物去噪**：不再生成 vendor source map 与声明 map（少 6 个构建产物），`client/index.js` 的 `dsh-scheduled-mark` 段由手工追加改为正式源码 `client/src/scheduled-mark.ts`，构建脚本确定性覆盖全部四个注册。
+- **仓库瘦身**：从仓库移除 `docs/{board,host,dependency-repair}-*evidence` 原始证据（约 1.8 MB）、`client/index.js.bak-*` 备份与全部 `*.map`；`verify-bundle` 从 20/22 PASS 恢复为 22/22 PASS。
+- 单测 294 项（285 通过，9 项为迁移前既有的真实 Host 集成/回环环境失败，与本版无关）；`verify` 与 `pack` 通过。
+
 ## 0.2.22 — 2026-12-02
 
 ### 新增

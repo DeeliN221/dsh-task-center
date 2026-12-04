@@ -1,6 +1,6 @@
 # dsh-task-center
 
-Use the WebServer-admitted owner Peer supplied to the route handler; do not re-enter scoped Connection authentication. Reproduce the real-token Cookie E2E using DSH_CORE_ROOT, TC_ROOT and FTS_ROOT with the committed admitted-cookie.e2e.mjs. Version 0.2.14 missed the strict consumer dependency boundary; this patch verifies actual Cookie exchange and HTTP routes.
+Use the WebServer-admitted owner Peer supplied to the route handler; do not re-enter scoped Connection authentication. Reproduce the real-token Cookie E2E using DSH_CORE_ROOT, TC_ROOT and FTS_ROOT with the committed admitted-cookie.e2e.ts. Version 0.2.14 missed the strict consumer dependency boundary; this patch verifies actual Cookie exchange and HTTP routes.
 
 Core 0.2.3 compatibility: cron and task-center HTTP guards use Connection source-and-identity admission and accept only a live owner. Older core request-rejection guards remain supported; unknown or failed admission is refused. No scheduler or listener changes are required.
 
@@ -35,9 +35,20 @@ The current release removes the bottom “新建会话继续” continuation act
 `dsh-task-center` `0.2.0` absorbs `@linxin666/dsh-client-ui-task-board` `0.4.15` (vendored under `vendor/task-board/`) so one plugin provides both the `taskBoard` service and all supervisor, cron, and notification capabilities:
 
 - **One npm / DSH bundle**: `dsh-task-center`
-- **One host entry**: `lib/index.mjs` mounts the absorbed Task Board host (`taskBoard` service), Supervisor, Cron scheduler, and Managed Notification worker in a single `apply`.
-- **One client bundle**: `client/index.js` registers both `dsh-task-center` (including `dsh-session-links-navigation`) and `@linxin666/dsh-client-ui-task-board`.
+- **One host entry**: `lib/index.mts` mounts the absorbed Task Board host (`taskBoard` service), Supervisor, Cron scheduler, and Managed Notification worker in a single `apply`.
+- **One client bundle**: `client/index.js` registers four modules — `dsh-session-links-navigation`, `dsh-task-center`, `@linxin666/dsh-client-ui-task-board` and `dsh-scheduled-mark`.
 - **One patch row**: `cordis.patch.yml` declares only `dsh-task-center` (`ui-task-board` is no longer mounted separately).
+
+## TypeScript sources and build
+
+All first-party sources are TypeScript. Host modules live in `lib/**/*.mts` and `modules/**/*.mts` and are built with `pnpm build:host` (`tsc -p tsconfig.build.json`), which emits the shipped `*.mjs` files next to them; the emitted files are committed so a git or tarball install needs no build step. Client sources live in `client/src/**/*.ts`; `node scripts/build-client.ts` compiles them, inlines them with the vendored board asset, appends `client/src/scheduled-mark.ts`, and writes the single deterministic `client/index.js` (`--check` compares it byte for byte). Tests and development scripts are `.ts` and run directly on Node 24+ (type stripping).
+
+```sh
+pnpm -s run typecheck   # lib/modules .mts + client .ts
+pnpm -s run build       # host emit + client asset
+pnpm -s test            # build:host, then the full node --test suite
+pnpm -s run verify      # asset --check, board replay, bundle checks
+```
 
 ## Network transport
 

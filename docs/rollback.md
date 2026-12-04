@@ -7,7 +7,7 @@
 
 以下任一命中即回滚，不要现场改包或反复重试（判定表见 [docs/deploy.md](deploy.md) 第 7 节）：
 
-- `verify-bundle.mjs` / `package-bundle.mjs` 未通过就误装；
+- `verify-bundle.ts` / `package-bundle.ts` 未通过就误装；
 - 宿主启动报 `taskBoard` 重复 provide、`inject` 未满足、`apply` 抛错；
 - GUI 面板缺失、出现两套看板、客户端模块加载失败；
 - 8 个 `task_board_*` 或 5 个 `supervisor_*` 工具缺失；
@@ -95,7 +95,7 @@ node -p "require('/data/dsh/plugins/dsh-task-center/package.json').version"   # 
 | 1 | bundle 列表恢复为 `@linxin666/dsh-client-ui-task-board` + `dsh-task-center` `0.1.2` | `plugin_manager list_bundles` |
 | 2 | 侧栏「看板」和「任务中心」两个面板恢复 | GUI 目视 |
 | 3 | 8 个 `task_board_*` 与 5 个 `supervisor_*` 工具齐全，无重复 | 新会话工具列表 |
-| 4 | 卡片与执行记录与回滚前基线一致 | `node scripts/replay-board.mjs --board /data/dsh/task-board --expected /tmp/task-board-baseline.json` 退出码 0 |
+| 4 | 卡片与执行记录与回滚前基线一致 | `node scripts/replay-board.ts --board /data/dsh/task-board --expected /tmp/task-board-baseline.json` 退出码 0 |
 | 5 | `ledger-v2.json` 的卡片数、`revision` 未下降，数据目录无新增文件 | 只读查看 `/data/dsh/task-board` |
 | 6 | 宿主日志无 `taskBoard` 冲突、无未满足 `inject` | 宿主日志 |
 
@@ -103,7 +103,7 @@ node -p "require('/data/dsh/plugins/dsh-task-center/package.json').version"   # 
 
 1. 只停用 `dsh-task-center`，保留 `@linxin666/dsh-client-ui-task-board` 一个 bundle：看板可用、任务中心面板缺失，属可接受降级；
 2. 两个 bundle 都停用时：工具与面板不可用，但 `/data/dsh` 数据完好，禁止手工改动账本；
-3. 把 `verify-bundle.mjs` 的 FAIL 清单、宿主日志片段与包 `sha256` 交回主控，修好后按 [docs/deploy.md](deploy.md) 重新走一遍，新目录名带新的 `<sha8>` 后缀，避免覆盖现场。
+3. 把 `verify-bundle.ts` 的 FAIL 清单、宿主日志片段与包 `sha256` 交回主控，修好后按 [docs/deploy.md](deploy.md) 重新走一遍，新目录名带新的 `<sha8>` 后缀，避免覆盖现场。
 
 ## 6. 数据目录（全程不动）
 

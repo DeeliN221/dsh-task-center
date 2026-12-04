@@ -45,7 +45,7 @@ Before any later approved installation, capture an immutable snapshot of the ins
 
 Rollback differs by artifact:
 
-- Host files (`lib/index.mjs`, supervisor queue/admission/index/notification/panel files): restore the previous pinned package as a whole; do not mix individual queue/adapter versions.
+- Host files (`lib/index.mts`, supervisor queue/admission/index/notification/panel files): restore the previous pinned package as a whole; do not mix individual queue/adapter versions.
 - State files: the previous parser does not understand all new statuses. If no new requests/deliveries occurred, restore the pre-upgrade state snapshot with the old package. If they did occur, do **not** overwrite the current state with an older snapshot: it would lose dedup receipts. Keep the candidate stopped, preserve both states, and reconcile board markers and accepted notifications before producing a reviewed compatibility conversion. No lossy automatic downgrade script is supplied.
 - Docs/tests/package metadata: Git revert of the candidate commit is sufficient in an isolated source checkout. No production data is affected by that source revert.
 - Workspace archives: restoration is an explicit user operation, not a package migration. Package rollback must never automatically rearchive or unarchive user sessions.
@@ -61,7 +61,7 @@ export DSH_TEST_MODULE_ROOT=/app/runtime/node_modules/.pnpm/node_modules
 export DSH_REACT_TEST_PACKAGE=/app/profile-template/node_modules/.pnpm/react-dom@18.3.1_react@18.3.1/node_modules/react-dom/package.json
 npm test
 npm run verify
-node scripts/package-bundle.mjs --out ../artifacts --json
+node scripts/package-bundle.ts --out ../artifacts --json
 ```
 
 The SDK suite loads actual installed `ApiSessionList`, `WorkspaceCommands`, and `underArchivedSession` implementations against isolated in-memory services and a temporary workspace JSON. Transport, persistence services and external sending remain controlled fixtures; these tests are not a deployed Host/browser test. Existing composition tests mount the real package entry and vendored board against an isolated ledger. Baseline archived-session regression failed as expected; the same invariant passes in the candidate. Raw logs, acceptance.json, package hash and exact Git commit are in the containing delivery directory.

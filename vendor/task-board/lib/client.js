@@ -13689,5 +13689,3 @@ ${e}</tr>
 		return exports.apply = apply, exports.bindSettingsForm = bindSettingsForm, exports.inject = inject, exports.servedEntryId = servedEntryId, module.exports;
 	}
 });
-
-//# sourceMappingURL=client.js.map

@@ -1,18 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildClientAsset} from '../../scripts/build-client.mjs';
-import {checkAsset,EXPECTED_IDS} from '../../scripts/check-client-asset.mjs';
+import {buildClientAsset} from '../../scripts/build-client.ts';
+import {checkAsset,EXPECTED_IDS} from '../../scripts/check-client-asset.ts';
 
 const source=readFileSync(new URL('../index.js',import.meta.url),'utf8');
 
 test('the committed asset is exactly what the build script generates',()=>{
   assert.equal(buildClientAsset(),source);
   const loads=[...source.matchAll(/__ModuleLoader__\.load\(/g)];
-  assert.equal(loads.length,3);
+  assert.equal(loads.length,4);
 });
 
-test('one asset registers exactly three distinct modules, board mountable',()=>{
+test('one asset registers exactly four distinct modules, board mountable',()=>{
   const report=checkAsset(source);
   assert.deepEqual(report.problems,[]);
   assert.deepEqual(report.order,EXPECTED_IDS);
