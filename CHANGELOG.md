@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.26 — 2026-12-05
+
+### 变更
+
+- **停止加载浏览器 UI**：`package.json` 去掉 `dsh.client`（同时去掉 `exports ./client`），DSH 不再加载任务中心面板、
+  看板面板与会话行定时标记。展示交给 Obsidian TaskNotes；DSH 侧只留执行账本、工具与 TaskNotes 桥。
+- `client/index.js` 与构建链暂时保留在仓库与包里（便于回滚），0.3.0 再删除；`verify-bundle` 新增
+  `client.disabled` 检查，`pkg.exports` 在 host-only 模式下不再要求 `./client`。
+- 安装前提：先在 `cordis.patch.yml` 打开 `tasknotes.enabled` 并在 TaskNotes 里加好 Boolean 用户字段 `dsh`，
+  否则装上后既没有面板也看不到任务。
+
+
 ## 0.2.25 — 2026-12-05
 
 ### 新增

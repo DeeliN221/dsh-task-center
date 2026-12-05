@@ -36,7 +36,7 @@ The current release removes the bottom “新建会话继续” continuation act
 
 - **One npm / DSH bundle**: `dsh-task-center`
 - **One host entry**: `lib/index.mts` mounts the absorbed Task Board host (`taskBoard` service), Supervisor, Cron scheduler, and Managed Notification worker in a single `apply`.
-- **One client bundle**: `client/index.js` registers four modules — `dsh-session-links-navigation`, `dsh-task-center`, `@linxin666/dsh-client-ui-task-board` and `dsh-scheduled-mark`.
+- **No browser UI (0.2.26+)**: `package.json` no longer declares `dsh.client`, so DSH loads no task panel or kanban. `client/index.js` stays in the package until 0.3.0 removes it; the TaskNotes bridge and the `task_board_*`/`supervisor_*`/`tasknotes_*` tools are the working surface.
 - **Optional TaskNotes bridge** (`tasknotes`, off by default): a Boolean `dsh` user field on a TaskNotes note acts as the hand-off checkbox; `tasknotes_scan`/`_import`/`_status` turn it into a board card and write execution state back to the note's `dshCard`/`dshState`/`dshSession`/`dshUpdated` keys. See [the design](docs/tasknotes-bridge.md).
 - **One patch row**: `cordis.patch.yml` declares only `dsh-task-center` (`ui-task-board` is no longer mounted separately).
 

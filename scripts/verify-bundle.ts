@@ -377,10 +377,12 @@ function main() {
     const pkg = requirePkg();
     const exportsField = pkg.exports && typeof pkg.exports === 'object' ? pkg.exports : {};
     const keys = Object.keys(exportsField);
-    const missing = REQUIRED_EXPORTS.filter((key) => !keys.includes(key));
+    // A host-only build declares no dsh.client, so it also drops ./client.
+    const required = pkg.dsh?.client === undefined ? REQUIRED_EXPORTS.filter((key) => key !== './client') : REQUIRED_EXPORTS;
+    const missing = required.filter((key) => !keys.includes(key));
     return {
       ok: missing.length === 0,
-      detail: missing.length === 0 ? `exports=${REQUIRED_EXPORTS.join(' ')}` : `missing exports: ${missing.join(', ')}`,
+      detail: missing.length === 0 ? `exports=${required.join(' ')}` : `missing exports: ${missing.join(', ')}`,
     };
   });
   add('package.json', 'pkg.files', () => {
@@ -434,6 +436,10 @@ function main() {
   // always shipped with this plugin, the task-center panel, and the absorbed
   // board panel. Extra ids are a merge bug, not a feature.
   const EXPECTED_CLIENT_IDS = ['dsh-session-links-navigation', 'dsh-task-center', TASK_BOARD_MODULE_ID, 'dsh-scheduled-mark'];
+  add('client', 'client.disabled', () => {
+    const disabled = requirePkg().dsh?.client === undefined;
+    return {ok: true, detail: disabled ? 'package.json has no dsh.client; the browser UI is not loaded (host-only build)' : 'dsh.client is declared; the browser UI loads'};
+  });
   add('client', 'client.loader-calls', () => {
     const text = requireClient();
     const count = countMatches(text, /__ModuleLoader__\.load\s*\(/);

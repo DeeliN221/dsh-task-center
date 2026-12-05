@@ -78,9 +78,8 @@ S4 cron 以看板为主；S9 保留父子并发；S5/S10 不建总览页；S8 �
 阶段（注意：DSH 的 `dsh.client` 是安装级开关，没有运行时开关）：
 
 1. **0.2.25（已完成）**：桥支持 `dshWorkspace/dshModel/dshPermission` 与 A1′ 权限拒绝；UI 不动。
-2. **0.2.26（待做）**：`package.json` 去掉 `dsh.client`（UI 不再加载），客户端文件暂留仓库以便回滚；
-   调整 verify/pack 的 client 必检项为“存在但未启用”的说明性检查；装到 home 实例验证：侧栏无任务面板、
-   看板不可用、工具与写回照常。
+2. **0.2.26（已完成代码）**：`package.json` 去掉 `dsh.client`（UI 不再加载），客户端文件暂留仓库以便回滚；
+   调整 verify/pack 的 client 必检项为“存在但未启用”的说明性检查；装到 home 实例验证：侧栏无任务面板、看板不可用、工具与写回照常（设备验证待做）。
 3. **0.3.0（待做）**：删除 `client/src/**`、`client/index.js`、build-client / check-client-asset、客户端测试、
    vendor 看板客户端与相关 vendor 构建段；包变 host-only；破坏性版本。
 4. 回滚：0.2.26 阶段可装回 0.2.25；0.3.0 后只能装回旧版本包。
