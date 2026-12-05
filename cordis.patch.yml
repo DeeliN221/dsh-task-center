@@ -19,6 +19,13 @@
           remoteIdleMs: 60000
         cron:
           dir: !!js (process.env.DSH_HOME || process.env.HOME + '/.dsh') + '/cron'
+        # TaskNotes 桥（默认关闭）：开启后笔记里的「交给 DSH」勾选可建成看板卡片，
+        # 执行态只写回笔记 frontmatter 的 dshCard/dshState/dshSession/dshUpdated。
+        tasknotes:
+          enabled: false
+          vaultPath: !!js process.env.TASKNOTES_VAULT || ''
+          writeBack: true
+          candidateDays: 7
         notifications:
           enabled: true
           routesFile: !!js (process.env.DSH_HOME || process.env.HOME + '/.dsh') + '/cron/notify-routes.json'

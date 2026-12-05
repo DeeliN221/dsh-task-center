@@ -9,6 +9,7 @@ import {guard, readJsonBody, writeJson} from '../modules/cron/routes.mjs';
 import {createNotificationWorker} from '../modules/notifications/worker.mjs';
 import {readPreview} from './preview.mjs';
 import {registerBoardRoutes} from './board-routes.mjs';
+import {applyTaskNotes, resolveTaskNotesConfig, type ResolvedTaskNotesConfig, type TaskNotesConfigInput} from '../modules/tasknotes/index.mjs';
 import type {RouteHandler} from './board-routes.mjs';
 
 export const name = 'dsh-task-center';
@@ -32,6 +33,9 @@ export const Config = Schema.object({
   cron: Schema.object({dir: Schema.string(), pollMs: Schema.number()}),
   notifications: Schema.object({enabled: Schema.boolean(), routesFile: Schema.string(), statePath: Schema.string(),
     sessionRoot: Schema.string(), pollMs: Schema.number(), timeoutMs: Schema.number(), pythonBinary: Schema.string(), dryRun: Schema.boolean()}),
+  // TaskNotes bridge: opt-in, empty vault path keeps it off.
+  tasknotes: Schema.object({enabled: Schema.boolean(), vaultPath: Schema.string(), tasksFolder: Schema.string(),
+    archiveFolder: Schema.string(), taskTag: Schema.string(), linksPath: Schema.string(), writeBack: Schema.boolean(), candidateDays: Schema.number()}),
 });
 
 /** One exact host route: the shape the Host web server registers and disposes. */
@@ -97,6 +101,7 @@ export type RowConfig = BoardMountConfig & {
   supervisor?: SupervisorConfigInput;
   cron?: CronConfigInput;
   notifications?: NotificationConfigInput;
+  tasknotes?: TaskNotesConfigInput;
 };
 
 /** The supervisor config after every default is filled in. */
@@ -134,6 +139,7 @@ export interface ResolvedConfig {
   supervisor: ResolvedSupervisorConfig;
   cron: ResolvedCronConfig;
   notifications: ResolvedNotificationConfig;
+  tasknotes: ResolvedTaskNotesConfig;
 }
 
 /** The board's wire document, as far as the scheduled-session marker route reads it. */
@@ -160,6 +166,7 @@ export function resolveConfig(config: RowConfig = {}, env: NodeJS.ProcessEnv = p
     cron: {dir: join(home, 'cron'), ...config.cron, managedNotifications: true},
     notifications: {enabled: true, routesFile: join(home, 'cron', 'notify-routes.json'), statePath: join(home, 'cron', 'state', 'card-notify.json'),
       sessionRoot: join(home, 'sessions'), pollMs: 3000, timeoutMs: 180000, ...config.notifications},
+    tasknotes: resolveTaskNotesConfig(config.tasknotes, home),
   };
 }
 
@@ -205,6 +212,10 @@ async function startConsumers(ctx: HostContext, rawConfig: RowConfig): Promise<v
     managedNotificationRoutesFile: config.notifications.routesFile,
   }});
   const cron = applyCron(ctx, config.cron);
+  // The TaskNotes bridge is opt-in; its tools appear on the board extension
+  // surface and its subscriber writes execution state back into the notes.
+  const disposeTaskNotes = await applyTaskNotes(ctx, config.tasknotes);
+  ctx.effect(() => () => disposeTaskNotes(), 'dsh-task-center: tasknotes bridge');
   const notifications = createNotificationWorker({config: config.notifications, getBoard: () => ctx.taskBoard.snapshot(),
     logger: message => {warnHost(ctx, message);}});
   ctx.effect(() => () => notifications.close(), 'dsh-task-center: managed notifications');

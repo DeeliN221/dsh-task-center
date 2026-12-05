@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.24 — 2026-12-05
+
+### 新增
+
+- **TaskNotes 桥（P1，默认关闭）**：`modules/tasknotes/` 新增只读扫描 + 导入 + 状态投影三层。
+  TaskNotes 任务用 Boolean 用户字段 `dsh` 作为交办信号（任务弹窗复选框，桥只读）；
+  `tasknotes_import` 经看板动作路径 `apply('create')` 建卡，卡片描述写 `notes:` 回链；
+  看板订阅变化后只把执行态写回笔记 frontmatter 的 `dshCard/dshState/dshSession/dshUpdated`
+  四个键，写前复核 sha、冲突跳过；`links.json` 为权威映射。
+  三个工具：`tasknotes_scan`（含到期候选，只列不导）、`tasknotes_import`（幂等）、`tasknotes_status`。
+  配置段 `tasknotes`（`enabled: false` 默认、`vaultPath` 显式、`writeBack`、`candidateDays`）。
+  设计与实现清单见 `docs/tasknotes-bridge.md`、`docs/tasknotes-bridge-plan.md`。
+- 新增 24 项单测：frontmatter 保字节读写、扫描过滤与候选窗口、映射原子写与损坏恢复、导入幂等、
+  写回 CAS/幂等/用户编辑保护、装配注册三工具。
+
+
 ## 0.2.23 — 2026-12-04
 
 ### 变更

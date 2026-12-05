@@ -30,6 +30,7 @@ Core 0.2.3 兼容：cron 与任务中心 HTTP 防护复用 Connection 的来源�
 - **唯一插件包**：`dsh-task-center`
 - **统一宿主入口**：`lib/index.mts` 在同一次 `apply` 中挂载任务看板宿主（提供 `taskBoard` 服务）、任务主管、脚本定时调度与托管通知 worker。
 - **统一客户端资产**：`client/index.js` 单文件内注册四个模块：`dsh-session-links-navigation`（会话深链导航）、`dsh-task-center`、`@linxin666/dsh-client-ui-task-board` 与 `dsh-scheduled-mark`（会话行首定时标记）。
+- **可选 TaskNotes 桥**（`tasknotes`，默认关闭）：TaskNotes 的 Boolean 用户字段 `dsh` 即「交给 DSH」勾选；`tasknotes_scan`/`_import`/`_status` 把勾选变成看板卡片，并把执行态写回笔记的 `dshCard`/`dshState`/`dshSession`/`dshUpdated`。见[设计稿](docs/tasknotes-bridge.md)。
 - **单行配置声明**：`cordis.patch.yml` 仅保留 `dsh-task-center` 一行，不再单独挂载 `ui-task-board`。
 
 ## TypeScript 源码与构建
