@@ -17,5 +17,5 @@
     "noEmit": true
   },
   "include": ["lib/**/*.mts", "modules/**/*.mts", "types/**/*.d.ts"],
-  "exclude": ["**/*.test.ts", "modules/**/*.test.ts", "modules/**/*.e2e.ts", "modules/supervisor/test-support/**", "client/**", "scripts/**", "vendor/**"]
+  "exclude": ["**/*.test.ts", "modules/**/*.test.ts", "modules/**/*.e2e.ts", "modules/supervisor/test-support/**", "scripts/**", "vendor/**"]
 }

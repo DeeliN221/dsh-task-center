@@ -1,6 +1,6 @@
 {
   "name": "dsh-task-center",
-  "version": "0.2.26",
+  "version": "0.3.0",
   "private": false,
   "license": "MIT",
   "author": "zzl",
@@ -25,7 +25,6 @@
   "files": [
     "lib",
     "modules",
-    "client",
     "vendor",
     "locale",
     "docs",
@@ -41,17 +40,14 @@
     "LICENSE",
     "tsconfig.json",
     "tsconfig.build.json",
-    "tsconfig.client.json",
-    "tsconfig.dev.json",
-    "tsconfig.client-build.json"
+    "tsconfig.dev.json"
   ],
   "scripts": {
-    "build": "pnpm -s run build:host && pnpm -s run build:client",
+    "build": "pnpm -s run build:host",
     "build:host": "tsc -p tsconfig.build.json",
-    "build:client": "node scripts/build-client.ts",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json && node scripts/build-client.ts --check",
-    "test": "pnpm -s run build:host && node --import ./modules/supervisor/test-support/register.mjs --test \"modules/**/*.test.ts\" \"modules/*.test.ts\" \"client/src/*.test.ts\" \"client/test/*.test.ts\"",
-    "verify": "node scripts/build-client.ts --check && node scripts/replay-board.ts --fixture test/fixtures/task-board-sample.json && node scripts/verify-bundle.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "pnpm -s run build:host && node --import ./modules/supervisor/test-support/register.mjs --test \"modules/**/*.test.ts\" \"modules/*.test.ts\"",
+    "verify": "node scripts/build-vendor.ts --check && node scripts/replay-board.ts --fixture test/fixtures/task-board-sample.json && node scripts/verify-bundle.ts",
     "pack": "node scripts/package-bundle.ts"
   },
   "dependencies": {
@@ -69,11 +65,6 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
-    "@types/react": "^18.3.32",
-    "lightningcss": "1.33.0",
-    "marked": "18.1.1",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
     "rolldown": "1.2.19",
     "semver": "^7.7.3",
     "typescript": "6.0.3"

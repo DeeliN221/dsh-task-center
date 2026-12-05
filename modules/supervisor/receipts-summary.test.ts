@@ -226,27 +226,6 @@ test('the status probe answers summaries, and full receipts only on request', as
     t.diagnostic(`receipt route fixture: summary=${summaryBytes} bytes; full=${fullBytes} bytes`);
     assert.ok(summaryBytes * 10 < fullBytes, `${summaryBytes} vs ${fullBytes}`);
 
-    // The panel is the surface that shows receipts: its list stays paged, and
-    // one detail read still resolves the full record it renders.
-    const panel = await get(routes, '/plugins/dsh-task-center/panel?section=notifications&limit=10');
-    assert.equal(panel.status, 200);
-    const page = JSON.parse(panel.body);
-    assert.equal(page.counts.notifications, 200);
-    assert.equal(page.sections.notifications.items.length, 10);
-    assert.equal(page.sections.notifications.items[0].message, undefined, 'a table never carries the payload');
-    assert.equal(page.sections.notifications.items[0].id, 'notice-199');
-    const secondPage = await get(routes, '/plugins/dsh-task-center/panel?section=notifications&page=2&limit=10');
-    const next = JSON.parse(secondPage.body).sections.notifications;
-    assert.equal(next.items[0].id, 'notice-189');
-    assert.equal(next.total, 200);
-    assert.equal(next.pages, 20);
-    assert.equal((await get(routes, '/plugins/dsh-task-center/panel?section=notifications&id=missing')).status, 404);
-    const detail = await get(routes, '/plugins/dsh-task-center/panel?section=notifications&id=notice-0');
-    assert.equal(detail.status, 200);
-    assert.ok(JSON.parse(detail.body).detail.message.includes('[任务自动回报 notice-0]'));
-    const followDetail = await get(routes, '/plugins/dsh-task-center/panel?section=followups&id=follow-0');
-    assert.equal(followDetail.status, 200);
-    assert.ok(JSON.parse(followDetail.body).detail.text.length > 300, 'the full instruction is one id away');
   } finally {
     for (const cleanup of cleanups.reverse()) await cleanup?.();
     await rm(root, {recursive: true, force: true});

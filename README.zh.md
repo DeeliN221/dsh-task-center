@@ -6,7 +6,7 @@ Core 0.2.3 兼容：cron 与任务中心 HTTP 防护复用 Connection 的来源�
 
 <img src="icon.svg" width="56" height="56" alt="任务中心图标" align="right" />
 
-**`0.2.26` 当前版（无浏览器 UI）** DeepSeek Harness (DSH) 标准插件包：**任务看板宿主半**（吸收自 `@linxin666/dsh-client-ui-task-board` `0.4.15`）、**任务主管（Supervisor）**、**脚本定时调度（Cron）**、**托管通知（Managed Notifications）** 与 **TaskNotes 桥**合并为一个仓库、一行 bundle 声明。0.2.26 起不再加载浏览器 UI（去掉 `dsh.client`），展示与排期交给 Obsidian TaskNotes；0.3.0 分支会彻底删除客户端代码。
+**`0.3.0` 当前版（host-only）** DeepSeek Harness (DSH) 标准插件包：**任务看板宿主半**（吸收自 `@linxin666/dsh-client-ui-task-board` `0.4.15`）、**任务主管（Supervisor）**、**脚本定时调度（Cron）**、**托管通知（Managed Notifications）** 与 **TaskNotes 桥**合并为一个仓库、一行 bundle 声明。不提供浏览器 UI，展示交给 Obsidian TaskNotes。
 
 [English](README.md)
 
@@ -29,19 +29,19 @@ Core 0.2.3 兼容：cron 与任务中心 HTTP 防护复用 Connection 的来源�
 
 - **唯一插件包**：`dsh-task-center`
 - **统一宿主入口**：`lib/index.mts` 在同一次 `apply` 中挂载任务看板宿主（提供 `taskBoard` 服务）、任务主管、脚本定时调度与托管通知 worker。
-- **不再加载浏览器 UI（0.2.26 起）**：`package.json` 去掉 `dsh.client`，DSH 不再加载任务面板与看板；`client/index.js` 留在包里到 0.3.0 删除。工作入口变成 TaskNotes 桥与 `task_board_*`/`supervisor_*`/`tasknotes_*` 工具。
+- **无浏览器 UI（0.3.0）**：client 资产、构建脚本与厂商看板客户端已删除，`package.json` 不再声明 `dsh.client`；工作入口是 TaskNotes 桥与 `task_board_*`/`supervisor_*`/`tasknotes_*` 工具。
 - **可选 TaskNotes 桥**（`tasknotes`，默认关闭）：TaskNotes 的 Boolean 用户字段 `dsh` 即「交给 DSH」勾选；`tasknotes_scan`/`_import`/`_status` 把勾选变成看板卡片，并把执行态写回笔记的 `dshCard`/`dshState`/`dshSession`/`dshUpdated`。见[设计稿](docs/tasknotes-bridge.md)。
 - **单行配置声明**：`cordis.patch.yml` 仅保留 `dsh-task-center` 一行，不再单独挂载 `ui-task-board`。
 
 ## TypeScript 源码与构建
 
-一方源码全部为 TypeScript：宿主模块在 `lib/**/*.mts` 与 `modules/**/*.mts`，由 `pnpm build:host`（`tsc -p tsconfig.build.json`）逐文件 emit 出提交在仓库里的同名 `*.mjs`，因此 git/压缩包安装都不需要构建步骤。客户端源码在 `client/src/**/*.ts`，`node scripts/build-client.ts` 编译后与 vendored 看板资产一起内联、追加 `client/src/scheduled-mark.ts`，确定性产出单文件 `client/index.js`（`--check` 逐字节比对）。测试与开发脚本为 `.ts`，在 Node 24+ 上直接运行（类型擦除）。
+一方源码全部为 TypeScript：宿主模块在 `lib/**/*.mts` 与 `modules/**/*.mts`，由 `pnpm build:host`（`tsc -p tsconfig.build.json`）逐文件 emit 出提交在仓库里的同名 `*.mjs`，因此 git/压缩包安装都不需要构建步骤。嵌入看板的宿主半由 `node scripts/build-vendor.ts` 重建（`--check` 逐字节比对）。0.3.0 起没有客户端产物。测试与开发脚本为 `.ts`，在 Node 24+ 上直接运行（类型擦除）。
 
 ```sh
-pnpm -s run typecheck   # lib/modules .mts 与 client .ts
-pnpm -s run build       # 宿主 emit + 客户端资产
+pnpm -s run typecheck   # lib/modules .mts
+pnpm -s run build       # 宿主 emit
 pnpm -s test            # 先 build:host，再跑完整 node --test
-pnpm -s run verify      # 资产 --check、看板回放、bundle 校验
+pnpm -s run verify      # vendor --check、看板回放、bundle 校验
 ```
 
 ## 网络传输

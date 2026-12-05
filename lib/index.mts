@@ -142,11 +142,6 @@ export interface ResolvedConfig {
   tasknotes: ResolvedTaskNotesConfig;
 }
 
-/** The board's wire document, as far as the scheduled-session marker route reads it. */
-interface BoardDocument {
-  tasks?: Array<{executions?: Array<{sessionId?: string}>}>;
-}
-
 /**
  * Resolve every site path from one home directory.
  *
@@ -245,7 +240,6 @@ async function startConsumers(ctx: HostContext, rawConfig: RowConfig): Promise<v
       }
     }}));
   }
-  disposers.push(ctx.webServer.register({kind: 'exact', path: '/plugins/dsh-task-center/panel', handler: supervisor.panelHandler}));
   const boardRoutes = registerBoardRoutes({
     register: (path, handler) => ctx.webServer.register({kind: 'exact', path, handler}),
     getBoard: () => ctx.taskBoard,
@@ -253,24 +247,6 @@ async function startConsumers(ctx: HostContext, rawConfig: RowConfig): Promise<v
     logger: message => {warnHost(ctx, message);},
   });
   ctx.effect(() => () => boardRoutes.dispose(), 'dsh-task-center: board delta transport');
-  // 定时任务会话标记：原独立插件 dsh-scheduled-mark 的宿主半并入这里。
-  // 只读看板执行记录，返回「曾以定时执行跑过」的 sessionId 集合，供侧栏行首日历图标使用。
-  disposers.push(ctx.webServer.register({kind: 'exact', path: '/plugins/dsh-scheduled-mark/ids', async handler(req, res) {
-    if (req.method !== 'GET') return writeJson(res, 405, {ok: false, error: 'method-not-allowed'}, {allow: 'GET'});
-    try {
-      const document = ctx.taskBoard.snapshot() as BoardDocument;
-      const tasks = document.tasks || [];
-      const ids = new Set<string>();
-      for (const task of tasks) {
-        for (const execution of task.executions || []) {
-          if (execution && execution.sessionId) ids.add(execution.sessionId);
-        }
-      }
-      return writeJson(res, 200, {ids: [...ids]});
-    } catch (error) {
-      return writeJson(res, 500, {ids: [], error: errorMessage(error).slice(0, 300)});
-    }
-  }}));
   register('/plugins/dsh-task-center/state', ['GET'], async (_body, req) => {
     const records = new URL(req?.url ?? '/', 'http://localhost').searchParams.get('records') === '1' ? 'full' : 'summary';
     return state({records});

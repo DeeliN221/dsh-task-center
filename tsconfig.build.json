@@ -7,5 +7,5 @@
     "removeComments": false
   },
   "include": ["lib/**/*.mts", "modules/**/*.mts", "types/**/*.d.ts"],
-  "exclude": ["**/*.test.ts", "modules/**/*.e2e.ts", "modules/supervisor/test-support/**", "client/**", "scripts/**", "vendor/**", "node_modules"]
+  "exclude": ["**/*.test.ts", "modules/**/*.e2e.ts", "modules/supervisor/test-support/**", "scripts/**", "vendor/**", "node_modules"]
 }

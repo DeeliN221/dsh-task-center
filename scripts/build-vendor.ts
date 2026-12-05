@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** Rebuild the embedded board from reviewed sources, never patch its assets.
- * Build-only tools: rolldown 1.2.19, lightningcss 1.33.0, marked 18.1.1, TypeScript 6.0.3.
+ * Build tools: rolldown 1.2.19 and TypeScript 6.0.3 (the client bundle was removed in 0.3.0).
  * DSH_BUILD_MODULE_ROOT may point at an isolated tool installation's node_modules.
  */
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
@@ -17,7 +17,7 @@ const tools = createRequire(process.env.DSH_BUILD_MODULE_ROOT
 // Unrelated upstream declarations remain byte-identical.
 const HOST_MODULE = /^\.\.\/\.\.\/\.\.\/(?:lib|modules)\/.*\.mjs$/;
 
-const DECLARATION_SOURCES = ['client/host-api', 'core/controller', 'host-routes', 'core/remote-transport'];
+const DECLARATION_SOURCES = ['core/controller', 'host-routes', 'core/remote-transport'];
 
 function declarationArtifacts(ts) {
   const artifacts = [];
@@ -55,8 +55,7 @@ function declarationArtifacts(ts) {
 
 export async function buildVendorAssets({check = false} = {}) {
   const {rolldown} = await import(pathToFileURL(tools.resolve('rolldown')).href);
-  const {transform} = tools('lightningcss');
-  const versions = {rolldown: '1.2.19', lightningcss: '1.33.0', marked: '18.1.1', typescript: '6.0.3'};
+  const versions = {rolldown: '1.2.19', typescript: '6.0.3'};
   for (const [name, expected] of Object.entries(versions)) {
     // Build tools need not export their manifests; walk from their entry.
     let directory = dirname(tools.resolve(name));
@@ -69,58 +68,30 @@ export async function buildVendorAssets({check = false} = {}) {
     if (actual !== expected) throw new Error(`build-vendor: ${name} ${expected} required (found ${actual})`);
   }
   let count = 0;
-  for (const entry of ['index', 'client']) {
-    const client = entry === 'client';
+  {
     const bundle = await rolldown({
       cwd: vendor,
-      input: client ? 'src/client/index.ts' : 'src/index.ts',
+      input: 'src/index.ts',
       // Host-side modules stay outside the vendored bundle: they are emitted by
       // this plugin's own build and are imported from the same files the host
       // half uses, so both sides share one implementation.
-      external: id => id.startsWith('node:') || HOST_MODULE.test(id)
-        || (!id.startsWith('.') && !id.startsWith('/') && id !== 'marked' && id !== '\0task-board-marked'),
-      transform: {jsx: {runtime: 'automatic'}},
-      plugins: [{
-        name: 'embedded-board-css',
-        resolveId(id) {if (id === 'marked') return '\0task-board-marked';},
-        load(id) {
-          // A stable virtual id keeps the isolated tools' absolute path out of
-          // generated code and source maps, regardless of where tools live.
-          if (id === '\0task-board-marked') return {moduleType: 'js', code: readFileSync(tools.resolve('marked'), 'utf8')};
-          if (!id.endsWith('.module.css')) return;
-          const filename = relative(vendor, id).replaceAll('\\', '/');
-          const result = transform({filename, code: Buffer.from(readFileSync(id)), cssModules: true, minify: true});
-          const classes = Object.fromEntries(Object.entries(result.exports).sort(([a], [b]) => a.localeCompare(b, 'en')).map(([name, value]) => [name, value.name]));
-          const tagId = `task-board:${filename}`;
-          return {moduleType: 'js', code: `const css = ${JSON.stringify(result.code.toString())};
-const tagId = ${JSON.stringify(tagId)};
-if (typeof document !== 'undefined' && document.querySelector('style[data-plugin-css=' + JSON.stringify(tagId) + ']') === null) {
-  const tag = document.createElement('style'); tag.setAttribute('data-plugin-css', tagId);
-  tag.textContent = css; document.head.appendChild(tag);
-}
-export default ${JSON.stringify(classes)};`};
-        },
-      }],
+      external: id => id.startsWith('node:') || HOST_MODULE.test(id) || (!id.startsWith('.') && !id.startsWith('/')),
     });
     try {
       const {output} = await bundle.generate({
-        format: client ? 'cjs' : 'es',
-        file: `lib/${entry}.js`,
+        format: 'es',
+        file: 'lib/index.js',
         // No source maps: they are build debug output, not a shipped asset.
         sourcemap: false,
         minify: {compress: true, mangle: false, codegen: false},
         exports: 'named',
-        ...(client ? {
-          banner: 'window.__ModuleLoader__.load({id: "@linxin666/dsh-client-ui-task-board", factory: (require) => {\nvar module = {exports: {}}; var exports = module.exports;',
-          footer: 'return module.exports;\n}});',
-        } : {}),
       });
       for (const artifact of output) {
         const target = resolve(vendor, 'lib', artifact.fileName);
         const content = artifact.type === 'chunk' ? artifact.code : artifact.source;
         if (check) {
           if (!Buffer.from(readFileSync(target)).equals(Buffer.from(content))) {
-            throw new Error(`build-vendor: ${relative(vendor, target)} is stale; run build-client`);
+            throw new Error(`build-vendor: ${relative(vendor, target)} is stale; run build-vendor`);
           }
         } else writeFileSync(target, content);
         count++;
@@ -130,7 +101,7 @@ export default ${JSON.stringify(classes)};`};
   for (const {target, content} of declarationArtifacts(tools('typescript'))) {
     if (check) {
       if (!existsSync(target) || readFileSync(target, 'utf8') !== content) {
-        throw new Error(`build-vendor: ${relative(vendor, target)} is stale; run build-client`);
+        throw new Error(`build-vendor: ${relative(vendor, target)} is stale; run build-vendor`);
       }
     } else {
       mkdirSync(dirname(target), {recursive: true});

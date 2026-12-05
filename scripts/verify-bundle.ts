@@ -13,8 +13,6 @@
  *   - package.json is the merged standard-bundle manifest;
  *   - `cordis.patch.yml` holds one `insert` row, `id: dsh-task-center`, and
  *     never mentions `ui-task-board`;
- *   - `client/index.js` is a single asset registering exactly two modules, one
- *     of them `@linxin666/dsh-client-ui-task-board`, and is not an ES module;
  *   - the host entry mounts `lib/vendor-board.mjs` and provides `taskBoard`
  *     exactly once;
  *   - shipped code holds no `/data/dsh` literal outside tests and comments;
@@ -29,9 +27,8 @@ import { fileURLToPath } from 'node:url';
 import { argv, exit } from 'node:process';
 
 const PACKAGE_NAME = 'dsh-task-center';
-const TASK_BOARD_MODULE_ID = '@linxin666/dsh-client-ui-task-board';
-const REQUIRED_EXPORTS = ['.', './client', './package.json', './icon', './locale/*.json'];
-const REQUIRED_FILES = ['lib', 'modules', 'client', 'vendor', 'locale', 'scripts', 'cordis.patch.yml'];
+const REQUIRED_EXPORTS = ['.', './package.json', './icon', './locale/*.json'];
+const REQUIRED_FILES = ['lib', 'modules', 'vendor', 'locale', 'scripts', 'cordis.patch.yml'];
 const FORBIDDEN_ROOT = '/data/dsh';
 const SCAN_DIRS = ['lib', 'modules'];
 const SCAN_EXTS = ['.mjs', '.js'];
@@ -301,7 +298,7 @@ function main() {
   }
 
   const pkgPath = join(root, 'package.json');
-  const state = { pkg: null, pkgError: null, patch: null, patchError: null, client: null, clientError: null, host: null, hostError: null };
+  const state = { pkg: null, pkgError: null, patch: null, patchError: null, host: null, hostError: null };
   try {
     state.pkg = readJson(pkgPath);
   } catch (error) {
@@ -313,13 +310,6 @@ function main() {
     state.patch = readText(patchPath);
   } catch {
     state.patchError = 'cordis.patch.yml missing';
-  }
-
-  const clientPath = join(root, 'client', 'index.js');
-  try {
-    state.client = readText(clientPath);
-  } catch {
-    state.clientError = 'client/index.js missing';
   }
 
   const hostPath = join(root, 'lib', 'index.mjs');
@@ -336,10 +326,6 @@ function main() {
   const requirePatch = () => {
     if (state.patchError) throw new Error(state.patchError);
     return state.patch;
-  };
-  const requireClient = () => {
-    if (state.clientError) throw new Error(state.clientError);
-    return state.client;
   };
   const requireHost = () => {
     if (state.hostError) throw new Error(state.hostError);
@@ -359,8 +345,8 @@ function main() {
   add('package.json', 'pkg.version', () => {
     const pkg = requirePkg();
     const version = String(pkg.version ?? '');
-    const ok = /^0\.2\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version);
-    return { ok, detail: ok ? `version=${version}` : `version=${JSON.stringify(pkg.version ?? null)} is not 0.2.x` };
+    const ok = /^0\.[23]\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version);
+    return { ok, detail: ok ? `version=${version}` : `version=${JSON.stringify(pkg.version ?? null)} is not 0.2.x/0.3.x` };
   });
   add('package.json', 'pkg.private', () => {
     const pkg = requirePkg();
@@ -377,8 +363,7 @@ function main() {
     const pkg = requirePkg();
     const exportsField = pkg.exports && typeof pkg.exports === 'object' ? pkg.exports : {};
     const keys = Object.keys(exportsField);
-    // A host-only build declares no dsh.client, so it also drops ./client.
-    const required = pkg.dsh?.client === undefined ? REQUIRED_EXPORTS.filter((key) => key !== './client') : REQUIRED_EXPORTS;
+    const required = REQUIRED_EXPORTS;
     const missing = required.filter((key) => !keys.includes(key));
     return {
       ok: missing.length === 0,
@@ -432,37 +417,18 @@ function main() {
   });
 
   // ---- client -------------------------------------------------------------
-  // The merged asset registers three modules: the session-link helper that has
-  // always shipped with this plugin, the task-center panel, and the absorbed
-  // board panel. Extra ids are a merge bug, not a feature.
-  const EXPECTED_CLIENT_IDS = ['dsh-session-links-navigation', 'dsh-task-center', TASK_BOARD_MODULE_ID, 'dsh-scheduled-mark'];
-  add('client', 'client.disabled', () => {
-    const disabled = requirePkg().dsh?.client === undefined;
-    return {ok: true, detail: disabled ? 'package.json has no dsh.client; the browser UI is not loaded (host-only build)' : 'dsh.client is declared; the browser UI loads'};
-  });
-  add('client', 'client.loader-calls', () => {
-    const text = requireClient();
-    const count = countMatches(text, /__ModuleLoader__\.load\s*\(/);
-    return { ok: count === EXPECTED_CLIENT_IDS.length, detail: `__ModuleLoader__.load( calls=${count} (expected ${EXPECTED_CLIENT_IDS.length})` };
-  });
-  add('client', 'client.module-ids', () => {
-    const text = requireClient();
-    const ids = extractLoaderIds(text);
-    if (ids.some((id) => id === null)) return { ok: false, detail: `parsed ids=${JSON.stringify(ids)} (unreadable id)` };
-    const distinct = new Set(ids).size === ids.length;
-    const missing = EXPECTED_CLIENT_IDS.filter((id) => !ids.includes(id));
-    const extra = ids.filter((id) => !EXPECTED_CLIENT_IDS.includes(id));
-    const ok = distinct && missing.length === 0 && extra.length === 0;
+  // 0.3.0 is a host-only build: there is no browser asset, no dsh.client entry
+  // and no ./client export. The check keeps that state from silently returning.
+  add('client', 'client.removed', () => {
+    const pkg = requirePkg();
+    const hasDir = isDirectory(join(root, 'client'));
+    const declared = pkg.dsh?.client !== undefined;
+    const exported = pkg.exports !== null && typeof pkg.exports === 'object' && './client' in pkg.exports;
+    const ok = !hasDir && !declared && !exported;
     return {
       ok,
-      detail: `ids=${ids.join(' + ')}${distinct ? '' : ' (duplicate id)'}${missing.length ? ` (missing ${missing.join(', ')})` : ''}${extra.length ? ` (unexpected ${extra.join(', ')})` : ''}`,
+      detail: `client dir=${hasDir} dsh.client=${declared} exports./client=${exported} (all expected false)`,
     };
-  });
-  add('client', 'client.not-esm', () => {
-    const text = requireClient().replace(/^\uFEFF/, '').replace(/^\s+/, '');
-    const firstWord = text.match(/^[A-Za-z_$][\w$]*/);
-    const ok = !(firstWord && ['import', 'export'].includes(firstWord[0]));
-    return { ok, detail: ok ? `starts with ${JSON.stringify(text.slice(0, 24))}` : `file starts with ${JSON.stringify(firstWord[0])}` };
   });
 
   // ---- host ---------------------------------------------------------------
