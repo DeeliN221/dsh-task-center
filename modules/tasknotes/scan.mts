@@ -44,6 +44,10 @@ export interface TaskNote {
   scheduled: string;
   /** The user's hand-off checkbox. */
   dsh: boolean;
+  /** Optional execution overrides read from the note (bridge passes them through). */
+  dshWorkspace: string;
+  dshModel: string;
+  dshPermission: string;
   /** Bridge-written keys. */
   dshCard: string;
   dshState: string;
@@ -193,6 +197,9 @@ async function readTask(vaultPath: string, relativePath: string, taskTag: string
       priority: readText(parsed.data, 'priority').trim(),
       scheduled: readText(parsed.data, 'scheduled').trim(),
       dsh: readBoolean(parsed.data, 'dsh'),
+      dshWorkspace: readText(parsed.data, 'dshWorkspace').trim(),
+      dshModel: readText(parsed.data, 'dshModel').trim(),
+      dshPermission: readText(parsed.data, 'dshPermission').trim(),
       dshCard: readText(parsed.data, 'dshCard').trim(),
       dshState: readText(parsed.data, 'dshState').trim(),
       dshSession: readText(parsed.data, 'dshSession').trim(),

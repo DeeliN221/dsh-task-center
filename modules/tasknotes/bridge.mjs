@@ -73,6 +73,17 @@ function desiredKeys(task) {
         patch.dshUpdated = iso(stamp);
     return patch;
 }
+/** Permission presets, weakest first; the board's gate compares these ranks. */
+const PERMISSION_RANK = { '': 0, 'read-only': 1, 'workspace-write': 2, 'danger-full-access': 3 };
+/** The board's default permission for a run started without an explicit pin. */
+function defaultPermission(snapshot) {
+    if (typeof snapshot === 'object' && snapshot !== null) {
+        const value = snapshot.sessionDefaultPermission;
+        if (typeof value === 'string')
+            return value;
+    }
+    return '';
+}
 function noteAbsolute(vaultPath, relativePath) {
     return join(vaultPath, relativePath);
 }
@@ -225,20 +236,35 @@ export function createBridge(options) {
                 return { cardId: card.id, noteKey: note.key, path: note.path, existing: true, ran: false };
             }
         }
+        const snapshot = board.snapshot();
+        const requested = note.dshPermission.trim();
+        if (requested.length > 0) {
+            if (!(requested in PERMISSION_RANK))
+                throw new Error(`未知权限：${requested}`);
+            const ceiling = defaultPermission(snapshot);
+            if (ceiling.length === 0)
+                throw new Error('看板没有公布默认权限，不能接受笔记里的权限覆盖；请用默认权限或在对话里执行');
+            if (PERMISSION_RANK[requested] > (PERMISSION_RANK[ceiling] ?? 0)) {
+                throw new Error(`这条笔记要求 ${requested}，高于会话默认 ${ceiling}；高权限卡片需要人工确认，请在对话里让 agent 直接执行`);
+            }
+        }
         const cardId = randomUUID();
         const requestId = `tasknotes-import-${note.key}-${now()}`;
         const body = await readBody(vaultPath, note.path);
         const prompt = (body.length > 0 ? body : note.title).slice(0, PROMPT_LIMIT);
-        const action = {
-            kind: 'create',
-            id: cardId,
-            input: {
-                title: note.title,
-                description: `notes: ${note.path}\nsha256: ${note.sha256}\n来源：TaskNotes 任务笔记`,
-                prompt,
-                applyCardDefaults: true,
-            },
+        const input = {
+            title: note.title,
+            description: `notes: ${note.path}\nsha256: ${note.sha256}\n来源：TaskNotes 任务笔记`,
+            prompt,
+            applyCardDefaults: true,
         };
+        if (note.dshWorkspace.length > 0)
+            input.workspaceId = note.dshWorkspace;
+        if (note.dshModel.length > 0)
+            input.model = note.dshModel;
+        if (requested.length > 0)
+            input.permission = requested;
+        const action = { kind: 'create', id: cardId, input };
         await board.apply(requestId, action, INITIATOR);
         const created = snapshotTasks().find(task => task.id === cardId);
         if (created === undefined)

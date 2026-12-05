@@ -7,16 +7,18 @@ import {createBridge, type BoardTaskLike, type TaskNotesBoardLike} from './bridg
 import {openLinks} from './links.mjs';
 import {scanVault} from './scan.mjs';
 
-interface FakeAction {kind?: string; id?: string; taskId?: string; input?: {title?: string; prompt?: string}}
+interface FakeAction {kind?: string; id?: string; taskId?: string; input?: {title?: string; prompt?: string; workspaceId?: string; model?: string; permission?: string}}
 
 /** A board stand-in that honours the create/run actions the bridge uses. */
 class FakeBoard implements TaskNotesBoardLike {
   tasks: BoardTaskLike[] = [];
   readonly actions: FakeAction[] = [];
   private readonly listeners = new Set<() => void>();
+  private readonly defaultPermission: string;
+  constructor(defaultPermission = 'workspace-write') { this.defaultPermission = defaultPermission; }
 
   snapshot(): unknown {
-    return {tasks: this.tasks};
+    return {tasks: this.tasks, sessionDefaultPermission: this.defaultPermission};
   }
 
   subscribe(listener: () => void): () => void {
@@ -46,16 +48,16 @@ class FakeBoard implements TaskNotesBoardLike {
   }
 }
 
-async function fixture(options: {dsh?: boolean; writeBack?: boolean} = {}) {
+async function fixture(options: {dsh?: boolean; writeBack?: boolean; extra?: string[]; defaultPermission?: string} = {}) {
   const root = await mkdtemp(join(tmpdir(), 'tasknotes-bridge-'));
   await mkdir(join(root, '.obsidian', 'plugins', 'tasknotes'), {recursive: true});
   await writeFile(join(root, '.obsidian', 'plugins', 'tasknotes', 'data.json'), JSON.stringify({tasksFolder: 'Tasks', archiveFolder: 'Archive', taskTag: 'task'}));
   await mkdir(join(root, 'Tasks'), {recursive: true});
   const text = ['---', 'id: 22222222-2222-2222-2222-222222222222', 'status: todo', 'scheduled: 2026-12-06',
-    `dsh: ${options.dsh === false ? 'false' : 'true'}`, 'tags:', '- task', '---', '', '记得带拍子。', ''].join('\n');
+    `dsh: ${options.dsh === false ? 'false' : 'true'}`, ...(options.extra ?? []), 'tags:', '- task', '---', '', '记得带拍子。', ''].join('\n');
   await writeFile(join(root, 'Tasks', '羽毛球.md'), text);
   const links = await openLinks(join(root, 'state', 'links.json'));
-  const board = new FakeBoard();
+  const board = new FakeBoard(options.defaultPermission);
   const bridge = createBridge({board, links, vaultPath: root, writeBack: options.writeBack !== false, now: () => Date.parse('2026-12-05T10:00:00.000Z')});
   const scan = await scanVault({vaultPath: root, now: Date.parse('2026-12-05T10:00:00.000Z')});
   assert.equal(scan.tasks.length, 1);
@@ -148,4 +150,32 @@ test('run requests are forwarded to the board action path', async () => {
   assert.equal(result.ran, true);
   assert.equal(board.actions.some(action => action.kind === 'run'), true);
   assert.equal(board.tasks[0]?.status, 'running');
+});
+
+test('note-level execution overrides are passed to the card input', async () => {
+  const {bridge, board, note} = await fixture({extra: ['dshWorkspace: ws-1', 'dshModel: model-1', 'dshPermission: workspace-write']});
+  await bridge.importNote(note);
+  const input = board.actions[0]?.input;
+  assert.equal(input?.workspaceId, 'ws-1');
+  assert.equal(input?.model, 'model-1');
+  assert.equal(input?.permission, 'workspace-write');
+});
+
+test('a permission above the session default is refused before a card is created', async () => {
+  const {bridge, board, note} = await fixture({extra: ['dshPermission: danger-full-access']});
+  await assert.rejects(bridge.importNote(note), /高于会话默认/);
+  assert.equal(board.tasks.length, 0);
+  assert.equal(board.actions.length, 0);
+});
+
+test('an unknown permission value is named instead of silently applied', async () => {
+  const {bridge, note} = await fixture({extra: ['dshPermission: root']});
+  await assert.rejects(bridge.importNote(note), /未知权限/);
+});
+
+test('a card inherits the board default when the note pins nothing', async () => {
+  const {bridge, board, note} = await fixture({defaultPermission: 'danger-full-access'});
+  await bridge.importNote(note);
+  assert.equal(board.actions[0]?.input?.permission, undefined);
+  assert.equal(board.tasks.length, 1);
 });

@@ -110,3 +110,11 @@ P2：把执行结果写回笔记 frontmatter 的 `dsh` 字段（见第 3 节契�
    （例如 `/mnt/c/Users/xbugs/Documents/notes/content`）。`writeBack` 默认 true。
 3. 重启 DSH 后，对话里说“把 TaskNotes 里勾了 DSH 的排一下”，agent 用 `tasknotes_scan` /
    `tasknotes_import` / `tasknotes_status` 工作。
+
+## 8. 执行参数与权限（0.2.25 起）
+
+- 笔记可选字段：`dshWorkspace`（工作区 id）、`dshModel`（模型）、`dshPermission`（read-only / workspace-write / danger-full-access）。
+  没有字段就走看板默认（`applyCardDefaults`）。
+- 权限门（A1′）：`dshPermission` 高于看板公布的 `sessionDefaultPermission` 时，`tasknotes_import` 直接报错，
+  提示“请在对话里让 agent 直接执行”，不建卡、不写笔记；未知权限值也会被点名。
+- `dshRun` 不实现：启动执行仍由对话里的 `task_board_run` 或 `tasknotes_import(run:true)` 显式触发。

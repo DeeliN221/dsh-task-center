@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.25 — 2026-12-05
+
+### 新增
+
+- **TaskNotes 桥执行参数**：笔记可选 `dshWorkspace` / `dshModel` / `dshPermission`，桥读取后透传给卡片；
+  缺省仍走看板默认。
+- **权限门 A1′**：`dshPermission` 高于看板公布的 `sessionDefaultPermission` 时，`tasknotes_import` 直接拒绝并提示
+  “请在对话里让 agent 直接执行”，不建卡不写笔记；未知权限值点名报错。高权限卡不再依赖 GUI 确认。
+- 单测 +4（28 项）：覆盖参数透传、高权限拒绝、未知权限、默认继承。
+
+
 ## 0.2.24 — 2026-12-05
 
 ### 新增
