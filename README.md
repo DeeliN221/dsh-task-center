@@ -8,7 +8,7 @@ Core 0.2.3 compatibility: cron and task-center HTTP guards use Connection source
 
 <img src="icon.svg" width="56" height="56" alt="Task Center plugin icon" align="right" />
 
-Unified **Task Center** bundle (`0.2.22`) for DeepSeek Harness (DSH), combining the **Task Board** (absorbed from `@linxin666/dsh-client-ui-task-board` `0.4.15`), **Task Supervisor**, **Script Cron Scheduler**, and **Managed Notifications** into a single repository, a single bundle patch, and a single client asset.
+Host-oriented **Task Center** bundle (`0.2.26`) for DeepSeek Harness (DSH): the **Task Board** execution host (absorbed from `@linxin666/dsh-client-ui-task-board` `0.4.15`), **Task Supervisor**, **Script Cron Scheduler**, **Managed Notifications** and the **TaskNotes bridge** in one repository and one bundle patch. Since `0.2.26` DSH loads no browser UI (`dsh.client` removed); presentation lives in Obsidian TaskNotes. The `0.3.0` branch removes the client code entirely.
 
 [中文说明](README.zh.md)
 

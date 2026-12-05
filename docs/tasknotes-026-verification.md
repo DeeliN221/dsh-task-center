@@ -48,3 +48,11 @@
 - 工具列表里缺少 `task_board_*`（说明 host 半没起来）；
 - 笔记被改写正文/status/dateModified（说明写回越界）；
 - 看板账本卡片数变化异常（说明重复建卡）。
+
+## 发布物（2026-12-05）
+
+- Release：https://github.com/DeeliN221/dsh-task-center/releases/tag/v0.2.26
+- 资产：`dsh-task-center-0.2.26.tgz`（1,804,107 B）、`SHA256SUMS`、`manifest.json`
+- tgz SHA-256：`30181c3261a43f52e5cffbc7902cfa7ac31d0818522cd6580f5b1202e8dd0a32`
+- 已知副作用：重写历史时 v0.2.x 旧 tag 指向被更新，GitHub 上原有的旧 Release 已不在（标签仍在）。
+  需要旧包时用 0.2.23 的 tarball（`workspace/var/state/plugin-sync-20261204/tarballs/`）或按旧 tag 重建源码包。

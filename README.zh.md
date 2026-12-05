@@ -6,7 +6,7 @@ Core 0.2.3 兼容：cron 与任务中心 HTTP 防护复用 Connection 的来源�
 
 <img src="icon.svg" width="56" height="56" alt="任务中心图标" align="right" />
 
-**`0.2.22` 当前版** DeepSeek Harness (DSH) 标准插件包：将 **任务看板**（吸收自 `@linxin666/dsh-client-ui-task-board` `0.4.15`）、**任务主管（Supervisor）**、**脚本定时调度（Cron）** 与 **托管通知（Managed Notifications）** 合并为一个仓库、一行 bundle 声明与单个客户端资产。
+**`0.2.26` 当前版（无浏览器 UI）** DeepSeek Harness (DSH) 标准插件包：**任务看板宿主半**（吸收自 `@linxin666/dsh-client-ui-task-board` `0.4.15`）、**任务主管（Supervisor）**、**脚本定时调度（Cron）**、**托管通知（Managed Notifications）** 与 **TaskNotes 桥**合并为一个仓库、一行 bundle 声明。0.2.26 起不再加载浏览器 UI（去掉 `dsh.client`），展示与排期交给 Obsidian TaskNotes；0.3.0 分支会彻底删除客户端代码。
 
 [English](README.md)
 
