@@ -28,7 +28,6 @@ const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REQUIRED_ENTRIES = [
   'package.json',
   'lib/index.mjs',
-  'client/index.js',
   'cordis.patch.yml',
   'icon.svg',
   'locale/zh.json',

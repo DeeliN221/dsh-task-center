@@ -8,7 +8,7 @@ Core 0.2.3 compatibility: cron and task-center HTTP guards use Connection source
 
 <img src="icon.svg" width="56" height="56" alt="Task Center plugin icon" align="right" />
 
-Unified **Task Center** bundle (`0.2.22`) for DeepSeek Harness (DSH), combining the **Task Board** (absorbed from `@linxin666/dsh-client-ui-task-board` `0.4.15`), **Task Supervisor**, **Script Cron Scheduler**, and **Managed Notifications** into a single repository, a single bundle patch, and a single client asset.
+Host-only **Task Center** bundle (`0.3.0`) for DeepSeek Harness (DSH): the **Task Board** execution host (absorbed from `@linxin666/dsh-client-ui-task-board` `0.4.15`), **Task Supervisor**, **Script Cron Scheduler**, **Managed Notifications** and the **TaskNotes bridge** in one repository and one bundle patch. No browser UI: Obsidian TaskNotes owns presentation.
 
 [中文说明](README.zh.md)
 
@@ -36,24 +36,24 @@ The current release removes the bottom “新建会话继续” continuation act
 
 - **One npm / DSH bundle**: `dsh-task-center`
 - **One host entry**: `lib/index.mts` mounts the absorbed Task Board host (`taskBoard` service), Supervisor, Cron scheduler, and Managed Notification worker in a single `apply`.
-- **No browser UI (0.2.26+)**: `package.json` no longer declares `dsh.client`, so DSH loads no task panel or kanban. `client/index.js` stays in the package until 0.3.0 removes it; the TaskNotes bridge and the `task_board_*`/`supervisor_*`/`tasknotes_*` tools are the working surface.
+- **No browser UI (0.3.0)**: the client asset, its build scripts and the vendored board client are gone; `package.json` declares no `dsh.client`. The TaskNotes bridge and the `task_board_*`/`supervisor_*`/`tasknotes_*` tools are the working surface.
 - **Optional TaskNotes bridge** (`tasknotes`, off by default): a Boolean `dsh` user field on a TaskNotes note acts as the hand-off checkbox; `tasknotes_scan`/`_import`/`_status` turn it into a board card and write execution state back to the note's `dshCard`/`dshState`/`dshSession`/`dshUpdated` keys. See [the design](docs/tasknotes-bridge.md).
 - **One patch row**: `cordis.patch.yml` declares only `dsh-task-center` (`ui-task-board` is no longer mounted separately).
 
 ## TypeScript sources and build
 
-All first-party sources are TypeScript. Host modules live in `lib/**/*.mts` and `modules/**/*.mts` and are built with `pnpm build:host` (`tsc -p tsconfig.build.json`), which emits the shipped `*.mjs` files next to them; the emitted files are committed so a git or tarball install needs no build step. Client sources live in `client/src/**/*.ts`; `node scripts/build-client.ts` compiles them, inlines them with the vendored board asset, appends `client/src/scheduled-mark.ts`, and writes the single deterministic `client/index.js` (`--check` compares it byte for byte). Tests and development scripts are `.ts` and run directly on Node 24+ (type stripping).
+All first-party sources are TypeScript. Host modules live in `lib/**/*.mts` and `modules/**/*.mts` and are built with `pnpm build:host` (`tsc -p tsconfig.build.json`), which emits the shipped `*.mjs` files next to them; the emitted files are committed so a git or tarball install needs no build step. The vendored board host is rebuilt with `node scripts/build-vendor.ts` (`--check` compares it byte for byte). There is no client bundle since 0.3.0. Tests and development scripts are `.ts` and run directly on Node 24+ (type stripping).
 
 ```sh
-pnpm -s run typecheck   # lib/modules .mts + client .ts
-pnpm -s run build       # host emit + client asset
+pnpm -s run typecheck   # lib/modules .mts
+pnpm -s run build       # host emit
 pnpm -s test            # build:host, then the full node --test suite
-pnpm -s run verify      # asset --check, board replay, bundle checks
+pnpm -s run verify      # vendor --check, board replay, bundle checks
 ```
 
 ## Network transport
 
-Board state supports strong ETags and bodyless conditional 304 responses. The board SSE sends revision and changed IDs; proven deltas update the client mirror, while unknown bases fall back to a conditional full read. Supervisor status and panel reads return receipt summaries by default; explicit record/detail requests preserve complete data. The compact task-center layout and the reviewed board toolbar are retained in source, and the build regenerates vendor JavaScript, maps, declarations and the combined client. See [validation and source ownership](docs/network-transport-validation.md). This source port does not publish or deploy a release; the 0.2.13 candidate requires the complete core 0.2.3 peer set and a separate installation closure test.
+Board state supports strong ETags and bodyless conditional 304 responses. The board SSE sends revision and changed IDs; proven deltas update the client mirror, while unknown bases fall back to a conditional full read. Supervisor status and panel reads return receipt summaries by default; explicit record/detail requests preserve complete data. The board build regenerates the vendored host bundle and the changed declarations. See [validation and source ownership](docs/network-transport-validation.md). This source port does not publish or deploy a release; the 0.2.13 candidate requires the complete core 0.2.3 peer set and a separate installation closure test.
 
 ## Features
 

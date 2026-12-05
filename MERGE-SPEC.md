@@ -1,6 +1,6 @@
 # 合并规格：dsh-task-center 吸收 task-board
 
-目标：一个插件完成看板与主管的全部工作。一个仓库、一个 bundle 补丁、一个客户端资产。
+目标：一个插件完成看板与主管的全部工作。一个仓库、一个 bundle 补丁。0.3.0 起为 host-only：不再提供浏览器 UI。
 
 ## 交付形态
 
@@ -8,7 +8,7 @@
 |---|---|
 | npm 包 | `dsh-task-center`（唯一） |
 | 宿主入口 | `lib/index.mts`（`pnpm build:host` emit 出运行时 `lib/index.mjs`），内部挂载 `vendor/task-board/lib/index.js` 的 `apply`，由本插件 provide `taskBoard` 服务 |
-| 客户端资产 | `client/index.js`，一个文件内含四个 `window.__ModuleLoader__.load()`：`dsh-session-links-navigation`、`dsh-task-center`、`@linxin666/dsh-client-ui-task-board`、`dsh-scheduled-mark` |
+| 浏览器 UI | 无（0.3.0 起 host-only）：client 资产、构建脚本、厂商看板客户端与 `dsh.client` 声明均已移除；展示交给 Obsidian TaskNotes |
 | patch | `cordis.patch.yml` 只有一行 `dsh-task-center`；不得再出现 `ui-task-board` |
 | 工具 | 8 个 `task_board_*` 与 5 个 `supervisor_*` 全部保留，名称与参数不变 |
 | 数据 | 继续读写 `/data/dsh/task-board`（经配置项定位），既有卡片、执行记录、调度不得丢 |
@@ -24,7 +24,7 @@
 
 ## 本地补丁（vendor）
 
-`vendor/task-board/src` 是嵌入看板的维护入口；生成物只允许经 `node scripts/build-client.ts` 重建。PR #5 的 toolbar 源码（`src/client/board/TaskBoard.tsx`、`src/client/board.module.css`）是本地布局基线，移植网络优化时保持逐字不变。任务中心自身的完整 layout 维护在 `client/src/client.ts`，本次从只读基线 `4a3ae76` 精确保留（blob `359cafe8af3f1a0ed4c6c7164a7887344d3cd936`）；不重放 `layout.patch`，不手改 `client/index.js`。既有布局语义：
+`vendor/task-board/src` 是嵌入看板宿主半的维护入口；生成物只允许经 `node scripts/build-vendor.ts` 重建。客户端（`src/client/**`、`lib/client.js`、`types/client`）已在 0.3.0 删除，历史布局说明仅作记录。
 
 | 位置 | 上游 | 本地 |
 |---|---|---|
@@ -32,16 +32,16 @@
 | 标签栏标题 | `jsx("span", {className: tagFilterLabel})` | `jsx("summary", …)` |
 | 看板列 | `COLUMNS` 五列（含 backlog） | `COLUMNS` 四列（backlog 保留在账本枚举里，只是不展示） |
 
-网络补丁落在 `src/host-routes.ts`（强 ETag、条件 GET、无体 304）、`src/client/host-api.ts`（条件读取、插件 SSE/增量路径）、`src/core/controller.ts` 和 `src/core/remote-transport.ts`（严格增量合并、单飞、可见性与验证器）。Host 的 `lib/board-validator.mjs` 由状态路由和插件增量路由共享；无法证明 revision 间隙时显式 fallback 到条件整读。
+网络补丁落在 `src/host-routes.ts`（强 ETag、条件 GET、无体 304）、`src/core/controller.ts` 和 `src/core/remote-transport.ts`（严格增量合并、单飞、可见性与验证器）。Host 的 `lib/board-validator.mjs` 由状态路由和插件增量路由共享；无法证明 revision 间隙时显式 fallback 到条件整读。
 
-`build-client` 先调用 `scripts/build-vendor.ts`，从 TS/TSX 与 CSS Modules 生成 `vendor/task-board/lib/{index,client}.js`，并为修改的四个 transport 源文件生成声明（不产出 source map / 声明 map，共 10 个 vendor 产物；宿主共享模块 `lib/board-validator.mjs`、`modules/cron/auth.mjs` 以 external 引用），再把 `client/src/*.ts` 经 `tsc -p tsconfig.client-build.json` 编译后内联、追加 `client/src/scheduled-mark.ts`，拼成插件 `client/index.js`；`--check` 重建到内存并逐字比较全部资产。构建工具使用 rolldown 1.2.19、lightningcss 1.33.0、marked 18.1.1、TypeScript 6.0.3，可经 `DSH_BUILD_MODULE_ROOT` 指向独立工具目录的 node_modules；不新增运行时依赖、不修改包版本。CSS 映射顺序固定、marked 使用稳定虚拟模块路径，构建产物不依赖工具目录位置。`verify-bundle` 继续核对嵌入入口导出。
+`scripts/build-vendor.ts` 从 `vendor/task-board/src` 生成唯一的宿主 bundle `vendor/task-board/lib/index.js`，并为三个变更过的 transport 源文件生成声明（不产出 source map / 声明 map；宿主共享模块 `lib/board-validator.mjs`、`modules/cron/auth.mjs` 以 external 引用）。构建工具使用 rolldown 1.2.19 与 TypeScript 6.0.3，可经 `DSH_BUILD_MODULE_ROOT` 指向独立工具目录；不再需要 lightningcss / marked。`--check` 重建到内存并逐字比较。`verify-bundle` 继续核对嵌入入口导出与 host-only 形态（client 目录/`dsh.client`/`./client` 导出必须都不存在）。
 
 ## 工作流与写范围
 
 | 流 | 目录 | 产出 |
 |---|---|---|
 | W1 host | `lib/**/*.mts`、`modules/**/*.mts`（emit 出提交的 `*.mjs`）、宿主侧测试 | 单次 apply 同时挂看板宿主与主管，`taskBoard` 只出现一次 |
-| W2 client | `client/**`、`scripts/build-client.ts` | 单客户端资产、四个模块注册、构建脚本可重复 |
+| W2 无 UI | 无（0.3.0 删除 `client/**`、`scripts/build-client.ts`、厂商看板客户端） | 插件为 host-only：无面板、无侧栏、无 client 资产 |
 | W3 standards | `icon.svg`、`locale/**`、`README*`、`CHANGELOG.md`、`LICENSE`、`NOTICE` | 标准 bundle 清单文件，供主控合并 `package.json` |
 | W4 fixtures | `test/fixtures/**`、`scripts/replay-board.ts`、`docs/regression.md` | 生产快照夹具与只读回放核对脚本 |
 
@@ -50,13 +50,13 @@
 ## 验收
 
 ```sh
-pnpm -s run typecheck                                                        # 宿主 .mts 与 client .ts 类型门禁
+pnpm -s run typecheck                                                        # 宿主 .mts 类型门禁
 pnpm -s run build:host                                                       # emit 运行时 .mjs
-node --test modules/**/*.test.ts client/src/*.test.ts client/test/*.test.ts
+node --test modules/**/*.test.ts modules/*.test.ts
 node scripts/replay-board.ts --fixture test/fixtures/task-board-sample.json   # 卡片数、状态分布与快照一致
 grep -c "ui-task-board" cordis.patch.yml                                      # 必须 0
 grep -rn "/data/dsh" lib/ modules/ | grep -v test                             # 仅允许经 DSH_HOME 推导
-node scripts/build-client.ts --check                                         # 生成的 client/index.js 与仓库一致
+node scripts/build-vendor.ts --check                                         # 嵌入看板宿主 bundle 与仓库一致
 ```
 
 浏览器验收（主控执行）：一个客户端资产加载四个模块，看板与任务中心两个面板同时可用，会话行首的定时标记可见。

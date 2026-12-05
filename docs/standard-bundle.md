@@ -1,5 +1,7 @@
 # Standard DSH Bundle Checklist (`package.json` Merge Guide)
 
+> 0.3.0 起本插件是 host-only：`dsh.client`、`exports ./client`、`files: client` 与客户端构建脚本均已移除。本文保留为历史清单，其中的 client 条目不再适用。
+
 This document lists the `package.json` metadata fields the coordinator should merge when consolidating `dsh-task-center` (`0.2.0`) as a standard installable DSH bundle.
 
 Reference bundles inspected on this host:

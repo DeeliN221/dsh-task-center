@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0 — 2026-12-05
+
+### 变更（破坏性）
+
+- **host-only**：删除 `client/**`、`scripts/build-client.ts`、`scripts/check-client-asset.ts`、`tsconfig.client*.json`、
+  厂商看板客户端（`vendor/task-board/src/client`、`lib/client.js`、`lib/types/client`）与相关断言；插件不再提供任务面板、
+  看板与侧栏入口。展示与操作交给 Obsidian TaskNotes（配合 0.2.25 的执行参数字段与 A1′ 权限门）。
+- `package.json` 去掉 client 相关 exports/files/scripts/devDeps（react、react-dom、@types/react、lightningcss、marked）；
+  `scripts/build-vendor.ts` 只构建宿主 bundle 与三个声明（lightningcss/marked 不再需要）。
+- 宿主侧移除仅供 UI 使用的路由：`/plugins/dsh-task-center/panel`、`/plugins/dsh-scheduled-mark/ids`；
+  `verify-bundle` 用 `client.removed` 检查（client 目录/`dsh.client`/`./client` 导出必须都不存在），版本放行 0.2.x/0.3.x。
+- 门禁：259 项测试 250 过（9 项既有环境失败）、verify 20/20、pack 通过（0.3.0 包不含 client）。
+
+
 ## 0.2.26 — 2026-12-05
 
 ### 变更
