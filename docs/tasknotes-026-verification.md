@@ -56,3 +56,14 @@
 - tgz SHA-256：`30181c3261a43f52e5cffbc7902cfa7ac31d0818522cd6580f5b1202e8dd0a32`
 - 已知副作用：重写历史时 v0.2.x 旧 tag 指向被更新，GitHub 上原有的旧 Release 已不在（标签仍在）。
   需要旧包时用 0.2.23 的 tarball（`workspace/var/state/plugin-sync-20261204/tarballs/`）或按旧 tag 重建源码包。
+
+## 静态验证（2026-12-05，已做）
+
+- 解包 `dsh-task-center-0.2.26.tgz`：`package.json` version=`0.2.26`、`dsh.client` 不存在、`exports` 只有
+  `.` / `./package.json` / `./icon` / `./locale/*.json`、`main=./lib/index.mjs`；`client/` 目录仍在包内（回滚用，但不加载）。
+- DSH 客户端装载器的权威说明：`@deepseek-ai/dsh-client-modules`（0.2.3-alpha.3）的 Node half
+  「scans the host Loader's entries for packages declaring `dsh.client`, composes the …」，
+  证据见 `profiles/web/node_modules/.pnpm/@deepseek-ai+dsh-client-modules@*/node_modules/@deepseek-ai/dsh-client-modules/lib/types/index.d.ts:2`。
+  没有 `dsh.client` 声明的包不会被扫描进客户端模块集合，因此安装 0.2.26 后不会出现任何任务面板/看板。
+- Host 半的可用性由仓库单测覆盖：`modules/composition.test.ts` 走真实 vendored board 的 apply / 工具注册，
+  `modules/tasknotes/*.test.ts` 覆盖桥的扫描、导入、写回与权限门。
