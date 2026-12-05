@@ -7,6 +7,15 @@
 TaskNotes 管「人要做什么、怎么排」；任务中心管「机器怎么跑、跑成什么样」。
 两者用**卡片 id 映射**交接：笔记只读进看板；执行结果只写回笔记的 `dsh` 字段，不碰 TaskNotes 自己的字段。
 
+
+## 名词：Host / Client / 看板 Host
+
+- **Host**：DSH 的服务端进程（本机 WSL 里的 `dsh` Node 进程）。插件、cordis 服务、路由、工具、会话执行、文件都在这一侧。
+- **Client**：浏览器里的界面侧，只负责渲染，通过 HTTP/SSE 读写 Host。
+- **看板 Host**：看板插件（vendored `vendor/task-board/lib/index.js`）的服务端半边，被 `lib/index.mjs` 挂载后以 `taskBoard` 服务存在：
+  账本在 `$DSH_HOME/task-board/ledger-v2.json`，工具是 `task_board_*`，路由是 `/api/task-board/*`，会话执行与结算也在这里。
+- **TaskNotes 看板**：Obsidian 里对任务笔记 frontmatter 的视图（排期/状态/日历），没有执行能力；执行靠桥把「勾选」交给看板 Host。
+
 ## 1. 已核实的环境事实（2026-12-05）
 
 | 事实 | 证据 |
