@@ -1,0 +1,1063 @@
+{
+  "schemaVersion": 7,
+  "revision": 1,
+  "tasks": [
+    {
+      "id": "task-fixture-001",
+      "title": "Example task 1",
+      "description": "Synthetic task 1 for ledger replay.",
+      "prompt": "Process sample item 1.",
+      "status": "running",
+      "createdAt": 1735689660000,
+      "updatedAt": 1735691820000,
+      "executions": [],
+      "tags": [
+        {
+          "name": "fixture"
+        },
+        {
+          "name": "fixture"
+        }
+      ]
+    },
+    {
+      "id": "task-fixture-002",
+      "title": "Example task 2",
+      "description": "Synthetic task 2 for ledger replay.",
+      "prompt": "Process sample item 2.",
+      "status": "done",
+      "createdAt": 1735689720000,
+      "updatedAt": 1735690020000,
+      "executions": [
+        {
+          "id": "execution-fixture-001",
+          "startedAt": 1735689780000,
+          "endedAt": 1735689900000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-002",
+          "startedAt": 1735689960000,
+          "endedAt": 1735690020000,
+          "result": "succeeded"
+        }
+      ],
+      "reuseSession": true
+    },
+    {
+      "id": "task-fixture-003",
+      "title": "Example task 3",
+      "description": "Synthetic task 3 for ledger replay.",
+      "prompt": "Process sample item 3.",
+      "status": "done",
+      "createdAt": 1735689840000,
+      "updatedAt": 1735692300000,
+      "executions": [
+        {
+          "id": "execution-fixture-003",
+          "startedAt": 1735692300000,
+          "endedAt": 1735692300000,
+          "result": "succeeded",
+          "error": "Synthetic execution failure",
+          "external": true
+        }
+      ]
+    },
+    {
+      "id": "task-fixture-004",
+      "title": "Example task 4",
+      "description": "Synthetic task 4 for ledger replay.",
+      "prompt": "Process sample item 4.",
+      "status": "todo",
+      "createdAt": 1735690080000,
+      "updatedAt": 1735697100000,
+      "executions": [
+        {
+          "id": "execution-fixture-004",
+          "startedAt": 1735692600000,
+          "endedAt": 1735692660000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-005",
+          "startedAt": 1735694220000,
+          "endedAt": 1735694280000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-006",
+          "startedAt": 1735695960000,
+          "endedAt": 1735696020000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-007",
+          "startedAt": 1735697040000,
+          "endedAt": 1735697100000,
+          "result": "succeeded"
+        }
+      ],
+      "tags": [
+        {
+          "name": "fixture"
+        },
+        {
+          "name": "fixture"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 4,
+        "cron": "4 8 * * *",
+        "nextRunAt": 1735699800000,
+        "lastTriggeredAt": 1735697040000
+      }
+    },
+    {
+      "id": "task-fixture-005",
+      "title": "Example task 5",
+      "description": "Synthetic task 5 for ledger replay.",
+      "prompt": "Process sample item 5.",
+      "status": "todo",
+      "createdAt": 1735690140000,
+      "updatedAt": 1735696620000,
+      "executions": [
+        {
+          "id": "execution-fixture-008",
+          "startedAt": 1735690980000,
+          "endedAt": 1735691280000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-009",
+          "startedAt": 1735693440000,
+          "endedAt": 1735693500000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-010",
+          "startedAt": 1735695000000,
+          "endedAt": 1735695060000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-011",
+          "startedAt": 1735696500000,
+          "endedAt": 1735696620000,
+          "result": "succeeded"
+        }
+      ],
+      "tags": [
+        {
+          "name": "fixture"
+        },
+        {
+          "name": "fixture"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 4,
+        "cron": "5 8 * * *",
+        "nextRunAt": 1735699560000,
+        "lastTriggeredAt": 1735696500000
+      }
+    },
+    {
+      "id": "task-fixture-006",
+      "title": "Example task 6",
+      "description": "Synthetic task 6 for ledger replay.",
+      "prompt": "Process sample item 6.",
+      "status": "todo",
+      "createdAt": 1735690200000,
+      "updatedAt": 1735692120000,
+      "executions": [],
+      "tags": [
+        {
+          "name": "fixture"
+        },
+        {
+          "name": "fixture"
+        }
+      ],
+      "schedule": {
+        "enabled": false,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 0,
+        "cron": "6 8 * * *",
+        "maxRuns": 22
+      }
+    },
+    {
+      "id": "task-fixture-007",
+      "title": "Example task 7",
+      "description": "Synthetic task 7 for ledger replay.",
+      "prompt": "Process sample item 7.",
+      "status": "todo",
+      "createdAt": 1735690260000,
+      "updatedAt": 1735696980000,
+      "executions": [
+        {
+          "id": "execution-fixture-012",
+          "startedAt": 1735692480000,
+          "endedAt": 1735692540000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-013",
+          "startedAt": 1735694100000,
+          "endedAt": 1735694160000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-014",
+          "startedAt": 1735695840000,
+          "endedAt": 1735695900000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-015",
+          "startedAt": 1735696920000,
+          "endedAt": 1735696980000,
+          "result": "succeeded"
+        }
+      ],
+      "tags": [
+        {
+          "name": "fixture"
+        },
+        {
+          "name": "fixture"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 4,
+        "cron": "7 8 * * *",
+        "nextRunAt": 1735699740000,
+        "lastTriggeredAt": 1735696920000
+      }
+    },
+    {
+      "id": "task-fixture-008",
+      "title": "Example task 8",
+      "description": "Synthetic task 8 for ledger replay.",
+      "prompt": "Process sample item 8.",
+      "status": "todo",
+      "createdAt": 1735690320000,
+      "updatedAt": 1735697580000,
+      "executions": [
+        {
+          "id": "execution-fixture-016",
+          "startedAt": 1735692960000,
+          "endedAt": 1735693020000,
+          "result": "failed",
+          "error": "Synthetic execution failure"
+        },
+        {
+          "id": "execution-fixture-017",
+          "startedAt": 1735694640000,
+          "endedAt": 1735694700000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-018",
+          "startedAt": 1735696320000,
+          "endedAt": 1735696380000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-019",
+          "startedAt": 1735697520000,
+          "endedAt": 1735697580000,
+          "result": "succeeded"
+        }
+      ],
+      "tags": [
+        {
+          "name": "fixture"
+        },
+        {
+          "name": "fixture"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 4,
+        "cron": "8 8 * * *",
+        "nextRunAt": 1735699980000,
+        "lastTriggeredAt": 1735697520000
+      }
+    },
+    {
+      "id": "task-fixture-009",
+      "title": "Example task 9",
+      "description": "Synthetic task 9 for ledger replay.",
+      "prompt": "Process sample item 9.",
+      "status": "todo",
+      "createdAt": 1735690380000,
+      "updatedAt": 1735696560000,
+      "executions": [
+        {
+          "id": "execution-fixture-020",
+          "startedAt": 1735690920000,
+          "endedAt": 1735691340000,
+          "result": "failed",
+          "error": "Synthetic execution failure"
+        },
+        {
+          "id": "execution-fixture-021",
+          "startedAt": 1735691400000,
+          "endedAt": 1735691460000,
+          "result": "failed",
+          "error": "Synthetic execution failure"
+        },
+        {
+          "id": "execution-fixture-022",
+          "startedAt": 1735691520000,
+          "endedAt": 1735691640000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-023",
+          "startedAt": 1735693380000,
+          "endedAt": 1735693560000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-024",
+          "startedAt": 1735694940000,
+          "endedAt": 1735695180000,
+          "result": "failed",
+          "error": "Synthetic execution failure"
+        },
+        {
+          "id": "execution-fixture-025",
+          "startedAt": 1735696440000,
+          "endedAt": 1735696560000,
+          "result": "succeeded"
+        }
+      ],
+      "tags": [
+        {
+          "name": "fixture"
+        },
+        {
+          "name": "fixture"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 3,
+        "cron": "9 8 * * *",
+        "nextRunAt": 1735699500000,
+        "lastTriggeredAt": 1735696440000
+      }
+    },
+    {
+      "id": "task-fixture-010",
+      "title": "Example task 10",
+      "description": "Synthetic task 10 for ledger replay.",
+      "prompt": "Process sample item 10.",
+      "status": "failed",
+      "createdAt": 1735690440000,
+      "updatedAt": 1735697340000,
+      "executions": [
+        {
+          "id": "execution-fixture-026",
+          "startedAt": 1735692840000,
+          "endedAt": 1735692900000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-027",
+          "startedAt": 1735696200000,
+          "endedAt": 1735696260000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-028",
+          "startedAt": 1735697280000,
+          "endedAt": 1735697340000,
+          "result": "failed",
+          "error": "Synthetic execution failure"
+        }
+      ],
+      "tags": [
+        {
+          "name": "fixture"
+        },
+        {
+          "name": "fixture"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 3,
+        "cron": "10 8 * * *",
+        "nextRunAt": 1735699920000,
+        "lastTriggeredAt": 1735697280000,
+        "skippedAt": 1735694520000,
+        "skippedReason": "Synthetic skipped run"
+      }
+    },
+    {
+      "id": "task-fixture-011",
+      "title": "Example task 11",
+      "description": "Synthetic task 11 for ledger replay.",
+      "prompt": "Process sample item 11.",
+      "status": "todo",
+      "createdAt": 1735690500000,
+      "updatedAt": 1735696860000,
+      "executions": [
+        {
+          "id": "execution-fixture-029",
+          "startedAt": 1735691580000,
+          "endedAt": 1735691700000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-030",
+          "startedAt": 1735693620000,
+          "endedAt": 1735693980000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-031",
+          "startedAt": 1735695120000,
+          "endedAt": 1735695300000,
+          "result": "failed",
+          "error": "Synthetic execution failure"
+        },
+        {
+          "id": "execution-fixture-032",
+          "startedAt": 1735696680000,
+          "endedAt": 1735696860000,
+          "result": "succeeded"
+        }
+      ],
+      "tags": [
+        {
+          "name": "fixture"
+        },
+        {
+          "name": "fixture"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 4,
+        "cron": "11 8 * * *",
+        "nextRunAt": 1735699620000,
+        "lastTriggeredAt": 1735696680000
+      }
+    },
+    {
+      "id": "task-fixture-012",
+      "title": "Example task 12",
+      "description": "Synthetic task 12 for ledger replay.",
+      "prompt": "Process sample item 12.",
+      "status": "todo",
+      "createdAt": 1735690560000,
+      "updatedAt": 1735697220000,
+      "executions": [
+        {
+          "id": "execution-fixture-033",
+          "startedAt": 1735692720000,
+          "endedAt": 1735692780000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-034",
+          "startedAt": 1735694340000,
+          "endedAt": 1735694400000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-035",
+          "startedAt": 1735696080000,
+          "endedAt": 1735696140000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-036",
+          "startedAt": 1735697160000,
+          "endedAt": 1735697220000,
+          "result": "succeeded"
+        }
+      ],
+      "tags": [
+        {
+          "name": "fixture"
+        },
+        {
+          "name": "fixture"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 4,
+        "cron": "12 8 * * *",
+        "maxRuns": 158,
+        "nextRunAt": 1735699860000,
+        "lastTriggeredAt": 1735697160000
+      }
+    },
+    {
+      "id": "task-fixture-013",
+      "title": "Example task 13",
+      "description": "Synthetic task 13 for ledger replay.",
+      "prompt": "Process sample item 13.",
+      "status": "todo",
+      "createdAt": 1735690620000,
+      "updatedAt": 1735693680000,
+      "executions": [
+        {
+          "id": "execution-fixture-037",
+          "startedAt": 1735693620000,
+          "endedAt": 1735693680000,
+          "result": "succeeded"
+        }
+      ],
+      "tags": [
+        {
+          "name": "fixture"
+        },
+        {
+          "name": "fixture"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 1,
+        "cron": "13 8 * * *",
+        "maxRuns": 5,
+        "nextRunAt": 1735700040000,
+        "lastTriggeredAt": 1735693620000
+      }
+    },
+    {
+      "id": "task-fixture-014",
+      "title": "Example task 14",
+      "description": "Synthetic task 14 for ledger replay.",
+      "prompt": "Process sample item 14.",
+      "status": "failed",
+      "createdAt": 1735690680000,
+      "updatedAt": 1735697460000,
+      "executions": [
+        {
+          "id": "execution-fixture-038",
+          "startedAt": 1735697400000,
+          "endedAt": 1735697460000,
+          "result": "failed",
+          "error": "Synthetic execution failure"
+        }
+      ],
+      "tags": [
+        {
+          "name": "fixture"
+        },
+        {
+          "name": "fixture"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 1,
+        "cron": "14 8 * * *",
+        "maxRuns": 5,
+        "nextRunAt": 1735700100000,
+        "lastTriggeredAt": 1735697400000
+      }
+    },
+    {
+      "id": "task-fixture-015",
+      "title": "Example task 15",
+      "description": "Synthetic task 15 for ledger replay.",
+      "prompt": "Process sample item 15.",
+      "status": "todo",
+      "createdAt": 1735690740000,
+      "updatedAt": 1735696800000,
+      "executions": [
+        {
+          "id": "execution-fixture-039",
+          "startedAt": 1735693740000,
+          "endedAt": 1735693920000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-040",
+          "startedAt": 1735695240000,
+          "endedAt": 1735695360000,
+          "result": "failed",
+          "error": "Synthetic execution failure"
+        },
+        {
+          "id": "execution-fixture-041",
+          "startedAt": 1735696740000,
+          "endedAt": 1735696800000,
+          "result": "succeeded"
+        }
+      ],
+      "tags": [
+        {
+          "name": "fixture"
+        },
+        {
+          "name": "fixture"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 3,
+        "cron": "15 8 * * *",
+        "nextRunAt": 1735699680000,
+        "lastTriggeredAt": 1735696740000,
+        "skippedAt": 1735691760000,
+        "skippedReason": "Synthetic skipped run"
+      }
+    },
+    {
+      "id": "task-fixture-016",
+      "title": "Example task 16",
+      "description": "Synthetic task 16 for ledger replay.",
+      "prompt": "Process sample item 16.",
+      "status": "todo",
+      "createdAt": 1735690800000,
+      "updatedAt": 1735692180000,
+      "executions": [],
+      "tags": [
+        {
+          "name": "fixture"
+        },
+        {
+          "name": "fixture"
+        }
+      ],
+      "schedule": {
+        "enabled": true,
+        "mode": "cron",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 0,
+        "cron": "16 8 * * *",
+        "nextRunAt": 1735700160000
+      }
+    },
+    {
+      "id": "task-fixture-017",
+      "title": "Example task 17",
+      "description": "Synthetic task 17 for ledger replay.",
+      "prompt": "Process sample item 17.",
+      "status": "todo",
+      "createdAt": 1735690860000,
+      "updatedAt": 1735692240000,
+      "executions": [],
+      "tags": [
+        {
+          "name": "fixture"
+        },
+        {
+          "name": "fixture"
+        }
+      ]
+    },
+    {
+      "id": "task-fixture-018",
+      "title": "Example task 18",
+      "description": "Synthetic task 18 for ledger replay.",
+      "prompt": "Process sample item 18.",
+      "status": "done",
+      "createdAt": 1735691040000,
+      "updatedAt": 1735691220000,
+      "executions": [
+        {
+          "id": "execution-fixture-042",
+          "startedAt": 1735691100000,
+          "endedAt": 1735691220000,
+          "result": "succeeded"
+        }
+      ]
+    },
+    {
+      "id": "task-fixture-019",
+      "title": "Example task 19",
+      "description": "Synthetic task 19 for ledger replay.",
+      "prompt": "Process sample item 19.",
+      "status": "done",
+      "createdAt": 1735691160000,
+      "updatedAt": 1735692360000,
+      "executions": [
+        {
+          "id": "execution-fixture-043",
+          "startedAt": 1735692360000,
+          "endedAt": 1735692360000,
+          "result": "succeeded",
+          "error": "Synthetic execution failure",
+          "external": true
+        }
+      ]
+    },
+    {
+      "id": "task-fixture-020",
+      "title": "Example task 20",
+      "description": "Synthetic task 20 for ledger replay.",
+      "prompt": "Process sample item 20.",
+      "status": "done",
+      "createdAt": 1735691880000,
+      "updatedAt": 1735692420000,
+      "executions": [
+        {
+          "id": "execution-fixture-044",
+          "startedAt": 1735692420000,
+          "endedAt": 1735692420000,
+          "result": "succeeded",
+          "error": "Synthetic execution failure",
+          "external": true
+        }
+      ]
+    },
+    {
+      "id": "task-fixture-021",
+      "title": "Example task 21",
+      "description": "Synthetic task 21 for ledger replay.",
+      "prompt": "Process sample item 21.",
+      "status": "failed",
+      "createdAt": 1735691940000,
+      "updatedAt": 1735693320000,
+      "executions": [
+        {
+          "id": "execution-fixture-045",
+          "startedAt": 1735692000000,
+          "endedAt": 1735692060000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-046",
+          "startedAt": 1735693260000,
+          "endedAt": 1735693320000,
+          "result": "failed",
+          "error": "Synthetic execution failure"
+        }
+      ]
+    },
+    {
+      "id": "task-fixture-022",
+      "title": "Example task 22",
+      "description": "Synthetic task 22 for ledger replay.",
+      "prompt": "Process sample item 22.",
+      "status": "failed",
+      "createdAt": 1735693080000,
+      "updatedAt": 1735693200000,
+      "executions": [
+        {
+          "id": "execution-fixture-047",
+          "startedAt": 1735693140000,
+          "endedAt": 1735693200000,
+          "result": "failed",
+          "error": "Synthetic execution failure"
+        }
+      ]
+    },
+    {
+      "id": "task-fixture-023",
+      "title": "Example task 23",
+      "description": "Synthetic task 23 for ledger replay.",
+      "prompt": "Process sample item 23.",
+      "status": "failed",
+      "createdAt": 1735693800000,
+      "updatedAt": 1735695780000,
+      "executions": [
+        {
+          "id": "execution-fixture-048",
+          "startedAt": 1735693860000,
+          "endedAt": 1735694040000,
+          "result": "failed",
+          "error": "Synthetic execution failure"
+        },
+        {
+          "id": "execution-fixture-049",
+          "startedAt": 1735694460000,
+          "endedAt": 1735694580000,
+          "result": "failed",
+          "error": "Synthetic execution failure"
+        },
+        {
+          "id": "execution-fixture-050",
+          "startedAt": 1735694760000,
+          "endedAt": 1735694820000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-051",
+          "startedAt": 1735694880000,
+          "endedAt": 1735695420000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-052",
+          "startedAt": 1735695480000,
+          "endedAt": 1735695540000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-053",
+          "startedAt": 1735695600000,
+          "endedAt": 1735695660000,
+          "result": "succeeded"
+        },
+        {
+          "id": "execution-fixture-054",
+          "startedAt": 1735695720000,
+          "endedAt": 1735695780000,
+          "result": "failed",
+          "error": "Synthetic execution failure"
+        }
+      ],
+      "goalRun": true
+    },
+    {
+      "id": "task-fixture-024",
+      "title": "Example task 24",
+      "description": "Synthetic task 24 for ledger replay.",
+      "prompt": "Process sample item 24.",
+      "status": "backlog",
+      "createdAt": 1735697640000,
+      "updatedAt": 1735697640000,
+      "executions": [],
+      "tags": [
+        {
+          "name": "fixture"
+        }
+      ]
+    },
+    {
+      "id": "task-fixture-025",
+      "title": "Example task 25",
+      "description": "Synthetic task 25 for ledger replay.",
+      "prompt": "Process sample item 25.",
+      "status": "backlog",
+      "createdAt": 1735697700000,
+      "updatedAt": 1735697700000,
+      "executions": []
+    },
+    {
+      "id": "task-fixture-026",
+      "title": "Example task 26",
+      "description": "Synthetic task 26 for ledger replay.",
+      "prompt": "Process sample item 26.",
+      "status": "backlog",
+      "createdAt": 1735697760000,
+      "updatedAt": 1735697760000,
+      "executions": []
+    },
+    {
+      "id": "task-fixture-027",
+      "title": "Example task 27",
+      "description": "Synthetic task 27 for ledger replay.",
+      "prompt": "Process sample item 27.",
+      "status": "backlog",
+      "createdAt": 1735697820000,
+      "updatedAt": 1735697820000,
+      "executions": [],
+      "schedule": {
+        "enabled": false,
+        "mode": "cron",
+        "cron": "27 8 * * *",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 0
+      }
+    },
+    {
+      "id": "task-fixture-028",
+      "title": "Example task 28",
+      "description": "Synthetic task 28 for ledger replay.",
+      "prompt": "Process sample item 28.",
+      "status": "todo",
+      "createdAt": 1735697880000,
+      "updatedAt": 1735698060000,
+      "executions": [],
+      "schedule": {
+        "enabled": true,
+        "mode": "once",
+        "at": 1735699440000,
+        "nextRunAt": 1735699440000,
+        "timeZone": "Asia/Shanghai",
+        "runCount": 0
+      }
+    },
+    {
+      "id": "task-fixture-029",
+      "parentId": "task-fixture-028",
+      "title": "Example task 29",
+      "description": "Synthetic task 29 for ledger replay.",
+      "prompt": "Process sample item 29.",
+      "status": "todo",
+      "createdAt": 1735697940000,
+      "updatedAt": 1735697940000,
+      "executions": []
+    },
+    {
+      "id": "task-fixture-030",
+      "parentId": "task-fixture-028",
+      "title": "Example task 30",
+      "description": "Synthetic task 30 for ledger replay.",
+      "prompt": "Process sample item 30.",
+      "status": "todo",
+      "createdAt": 1735698000000,
+      "updatedAt": 1735698000000,
+      "executions": []
+    },
+    {
+      "id": "task-fixture-031",
+      "title": "Example task 31",
+      "description": "Synthetic task 31 for ledger replay.",
+      "prompt": "Process sample item 31.",
+      "status": "running",
+      "createdAt": 1735698120000,
+      "updatedAt": 1735698240000,
+      "executions": [
+        {
+          "id": "execution-fixture-055",
+          "startedAt": 1735698180000
+        }
+      ]
+    },
+    {
+      "id": "task-fixture-032",
+      "title": "Example task 32",
+      "description": "Synthetic task 32 for ledger replay.",
+      "prompt": "Process sample item 32.",
+      "status": "running",
+      "createdAt": 1735698300000,
+      "updatedAt": 1735698540000,
+      "executions": [
+        {
+          "id": "execution-fixture-056",
+          "startedAt": 1735698360000,
+          "endedAt": 1735698420000,
+          "result": "failed",
+          "error": "Synthetic execution failure"
+        },
+        {
+          "id": "execution-fixture-057",
+          "startedAt": 1735698480000
+        }
+      ]
+    },
+    {
+      "id": "task-fixture-033",
+      "parentId": "task-fixture-002",
+      "title": "Example task 33",
+      "description": "Synthetic task 33 for ledger replay.",
+      "prompt": "Process sample item 33.",
+      "status": "done",
+      "createdAt": 1735698600000,
+      "updatedAt": 1735698720000,
+      "executions": [
+        {
+          "id": "execution-fixture-058",
+          "startedAt": 1735698660000,
+          "endedAt": 1735698720000,
+          "result": "succeeded"
+        }
+      ]
+    },
+    {
+      "id": "task-fixture-034",
+      "title": "Example task 34",
+      "description": "Synthetic task 34 for ledger replay.",
+      "prompt": "Process sample item 34.",
+      "status": "done",
+      "createdAt": 1735698780000,
+      "updatedAt": 1735699020000,
+      "executions": [
+        {
+          "id": "execution-fixture-059",
+          "startedAt": 1735698840000,
+          "endedAt": 1735698900000,
+          "result": "cancelled"
+        },
+        {
+          "id": "execution-fixture-060",
+          "startedAt": 1735698960000,
+          "endedAt": 1735699020000,
+          "result": "succeeded"
+        }
+      ]
+    },
+    {
+      "id": "task-fixture-035",
+      "title": "Example task 35",
+      "description": "Synthetic task 35 for ledger replay.",
+      "prompt": "Process sample item 35.",
+      "status": "failed",
+      "createdAt": 1735699080000,
+      "updatedAt": 1735699200000,
+      "executions": [
+        {
+          "id": "execution-fixture-061",
+          "startedAt": 1735699140000,
+          "endedAt": 1735699200000,
+          "result": "failed",
+          "error": "Synthetic execution failure"
+        }
+      ]
+    },
+    {
+      "id": "task-fixture-036",
+      "title": "Example task 36",
+      "description": "Synthetic task 36 for ledger replay.",
+      "prompt": "Process sample item 36.",
+      "status": "failed",
+      "createdAt": 1735699260000,
+      "updatedAt": 1735699380000,
+      "executions": [
+        {
+          "id": "execution-fixture-062",
+          "startedAt": 1735699320000,
+          "endedAt": 1735699380000,
+          "result": "failed",
+          "error": "Synthetic execution failure"
+        }
+      ],
+      "schedule": {
+        "enabled": false,
+        "mode": "once",
+        "at": 1735699320000,
+        "endedAt": 1735699320000,
+        "endedReason": "Synthetic completed schedule",
+        "timeZone": "Asia/Shanghai",
+        "runCount": 0
+      }
+    }
+  ],
+  "scheduler": {
+    "timeZone": "Asia/Shanghai",
+    "ledgerId": "ledger-fixture",
+    "lastTickAt": 1735697520000
+  },
+  "recentRequests": []
+}

@@ -1,0 +1,13 @@
+# Language statistics and diff hints.
+#
+# First-party source is TypeScript for the host half; the shipped runtime `.mjs`
+# files are its build output (see docs/typescript.md), so GitHub's language bar
+# should count the sources, not the artifacts. `client/index.js` is hand-written
+# JavaScript with no build chain and stays counted as source. `vendor/` is the
+# upstream task-board build and `docs/` is documentation; neither belongs in the
+# language breakdown.
+*.mts linguist-language=TypeScript
+*.ts linguist-language=TypeScript
+*.mjs linguist-generated=true
+vendor/** linguist-vendored=true
+docs/** linguist-documentation=true

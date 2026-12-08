@@ -1,0 +1,49 @@
+{
+  "name": "@linxin666/dsh-client-ui-task-board",
+  "description": "Host-authoritative task board for the DSH Web GUI with real session execution, Host cron scheduling, and optional cross-platform idle-sleep protection; mounted without DSH source changes.",
+  "version": "0.4.15",
+  "icon": "icon.svg",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./src/*": "./src/*",
+    "./locale/en.json": "./locale/en.json",
+    "./locale/zh.json": "./locale/zh.json",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": ">=4.1.0 <5",
+    "@deepseek-ai/dsh-tools": "0.2.3",
+    "react": "^18.2.0",
+    "@deepseek-ai/dsh-llm": "0.2.3"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.19.0"
+  },
+  "files": [
+    "lib/**/*.js",
+    "lib/**/*.js.map",
+    "lib/**/*.d.ts",
+    "lib/**/*.d.ts.map",
+    "src",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zhu1090093659/dsh-web.git"
+  },
+  "x-dsh-task-center-embedding": {
+    "upstreamManifest": "./upstream-package.json",
+    "runtimeCodeModified": true,
+    "hostCompatibility": "dsh.engines.dsh; checked by the owning bundle engines.dsh",
+    "note": "Embedded runtime manifest; all external Node imports are owned by the enclosing task-center package."
+  }
+}

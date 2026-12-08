@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="280" viewBox="0 0 1100 280" role="img" aria-labelledby="title desc">
+<title id="title">dsh-task-center release flow</title><desc id="desc">Source is verified, packaged as a private tgz with SHA256, committed and tagged, pushed to Gitea, then installed into DSH profiles.</desc>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L10,3 L0,6 Z" fill="#52606d"/></marker><style>text{font-family:Arial,"Noto Sans CJK SC",sans-serif;fill:#172b4d}.title{font-size:24px;font-weight:700}.label{font-size:15px;font-weight:700}.small{font-size:12px}.box{fill:#f4f7fa;stroke:#52606d;stroke-width:1.5}.line{stroke:#52606d;stroke-width:1.5;fill:none;marker-end:url(#arrow)}</style></defs>
+<rect width="1100" height="280" fill="#fff"/><text x="550" y="36" text-anchor="middle" class="title">Private bundle release flow</text>
+<rect x="30" y="100" width="165" height="70" rx="8" class="box"/><text x="112" y="128" text-anchor="middle" class="label">Source + tests</text><text x="112" y="150" text-anchor="middle" class="small">client / bundle checks</text>
+<rect x="235" y="100" width="165" height="70" rx="8" class="box"/><text x="317" y="128" text-anchor="middle" class="label">Verify</text><text x="317" y="150" text-anchor="middle" class="small">12 + 22 checks</text>
+<rect x="440" y="100" width="165" height="70" rx="8" class="box"/><text x="522" y="128" text-anchor="middle" class="label">Private .tgz</text><text x="522" y="150" text-anchor="middle" class="small">npm pack + SHA256</text>
+<rect x="645" y="100" width="165" height="70" rx="8" class="box"/><text x="727" y="128" text-anchor="middle" class="label">Git tag v0.2.4</text><text x="727" y="150" text-anchor="middle" class="small">commit + rollback point</text>
+<rect x="850" y="100" width="220" height="70" rx="8" class="box"/><text x="960" y="128" text-anchor="middle" class="label">Gitea → DSH profiles</text><text x="960" y="150" text-anchor="middle" class="small">install / synchronize / rollback</text>
+<path d="M195 135 L235 135" class="line"/><path d="M400 135 L440 135" class="line"/><path d="M605 135 L645 135" class="line"/><path d="M810 135 L850 135" class="line"/>
+</svg>

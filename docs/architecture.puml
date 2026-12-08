@@ -1,0 +1,48 @@
+@startuml
+!pragma layout smetana
+left to right direction
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam defaultFontName Arial
+skinparam ArrowColor #52606D
+skinparam packageBorderColor #52606D
+skinparam componentBorderColor #52606D
+skinparam componentBackgroundColor #F4F7FA
+
+actor "DSH Web" as web
+
+package "dsh-task-center 0.2.4" as tc {
+  component "client/index.js\nTask Center panel" as client
+  component "dsh-session-links-navigation\nconversation deep links" as nav
+  component "Task Board UI\nvendored client" as board
+  component "lib/index.mjs\nsingle host entry" as host
+}
+
+package "Host services" as services {
+  component "taskBoard\n8 task_board_* tools" as task
+  component "Supervisor\n5 supervisor_* tools" as supervisor
+  component "Cron scheduler" as cron
+  component "Managed notifications" as notify
+}
+
+database "Persistent state\n$DSH_HOME/{task-board,supervisor,cron}" as data
+
+web --> client : loads one asset
+client --> nav
+client --> board
+web --> host : DSH runtime
+host --> task
+host --> supervisor
+host --> cron
+host --> notify
+task --> data
+supervisor --> data
+cron --> data
+notify --> data
+
+note right of client
+0.2.4 removes the bottom
+“新建会话继续” dock action.
+end note
+@enduml

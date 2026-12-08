@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "include": [
+    "scripts/**/*.ts",
+    "modules/**/*.test.ts",
+    "modules/**/*.e2e.ts",
+    "lib/**/*.mts",
+    "modules/**/*.mts"
+  ],
+  "exclude": ["node_modules", "vendor/**", "dist/**"]
+}
