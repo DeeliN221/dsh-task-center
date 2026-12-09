@@ -232,6 +232,9 @@ function attachmentsOfAction(action: Exclude<TaskBoardAction, { kind: 'extension
   return undefined
 }
 
+/** Read current instructions for a scheduled card, or return undefined to use its saved prompt. */
+export type ScheduledPromptResolver = (taskId: string) => Promise<string | undefined>
+
 export class TaskBoardHostService {
   readonly ledger: HostTaskLedger
   readonly runner: HostExecutionRunner
@@ -270,6 +273,7 @@ export class TaskBoardHostService {
   private readonly verificationSettings: () => VerificationSettings
   private readonly verificationCatalog: () => Promise<ModelCatalogView | undefined>
   private readonly timers: HostTimerFace
+  private readonly resolveScheduledPrompt: ScheduledPromptResolver | undefined
   /** Live reader of the global native-/goal switch; frozen per execution. */
   private readonly goalRunEnabled: () => boolean
   /** Live reader of the deployment's new-card defaults (published and applied per create). */
@@ -325,6 +329,7 @@ export class TaskBoardHostService {
      */
     cardDefaults?: () => CardDefaults
     timers?: HostTimerFace
+    resolveScheduledPrompt?: ScheduledPromptResolver
     /**
      * Live GLOBAL native /goal switch (a volatile config read). Read ONCE per
      * execution, at launch, and carried by value from then on: a settings edit
@@ -387,6 +392,7 @@ export class TaskBoardHostService {
     })
     this.workspaceRegistry = options.workspaceRegistry
     this.timers = options.timers ?? PROCESS_TIMERS
+    this.resolveScheduledPrompt = options.resolveScheduledPrompt
     this.power = options.power ?? new PowerInhibitor()
     this.now = options.now ?? Date.now
     this.goalRunEnabled = options.goalRunEnabled ?? (() => false)
@@ -783,6 +789,9 @@ export class TaskBoardHostService {
     /** The session this launch attached to the execution, once it exists. */
     let attached: string | undefined
     try {
+      const scheduledPrompt = schedule === undefined ? undefined : await this.resolveScheduledPrompt?.(opened.task.id)
+      if (!this.isExecutionOpen(opened)) return
+      const launchTask = scheduledPrompt === undefined ? opened.task : { ...opened.task, prompt: scheduledPrompt }
       // One run opens ONE session: the card's own. Its unfinished subtasks are
       // dispatched from inside that session, so a card that carries them is
       // forced under the dispatcher preset and told which cards to pick up. The
@@ -805,8 +814,7 @@ export class TaskBoardHostService {
         if (forcedPreset !== undefined) throw new Error(REWORK_SESSION_REASON)
         reuseSessionId = await this.reworkSessionFor(opened.task)
       }
-      // A cron-triggered run additionally states its own firing instant and
-      // rule zone, so a scheduled job can resolve "today" without guessing.
+      // Standalone scheduled cards use their firing instant to resolve relative dates.
       const contextParts = {
         ...(descendants.length === 0 ? {} : {
           descendants: descendants.map(descendant => ({
@@ -815,7 +823,7 @@ export class TaskBoardHostService {
             status: descendant.status,
           })),
         }),
-        ...(schedule === undefined ? {} : { schedule }),
+        ...(schedule === undefined || scheduledPrompt !== undefined ? {} : { schedule }),
         ...(rework === undefined ? {} : { rework }),
       }
       const promptContext = Object.keys(contextParts).length === 0 ? undefined : contextParts
@@ -860,7 +868,7 @@ export class TaskBoardHostService {
         applicability: !contract.enabled ? skippedBy : notArmed,
       }
       this.ledger.setVerification(opened.task.id, opened.execution.id, initial)
-      const sessionId = await this.runner.launch(opened.task, {
+      const sessionId = await this.runner.launch(launchTask, {
         ...(reuseSessionId === undefined ? {} : { reuseSessionId }),
         ...(forcedPreset === undefined ? {} : { agentPreset: forcedPreset }),
         ...(promptContext === undefined ? {} : { promptContext }),

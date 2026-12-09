@@ -9,7 +9,7 @@ import type { Context, Volatile } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools';
 import type { LlmRuntime } from '@deepseek-ai/dsh-llm';
-import { type HostTimerFace } from './host-service.ts';
+import { type HostTimerFace, type ScheduledPromptResolver } from './host-service.ts';
 import { type TaskPermission } from './core/tasks.ts';
 import { type TaskBoardConnectionTrust } from './host-routes.ts';
 import type { ModelInfoResolver, TaskBoardAttachmentStore } from './host/attachments.ts';
@@ -437,5 +437,5 @@ export declare function resolveExecutionAgent(ctx: Context, sessionId: Parameter
  * @param config - resolved plugin config (schema defaults applied by the loader).
  */
 export declare const apply: typeof applyImpl;
-declare function applyImpl(ctx: Context, config?: Config): void;
+declare function applyImpl(ctx: Context, config?: Config, resolveScheduledPrompt?: ScheduledPromptResolver): void;
 export {};

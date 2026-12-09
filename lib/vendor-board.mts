@@ -129,9 +129,12 @@ function warn(ctx: BoardHostContext | undefined, message: string): void {
  * following `DSH_HOME` (falling back to this package's default home).
  * @param ctx - the plugin context.
  * @param config - the plugin's config (board fields are read from the top level).
+ * @param resolveScheduledPrompt - optional provider of up-to-date instructions for a timer-triggered card.
  * @returns the published service, or undefined when the mount was refused.
  */
-export function mountBoardHost(ctx: BoardHostContext, config: BoardMountConfig = {}): BoardService | undefined {
+export function mountBoardHost(
+  ctx: BoardHostContext, config: BoardMountConfig = {}, resolveScheduledPrompt?: (taskId: string) => Promise<string | undefined>,
+): BoardService | undefined {
   const existing = currentBoard(ctx);
   if (existing !== undefined) return existing;
   if (!String(process.env.DSH_HOME ?? '').trim()) {
@@ -139,7 +142,7 @@ export function mountBoardHost(ctx: BoardHostContext, config: BoardMountConfig =
   }
   // The vendored entry types its context and config as its own resolved
   // shapes; this adapter forwards the same live objects it received.
-  boardApply(ctx as unknown as Parameters<typeof boardApply>[0], config as unknown as Parameters<typeof boardApply>[1]);
+  boardApply(ctx as unknown as Parameters<typeof boardApply>[0], config as unknown as Parameters<typeof boardApply>[1], resolveScheduledPrompt);
   return currentBoard(ctx);
 }
 

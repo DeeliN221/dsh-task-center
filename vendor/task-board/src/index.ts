@@ -17,7 +17,7 @@ import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-tools'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { LlmRuntime } from '@deepseek-ai/dsh-llm'
-import { TaskBoardHostService, type HostTimerFace } from './host-service.ts'
+import { TaskBoardHostService, type HostTimerFace, type ScheduledPromptResolver } from './host-service.ts'
 import { createOwnerPeer } from './host-runner.ts'
 export { failureWording } from './host-runner.ts'
 import { parseTaskDraft, TaskParseError } from './host-ai.ts'
@@ -633,7 +633,7 @@ export async function resolveExecutionAgent(
  */
 export const apply = mountOnce('@linxin666/dsh-client-ui-task-board', applyImpl)
 
-function applyImpl(ctx: Context, config?: Config): void {
+function applyImpl(ctx: Context, config?: Config, resolveScheduledPrompt?: ScheduledPromptResolver): void {
   /** Current master switch (the browser half reads the same field from its own form). */
   const enabled = (): boolean => readConfigField(config?.enabled, true)
   /** Current announcement flag. */
@@ -714,6 +714,7 @@ function applyImpl(ctx: Context, config?: Config): void {
   // fiber and aborts with it (see createOwnerPeer).
   const ownerPeer = createOwnerPeer(ctx)
   const host = new TaskBoardHostService(ctx.typertGateway, {
+    ...(resolveScheduledPrompt === undefined ? {} : { resolveScheduledPrompt }),
     workspaceRegistry: ctx.workspaceRegistry,
     ownerPeer,
     sessionDefaultPermission,

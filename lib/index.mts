@@ -10,6 +10,7 @@ import {createNotificationWorker} from '../modules/notifications/worker.mjs';
 import {readPreview} from './preview.mjs';
 import {registerBoardRoutes} from './board-routes.mjs';
 import {applyTaskNotes, resolveTaskNotesConfig, type ResolvedTaskNotesConfig, type TaskNotesConfigInput} from '../modules/tasknotes/index.mjs';
+import {readScheduledNotePrompt} from '../modules/tasknotes/scheduled-prompt.mjs';
 import type {RouteHandler} from './board-routes.mjs';
 
 export const name = 'dsh-task-center';
@@ -189,15 +190,17 @@ export function apply(ctx: HostContext, rawConfig: RowConfig = {}): void {
 }
 
 function applyOnce(ctx: HostContext, rawConfig: RowConfig): void {
-  mountBoardHost(ctx, rawConfig);
+  const config = resolveConfig(rawConfig);
+  mountBoardHost(ctx, rawConfig, config.tasknotes.enabled
+    ? taskId => readScheduledNotePrompt(config.tasknotes, taskId)
+    : undefined);
   // Commit the provider before consumers await I/O. Keeping provider and async
   // consumers in one loading fiber loses its provisional service on Host reload.
   // A child injection tracks the real service and owns all consumer cleanup.
-  ctx.inject(['taskBoard'], child => startConsumers(child, rawConfig));
+  ctx.inject(['taskBoard'], child => startConsumers(child, config));
 }
 
-async function startConsumers(ctx: HostContext, rawConfig: RowConfig): Promise<void> {
-  const config = resolveConfig(rawConfig);
+async function startConsumers(ctx: HostContext, config: ReturnType<typeof resolveConfig>): Promise<void> {
   // The supervisor declares the slice of the cordis context it reads (gateway,
   // prompt, session and board-task services this entry point never touches). It
   // receives the very same live context object; the cast marks that boundary.

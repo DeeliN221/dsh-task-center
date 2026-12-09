@@ -30,7 +30,7 @@ Core 0.2.3 兼容：cron 与任务中心 HTTP 防护复用 Connection 的来源�
 - **唯一插件包**：`dsh-task-center`
 - **统一宿主入口**：`lib/index.mts` 在同一次 `apply` 中挂载任务看板宿主（提供 `taskBoard` 服务）、任务主管、脚本定时调度与托管通知 worker。
 - **无面板 UI（0.3.0）**：面板客户端、构建脚本与厂商看板客户端已删除。0.3.1 起 `client/index.js` 回归，但只做一件事——读 `?session=<id>`（或登录代理种的一次性 `dsh-session-target` cookie）并打开该会话，不注册任何 slot、面板或菜单。工作入口仍是 TaskNotes 桥与 `task_board_*`/`supervisor_*`/`tasknotes_*` 工具。
-- **可选 TaskNotes 桥**（`tasknotes`，默认关闭）：TaskNotes 的 Boolean 用户字段 `dsh` 即「交给 DSH」勾选；`tasknotes_scan`/`_import`/`_status` 把勾选变成看板卡片，并把执行态写回笔记的 `dshCard`/`dshState`/`dshSession`/`dshUpdated`。见设计稿。
+- **可选 TaskNotes 桥**（`tasknotes`，默认关闭）：TaskNotes 的 Boolean 用户字段 `dsh` 即「交给 DSH」勾选；`tasknotes_scan`/`_import`/`_status` 把勾选变成看板卡片，并把执行态写回笔记的 `dshCard`/`dshState`/`dshSession`/`dshUpdated`。见设计稿。已关联的卡片由定时器启动时，使用最新笔记正文作为会话消息和 `/goal` 目标。正文为空或读取失败时，该次执行会记录失败原因。
 - **单行配置声明**：`cordis.patch.yml` 仅保留 `dsh-task-center` 一行，不再单独挂载 `ui-task-board`。
 
 ## TypeScript 源码与构建

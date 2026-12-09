@@ -58,6 +58,8 @@ export interface HostTimerFace {
     timeout(callback: () => void, delay: number): () => void;
     interval(callback: () => void, delay: number): () => void;
 }
+/** Read current instructions for a scheduled card, or return undefined to use its saved prompt. */
+export type ScheduledPromptResolver = (taskId: string) => Promise<string | undefined>;
 export declare class TaskBoardHostService {
     readonly ledger: HostTaskLedger;
     readonly runner: HostExecutionRunner;
@@ -96,6 +98,7 @@ export declare class TaskBoardHostService {
     private readonly verificationSettings;
     private readonly verificationCatalog;
     private readonly timers;
+    private readonly resolveScheduledPrompt;
     /** Live reader of the global native-/goal switch; frozen per execution. */
     private readonly goalRunEnabled;
     /** Live reader of the deployment's new-card defaults (published and applied per create). */
@@ -150,6 +153,7 @@ export declare class TaskBoardHostService {
          */
         cardDefaults?: () => CardDefaults;
         timers?: HostTimerFace;
+        resolveScheduledPrompt?: ScheduledPromptResolver;
         /**
          * Live GLOBAL native /goal switch (a volatile config read). Read ONCE per
          * execution, at launch, and carried by value from then on: a settings edit

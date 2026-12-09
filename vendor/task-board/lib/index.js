@@ -7612,6 +7612,7 @@ var TaskBoardHostService = class {
 	verificationSettings;
 	verificationCatalog;
 	timers;
+	resolveScheduledPrompt;
 	/** Live reader of the global native-/goal switch; frozen per execution. */
 	goalRunEnabled;
 	/** Live reader of the deployment's new-card defaults (published and applied per create). */
@@ -7649,7 +7650,7 @@ var TaskBoardHostService = class {
 		}), this.attachmentStore = options.attachments ?? (() => void 0), this.runner = new HostExecutionRunner(gateway, options.commandDispatcher, options.workspaceRegistry, void 0, options.ownerPeer, {
 			attachments: this.attachmentStore,
 			llm: options.modelInfo
-		}), this.workspaceRegistry = options.workspaceRegistry, this.timers = options.timers ?? PROCESS_TIMERS, this.power = options.power ?? new PowerInhibitor(), this.now = options.now ?? Date.now, this.goalRunEnabled = options.goalRunEnabled ?? (() => !1), this.cardDefaults = options.cardDefaults ?? (() => ({})), this.runLaunchWidth = options.runLaunchWidth ?? (() => 3), this.spendBudgetTokens = options.spendBudgetTokens ?? (() => 0), this.spendUsedToday = options.spendUsedToday ?? ((now) => usedTokensToday(now)), this.launches = new LaunchAdmissionQueue(() => normalizeRunLaunchWidth(this.runLaunchWidth())), this.verificationSettings = options.verificationSettings ?? (() => ({
+		}), this.workspaceRegistry = options.workspaceRegistry, this.timers = options.timers ?? PROCESS_TIMERS, this.resolveScheduledPrompt = options.resolveScheduledPrompt, this.power = options.power ?? new PowerInhibitor(), this.now = options.now ?? Date.now, this.goalRunEnabled = options.goalRunEnabled ?? (() => !1), this.cardDefaults = options.cardDefaults ?? (() => ({})), this.runLaunchWidth = options.runLaunchWidth ?? (() => 3), this.spendBudgetTokens = options.spendBudgetTokens ?? (() => 0), this.spendUsedToday = options.spendUsedToday ?? ((now) => usedTokensToday(now)), this.launches = new LaunchAdmissionQueue(() => normalizeRunLaunchWidth(this.runLaunchWidth())), this.verificationSettings = options.verificationSettings ?? (() => ({
 			enabled: !1,
 			model: "",
 			reasoningEffort: ""
@@ -7914,7 +7915,12 @@ var TaskBoardHostService = class {
 		/** The session this launch attached to the execution, once it exists. */
 		let attached;
 		try {
-			let forcedPreset = this.ledger.hasOutstandingDescendants(opened.task.id) ? "liangshen" : void 0, descendants = forcedPreset === void 0 ? [] : this.ledger.outstandingDescendants(opened.task.id), rework = opened.execution.rework, reuseSessionId;
+			let scheduledPrompt = schedule === void 0 ? void 0 : await this.resolveScheduledPrompt?.(opened.task.id);
+			if (!this.isExecutionOpen(opened)) return;
+			let launchTask = scheduledPrompt === void 0 ? opened.task : {
+				...opened.task,
+				prompt: scheduledPrompt
+			}, forcedPreset = this.ledger.hasOutstandingDescendants(opened.task.id) ? "liangshen" : void 0, descendants = forcedPreset === void 0 ? [] : this.ledger.outstandingDescendants(opened.task.id), rework = opened.execution.rework, reuseSessionId;
 			if (rework === void 0) reuseSessionId = forcedPreset === void 0 ? await this.reuseSessionFor(opened.task) : void 0;
 			else {
 				if (forcedPreset !== void 0) throw Error(REWORK_SESSION_REASON);
@@ -7926,7 +7932,7 @@ var TaskBoardHostService = class {
 					title: descendant.title,
 					status: descendant.status
 				})) },
-				...schedule === void 0 ? {} : { schedule },
+				...schedule === void 0 || scheduledPrompt !== void 0 ? {} : { schedule },
 				...rework === void 0 ? {} : { rework }
 			}, promptContext = Object.keys(contextParts).length === 0 ? void 0 : contextParts, { settings, globalGoalEnabled, catalog } = await (freezeContract ?? (() => this.freezeRunContract()))(), goalEnabled = globalGoalEnabled && opened.task.goalRun === !0, skippedBy = opened.task.skipVerification === !0 ? "skipped" : "disabled", contract = resolveContract({
 				...settings,
@@ -7937,7 +7943,7 @@ var TaskBoardHostService = class {
 				applicability: contract.enabled ? notArmed : skippedBy
 			};
 			this.ledger.setVerification(opened.task.id, opened.execution.id, initial);
-			let sessionId = await this.runner.launch(opened.task, {
+			let sessionId = await this.runner.launch(launchTask, {
 				...reuseSessionId === void 0 ? {} : { reuseSessionId },
 				...forcedPreset === void 0 ? {} : { agentPreset: forcedPreset },
 				...promptContext === void 0 ? {} : { promptContext },
@@ -11188,7 +11194,7 @@ async function resolveExecutionAgent(ctx, sessionId) {
 * @param config - resolved plugin config (schema defaults applied by the loader).
 */
 const apply = mountOnce("@linxin666/dsh-client-ui-task-board", applyImpl);
-function applyImpl(ctx, config) {
+function applyImpl(ctx, config, resolveScheduledPrompt) {
 	/** Current master switch (the browser half reads the same field from its own form). */
 	let enabled = () => readConfigField(config?.enabled, !0), announceToAgent = () => readConfigField(config?.announceToAgent, !1), preventIdleSleep = () => readConfigField(config?.preventIdleSleep, !1), maxSubtaskDepth = () => readConfigField(config?.maxSubtaskDepth, 1), sessionPollSeconds = () => readConfigField(config?.sessionPollSeconds, 5), runLaunchWidth = () => readConfigField(config?.runLaunchWidth, 3), spendBudgetTokens = () => readConfigField(config?.spendBudgetTokens, 0), sessionDefaultPermission = () => config?.sessionDefaultPermission ?? resolveHostDefaultPermission(ctx) ?? "read-only", verificationSettings = () => ({
 		enabled: readConfigField(config?.goalVerification, !0),
@@ -11206,6 +11212,7 @@ function applyImpl(ctx, config) {
 			reasoningEffort: readConfigField(config?.cardDefaultReasoningEffort, "").trim() || void 0
 		};
 	}, ownerPeer = createOwnerPeer(ctx), host = new TaskBoardHostService(ctx.typertGateway, {
+		...resolveScheduledPrompt === void 0 ? {} : { resolveScheduledPrompt },
 		workspaceRegistry: ctx.workspaceRegistry,
 		ownerPeer,
 		sessionDefaultPermission,
