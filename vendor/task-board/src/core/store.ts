@@ -68,7 +68,9 @@ function isTaskRecordShape(value: unknown): value is Omit<TaskRecord, 'status'> 
   if (typeof record.createdAt !== 'number') return false
   if (typeof record.updatedAt !== 'number') return false
   if (record.parentId !== undefined && typeof record.parentId !== 'string') return false
+  if (record.sourceSessionId !== undefined && typeof record.sourceSessionId !== 'string') return false
   if (record.workspaceId !== undefined && typeof record.workspaceId !== 'string') return false
+  if (record.device !== undefined && typeof record.device !== 'string') return false
   if (record.mode !== undefined && typeof record.mode !== 'string') return false
   if (record.reasoningEffort !== undefined && typeof record.reasoningEffort !== 'string') return false
   if (record.permission !== undefined && typeof record.permission !== 'string') return false
@@ -84,6 +86,7 @@ function isTaskRecordShape(value: unknown): value is Omit<TaskRecord, 'status'> 
     const entry = execution as Record<string, unknown>
     if (typeof entry.id !== 'string') return false
     if (entry.sessionId !== undefined && typeof entry.sessionId !== 'string') return false
+    if (entry.device !== undefined && typeof entry.device !== 'string') return false
     if (typeof entry.startedAt !== 'number') return false
     if (entry.endedAt !== undefined && typeof entry.endedAt !== 'number') return false
     if (entry.result !== undefined && entry.result !== 'succeeded' && entry.result !== 'failed' && entry.result !== 'cancelled') return false
@@ -252,6 +255,10 @@ export function parseLedger(raw: string | null): TaskRecord[] {
     // the link is structurally sound (parent exists, no cycle) is decided where
     // the whole list is known (HostTaskLedger.parseHostTasks).
     task.parentId = normalizeTargetId(row.parentId)
+    // The creator link is repaired the same way: a blank or non-string value
+    // clears it, and a link to a Session this Host no longer lists simply stops
+    // nesting that card's runs (the board itself never resolves it).
+    task.sourceSessionId = normalizeTargetId(row.sourceSessionId)
     // Cascade bookkeeping on execution records is repaired field by field too,
     // so a hand-edited ledger degrades a run group instead of the whole task.
     task.executions = task.executions.map(execution => ({
@@ -269,11 +276,16 @@ export function parseLedger(raw: string | null): TaskRecord[] {
       // is what the history is for, and only its instructions are unrecoverable.
       rework: normalizeExecutionRework(execution.rework),
       external: execution.external === true ? true : undefined,
+      // The device a run executed on survives a reload with the same repair as
+      // every other target string: blank text clears it rather than dropping
+      // the execution record from the card's history.
+      device: normalizeTargetId(execution.device),
     }))
     // Execution targets are normalized like the schedule: blank strings
     // clear the pin and unknown permission strings from a future version
     // fall back to the session default instead of dropping the row.
     task.workspaceId = normalizeTargetId(row.workspaceId)
+    task.device = normalizeTargetId(row.device)
     task.mode = normalizeTargetId(row.mode)
     // The effort is repaired like the other execution-target strings: blank text
     // from a hand-edited document clears the pin instead of dropping the row,

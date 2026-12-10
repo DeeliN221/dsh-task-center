@@ -1,8 +1,9 @@
 /**
  * Frontmatter access for TaskNotes task notes.
  *
- * The bridge owns exactly four frontmatter keys (`dshCard`, `dshState`,
- * `dshSession`, `dshUpdated`) and may only read the user's `dsh` checkbox. Every
+ * The bridge owns exactly five frontmatter keys (`dshCard`, `dshState`,
+ * `dshSession`, `dshDevice`, `dshUpdated`) and may only read the user's `dsh`
+ * checkbox. Every
  * other byte of the file — body, TaskNotes keys, comments, key order and the
  * CRLF line endings the Windows client writes — must survive a write, so this
  * module parses the leading block line by line instead of re-serializing YAML.
@@ -137,7 +138,7 @@ export function parseNote(text) {
     return { hasFrontmatter: true, data, body: lines.slice(close + 1).join(eol), eol, text };
 }
 /** The frontmatter keys this bridge owns; nothing else is ever written. */
-export const BRIDGE_KEYS = ['dshCard', 'dshState', 'dshSession', 'dshUpdated'];
+export const BRIDGE_KEYS = ['dshCard', 'dshState', 'dshSession', 'dshDevice', 'dshUpdated'];
 /** The user's hand-off checkbox. */
 export const USER_KEY = 'dsh';
 /**

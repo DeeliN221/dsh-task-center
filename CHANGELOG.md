@@ -1,5 +1,43 @@
 # Changelog
 
+## Unreleased
+
+- Read the current Host model catalog for task acceptance. An open execution that could not resolve its inherited judge at launch can resolve it on its next acceptance attempt and continue using its existing evidence.
+- Dispatch plain-turn device cards through the supervisor bridge and record their result and device link. Reject execution settings that the remote bridge cannot honor before creating a session.
+
+## 0.3.6 — 2026-12-09
+
+- 支持实例通过 `DSH_LEGACY_WORKSPACE_ROOT` 指定旧工作区根目录，以 `DSH_WEB_URL` 提供通知链接默认地址。保留原有未配置行为，通知路由的 `webUrl` 仍优先。
+- 兼容 DSH 0.2.3-alpha.5 的运行时依赖，更新 TaskNotes 工具的通用示例，并将本地依赖链接移出版本管理。
+
+## 0.3.5 — 2026-12-08
+
+### 新增
+
+- **看板执行会话绑定源对话**：建卡时把动作发起者（agent 会话，或浏览器提交的当前会话）盖成卡片
+  `sourceSessionId`；派发新会话时把它作为 `parentSessionId` 连同 `origin: 'task'` 传给 `session/create`，
+  于是 DSH 侧栏可以把这次执行缩进挂在源对话下（默认折叠）。没有源会话的卡片（cron、导入、扩展 provider）
+  依次回落到「谁点的运行」，两者都没有时仍是普通顶层会话。
+- 兼容：老 Host 的 `session/create` 只读已知字段，会忽略这两个值——卡片照常运行，只是仍列在顶层，
+  不会因为插件先行升级而失败。
+- 持久化：`sourceSessionId` 与其他目标 id 一样修复（空白或非字符串即清空），卡片与执行历史格式不变。
+
+### 门禁
+
+- `verify` 23/23 PASS；`pnpm test` 与基线同项失败（既有环境失败，与本次改动无关）。
+
+
+## 0.3.4 — 2026-12-08
+
+### 修复
+
+- **启动/恢复补跑 30 分钟内到期的定时卡**（自 0.2.27 移植回 0.3.x）：`recoverSchedule()` 对停摆期间到期的发生
+  一律 `skipMissed`，一次短重启就会整次丢掉（2026-12-05 09:00 的 AiiDA 与理财卡因此丢失）。现在
+  `CATCH_UP_WINDOW_MS`（30 分钟）内的到期项会延迟启动，更旧的仍按「missed 不重放」处理；run budget 与下一目标
+  仍由 ledger 负责。0.3.x 重建时漏掉了 0.2.27 的这处修复，本次补回。
+- 门禁：`verify` 23/23 PASS；`pnpm test` 与基线同项失败（10 个既有环境失败，`ctx.inject is not a function`，与本次改动无关）。
+
+
 ## 0.3.1 — 2026-12-08
 
 ### 新增

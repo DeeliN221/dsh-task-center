@@ -51,7 +51,9 @@ import {
   passedAttempt,
   qualityAttempts,
   qualityFeedback,
+  resolveContract,
   type ExecutionVerification,
+  type ModelCatalogView,
   type VerificationAttempt,
 } from '../core/verification.ts'
 import { collectEvidence, evidenceEvents, runAcceptance } from './verification-runner.ts'
@@ -71,6 +73,8 @@ export interface GoalVerificationGateDeps {
   ledger: HostTaskLedger
   /** Resolve the optional model runtime lazily (it may activate later). */
   llm?: () => LlmRuntime | undefined
+  /** Resolve the inherited route when the catalog was unavailable at launch. */
+  verificationCatalog?: (signal: AbortSignal) => Promise<ModelCatalogView | undefined>
   /** Resolve the optional goal service lazily. */
   goals?: () => GoalFace | undefined
   /**
@@ -437,7 +441,21 @@ export function createGoalVerificationGate(deps: GoalVerificationGateDeps): (exe
         }
       })()
       const objective = view?.objective !== undefined && view.objective.trim() !== '' ? view.objective : taskPrompt(binding.task)
-      return await settle({ task: binding.task, execution: binding.execution, verification, agent: exec.agent, objective })
+      let current = verification
+      const contract = verification.contract
+      if (contract.route === undefined && contract.modelSource === 'inherit' && deps.verificationCatalog !== undefined) {
+        const catalog = await deps.verificationCatalog(AbortSignal.any([exec.signal, AbortSignal.timeout(5_000)]))
+        // The user may have reset or settled this execution during the lookup.
+        const latest = deps.ledger.findOpenExecutionBySession(binding.execution.sessionId ?? '')?.execution
+        if (exec.signal.aborted || latest?.id !== key || latest.verification !== verification) {
+          return deny('本次验收状态已变化，请重新提交完成请求。', 'TASK_BOARD_VERIFICATION_ANOMALY')
+        }
+        const recovered = resolveContract({ enabled: contract.enabled, model: '', reasoningEffort: contract.requestedEffort ?? '' }, catalog, contract.threshold)
+        if (recovered.route !== undefined) {
+          current = { ...verification, contract: { ...contract, route: recovered.route, effortFallback: recovered.effortFallback } }
+        }
+      }
+      return await settle({ task: binding.task, execution: binding.execution, verification: current, agent: exec.agent, objective })
     })()
     inFlight.set(key, job)
     try {

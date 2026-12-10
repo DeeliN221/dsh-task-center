@@ -59,7 +59,7 @@ function latestExecution(task) {
     }
     return undefined;
 }
-/** The four values write-back derives from one card. */
+/** The five values write-back derives from one card. */
 function desiredKeys(task) {
     const execution = latestExecution(task);
     const stamp = execution?.endedAt ?? execution?.startedAt ?? task.updatedAt;
@@ -69,6 +69,8 @@ function desiredKeys(task) {
     };
     if (execution?.sessionId !== undefined && execution.sessionId.length > 0)
         patch.dshSession = execution.sessionId;
+    if (task.device !== undefined && task.device.length > 0)
+        patch.dshDevice = task.device;
     if (stamp !== undefined && Number.isFinite(stamp))
         patch.dshUpdated = iso(stamp);
     return patch;

@@ -28,8 +28,13 @@ export type ExecutionOutcome = 'succeeded' | 'failed' | 'cancelled'
 export interface ExecutionSummary {
   /** Last assistant message text of the run, bounded by {@link EXECUTION_SUMMARY_LIMIT}. */
   text: string
-  /** Seq of the session event that text came from; absent text has no seq either. */
-  seq: number
+  /**
+   * Seq of the session event that text came from. Present when the summary was
+   * read from THIS Host's session history; a remote execution's closing text is
+   * read on the device, where its event sequence lives, so the seq is absent
+   * because it is not addressable here (the execution's `device` names where).
+   */
+  seq?: number
 }
 
 /**
@@ -70,6 +75,12 @@ export interface ExecutionRecord {
   id: string
   /** The dsh session that ran this attempt; absent until creation resolves. */
   sessionId: string | undefined
+  /**
+   * Remote device this attempt ran on, captured when the execution opened.
+   * Absent means a Host-local session. A device execution stays here even if
+   * the card is later retargeted, so history names where the work ran.
+   */
+  device?: string
   /** When the run started (ms epoch). */
   startedAt: number
   /** When the run settled; absent while still running. */
@@ -435,6 +446,15 @@ export interface TaskRecord {
    * the limit later neither rewrites nor deletes an already stored link.
    */
   parentId?: string
+  /**
+   * DSH Session that created this card, when one did: the conversation whose
+   * tool call or browser action the Host accepted as the create's initiator.
+   * Host-stamped from that initiator and never from the card's own input, so a
+   * card from cron, an import, or an extension provider carries none. An
+   * execution's Session is listed under it, which is what makes the board's runs
+   * read as children of the conversation that asked for them.
+   */
+  sourceSessionId?: string
   /** Current column. */
   status: TaskStatus
   /** Creation instant (ms epoch). */
@@ -453,6 +473,14 @@ export interface TaskRecord {
    * the recent-workspace fallback at execution time.
    */
   workspaceId?: string
+  /**
+   * Remote device this card executes on (a supervisor `remoteMachines` id).
+   * Absent means the card runs on the Host itself, exactly as every card did
+   * before the field existed. The Host never validates the id at creation: a
+   * device this Host cannot reach or configure fails the RUN closed, so a card
+   * written on one deployment stays readable on another.
+   */
+  device?: string
   /**
    * Agent preset the execution session must be composed from (an
    * `agentPreset.list` id); absent means the deployment default.
@@ -605,8 +633,16 @@ export interface NewTaskInput {
    * inherits the parent's unset execution targets.
    */
   parentId?: string
+  /**
+   * DSH Session that created this card. The Host stamps it from the action's
+   * initiator before the ledger sees the input; a client never sets it, and an
+   * absent value means the card came from a source without a Session.
+   */
+  sourceSessionId?: string
   /** Workspace the execution must run in; empty/absent = the creating session's workspace for a root task, else the recent workspace at execution time. */
   workspaceId?: string
+  /** Remote device the card executes on (a supervisor `remoteMachines` id); empty/absent = this Host. */
+  device?: string
   /** Agent preset the execution session must be composed from; empty/absent = deployment default. */
   mode?: string
   /** Permission preset applied to the execution session; absent = session default. */
@@ -784,11 +820,13 @@ export function createTask(input: NewTaskInput, now: number, id: string): TaskRe
     description: input.description.trim(),
     prompt: input.prompt.trim(),
     parentId: normalizeTargetId(input.parentId),
+    sourceSessionId: normalizeTargetId(input.sourceSessionId),
     status: input.status ?? 'todo',
     createdAt: now,
     updatedAt: now,
     executions: [],
     workspaceId: normalizeTargetId(input.workspaceId),
+    device: normalizeTargetId(input.device),
     mode: normalizeTargetId(input.mode),
     permission: isTaskPermission(input.permission) ? input.permission : undefined,
     model: normalizeTargetId(input.model),
@@ -870,6 +908,7 @@ export function startExecution(
   const execution: ExecutionRecord = {
     id: executionId,
     sessionId: undefined,
+    ...(task.device === undefined ? {} : { device: task.device }),
     startedAt: now,
     endedAt: undefined,
     result: undefined,

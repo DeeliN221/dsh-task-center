@@ -6,6 +6,7 @@ import { isAbsolute as isAbsolute$1, join as join$1 } from "node:path/posix";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { Context } from "@deepseek-ai/cordis";
+import { remoteRuns } from "../../../lib/remote-runs.mjs";
 import { ReasoningEffortId, createUserMessage } from "@deepseek-ai/dsh-llm";
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import { authorizeRequest } from "../../../modules/cron/auth.mjs";
@@ -914,11 +915,13 @@ function createTask(input, now, id) {
 		description: input.description.trim(),
 		prompt: input.prompt.trim(),
 		parentId: normalizeTargetId(input.parentId),
+		sourceSessionId: normalizeTargetId(input.sourceSessionId),
 		status: input.status ?? "todo",
 		createdAt: now,
 		updatedAt: now,
 		executions: [],
 		workspaceId: normalizeTargetId(input.workspaceId),
+		device: normalizeTargetId(input.device),
 		mode: normalizeTargetId(input.mode),
 		permission: isTaskPermission(input.permission) ? input.permission : void 0,
 		model: normalizeTargetId(input.model),
@@ -995,6 +998,7 @@ function startExecution(task, now, executionId, initiatedBy, runGroupId, rework)
 	let execution = {
 		id: executionId,
 		sessionId: void 0,
+		...task.device === void 0 ? {} : { device: task.device },
 		startedAt: now,
 		endedAt: void 0,
 		result: void 0,
@@ -1345,11 +1349,11 @@ function executionSummaryOf(events, startedAt) {
 function normalizeExecutionSummary(value) {
 	if (typeof value != "object" || !value) return;
 	let row = value;
-	if (typeof row.text != "string" || typeof row.seq != "number" || !Number.isFinite(row.seq)) return;
+	if (typeof row.text != "string" || row.seq !== void 0 && (typeof row.seq != "number" || !Number.isFinite(row.seq))) return;
 	let text = row.text.trim();
 	if (text !== "") return {
 		text: truncateExecutionSummary(text),
-		seq: row.seq
+		...row.seq === void 0 ? {} : { seq: row.seq }
 	};
 }
 /** Marker replacing every sensitive match. */
@@ -2403,11 +2407,11 @@ function resolveContract(settings, catalog, threshold = .65) {
 function isTaskRecordShape(value) {
 	if (typeof value != "object" || !value) return !1;
 	let record = value;
-	if (typeof record.id != "string" || record.id === "" || typeof record.title != "string" || typeof record.description != "string" || typeof record.prompt != "string" || typeof record.createdAt != "number" || typeof record.updatedAt != "number" || record.parentId !== void 0 && typeof record.parentId != "string" || record.workspaceId !== void 0 && typeof record.workspaceId != "string" || record.mode !== void 0 && typeof record.mode != "string" || record.reasoningEffort !== void 0 && typeof record.reasoningEffort != "string" || record.permission !== void 0 && typeof record.permission != "string" || record.integrations !== void 0 && (typeof record.integrations != "object" || record.integrations === null || Array.isArray(record.integrations)) || record.hidden !== void 0 && typeof record.hidden != "boolean" || record.attachments !== void 0 && !Array.isArray(record.attachments) || record.reuseSession !== void 0 && typeof record.reuseSession != "boolean" || record.goalRun !== void 0 && typeof record.goalRun != "boolean" || record.skipVerification !== void 0 && typeof record.skipVerification != "boolean" || !Array.isArray(record.executions)) return !1;
+	if (typeof record.id != "string" || record.id === "" || typeof record.title != "string" || typeof record.description != "string" || typeof record.prompt != "string" || typeof record.createdAt != "number" || typeof record.updatedAt != "number" || record.parentId !== void 0 && typeof record.parentId != "string" || record.sourceSessionId !== void 0 && typeof record.sourceSessionId != "string" || record.workspaceId !== void 0 && typeof record.workspaceId != "string" || record.device !== void 0 && typeof record.device != "string" || record.mode !== void 0 && typeof record.mode != "string" || record.reasoningEffort !== void 0 && typeof record.reasoningEffort != "string" || record.permission !== void 0 && typeof record.permission != "string" || record.integrations !== void 0 && (typeof record.integrations != "object" || record.integrations === null || Array.isArray(record.integrations)) || record.hidden !== void 0 && typeof record.hidden != "boolean" || record.attachments !== void 0 && !Array.isArray(record.attachments) || record.reuseSession !== void 0 && typeof record.reuseSession != "boolean" || record.goalRun !== void 0 && typeof record.goalRun != "boolean" || record.skipVerification !== void 0 && typeof record.skipVerification != "boolean" || !Array.isArray(record.executions)) return !1;
 	for (let execution of record.executions) {
 		if (typeof execution != "object" || !execution) return !1;
 		let entry = execution;
-		if (typeof entry.id != "string" || entry.sessionId !== void 0 && typeof entry.sessionId != "string" || typeof entry.startedAt != "number" || entry.endedAt !== void 0 && typeof entry.endedAt != "number" || entry.result !== void 0 && entry.result !== "succeeded" && entry.result !== "failed" && entry.result !== "cancelled" || entry.error !== void 0 && typeof entry.error != "string" || entry.initiatedBy !== void 0 && typeof entry.initiatedBy != "string" || entry.frozenBy !== void 0 && typeof entry.frozenBy != "string" || entry.frozenAt !== void 0 && typeof entry.frozenAt != "number" || entry.external !== void 0 && typeof entry.external != "boolean" || entry.verification !== void 0 && normalizeVerification(entry.verification) === void 0) return !1;
+		if (typeof entry.id != "string" || entry.sessionId !== void 0 && typeof entry.sessionId != "string" || entry.device !== void 0 && typeof entry.device != "string" || typeof entry.startedAt != "number" || entry.endedAt !== void 0 && typeof entry.endedAt != "number" || entry.result !== void 0 && entry.result !== "succeeded" && entry.result !== "failed" && entry.result !== "cancelled" || entry.error !== void 0 && typeof entry.error != "string" || entry.initiatedBy !== void 0 && typeof entry.initiatedBy != "string" || entry.frozenBy !== void 0 && typeof entry.frozenBy != "string" || entry.frozenAt !== void 0 && typeof entry.frozenAt != "number" || entry.external !== void 0 && typeof entry.external != "boolean" || entry.verification !== void 0 && normalizeVerification(entry.verification) === void 0) return !1;
 	}
 	return !0;
 }
@@ -2525,7 +2529,7 @@ function parseLedger(raw) {
 			...row,
 			status: normalizeStatus(row.status)
 		};
-		task.schedule = normalizeSchedule(row.schedule), task.parentId = normalizeTargetId(row.parentId), task.executions = task.executions.map((execution) => ({
+		task.schedule = normalizeSchedule(row.schedule), task.parentId = normalizeTargetId(row.parentId), task.sourceSessionId = normalizeTargetId(row.sourceSessionId), task.executions = task.executions.map((execution) => ({
 			...execution,
 			runGroupId: normalizeTargetId(execution.runGroupId),
 			ownResult: isExecutionOutcome(execution.ownResult) ? execution.ownResult : void 0,
@@ -2533,8 +2537,9 @@ function parseLedger(raw) {
 			summary: normalizeExecutionSummary(execution.summary),
 			verification: normalizeVerification(execution.verification),
 			rework: normalizeExecutionRework(execution.rework),
-			external: execution.external === !0 || void 0
-		})), task.workspaceId = normalizeTargetId(row.workspaceId), task.mode = normalizeTargetId(row.mode), task.reasoningEffort = normalizeTargetId(row.reasoningEffort), task.archivedAt = typeof row.archivedAt == "number" && Number.isFinite(row.archivedAt) ? row.archivedAt : void 0, task.permission = isTaskPermission(row.permission) ? row.permission : void 0, task.reuseSession = row.reuseSession === !0 || void 0, task.goalRun = row.goalRun === !0 || void 0, task.skipVerification = row.skipVerification === !0 || void 0, task.freeze = normalizeFreeze(row.freeze), task.handover = normalizeHandover(row.handover), task.tags = normalizeTags(row.tags), task.permissionConfirmedAt = typeof row.permissionConfirmedAt == "number" && Number.isFinite(row.permissionConfirmedAt) ? row.permissionConfirmedAt : void 0, task.integrations = normalizeTaskIntegrations(row.integrations), task.attachments = normalizeAttachments(row.attachments), task.hidden = row.hidden === !0 || void 0, tasks.push(task);
+			external: execution.external === !0 || void 0,
+			device: normalizeTargetId(execution.device)
+		})), task.workspaceId = normalizeTargetId(row.workspaceId), task.device = normalizeTargetId(row.device), task.mode = normalizeTargetId(row.mode), task.reasoningEffort = normalizeTargetId(row.reasoningEffort), task.archivedAt = typeof row.archivedAt == "number" && Number.isFinite(row.archivedAt) ? row.archivedAt : void 0, task.permission = isTaskPermission(row.permission) ? row.permission : void 0, task.reuseSession = row.reuseSession === !0 || void 0, task.goalRun = row.goalRun === !0 || void 0, task.skipVerification = row.skipVerification === !0 || void 0, task.freeze = normalizeFreeze(row.freeze), task.handover = normalizeHandover(row.handover), task.tags = normalizeTags(row.tags), task.permissionConfirmedAt = typeof row.permissionConfirmedAt == "number" && Number.isFinite(row.permissionConfirmedAt) ? row.permissionConfirmedAt : void 0, task.integrations = normalizeTaskIntegrations(row.integrations), task.attachments = normalizeAttachments(row.attachments), task.hidden = row.hidden === !0 || void 0, tasks.push(task);
 	}
 	return tasks;
 }
@@ -3205,7 +3210,7 @@ function normalizePermission(current, value) {
 function applyUpdateTask(tasks, id, patch, now) {
 	return tasks.map((task) => {
 		if (task.id !== id) return task;
-		let { freeze: freezePatch, handover: handoverPatch, tags: tagsPatch, attachments: attachmentsPatch, ...rest } = patch, workspaceId = "workspaceId" in patch ? normalizeTargetId(patch.workspaceId) : void 0, mode = "mode" in patch ? normalizeTargetId(patch.mode) : void 0, permission = "permission" in patch ? normalizePermission(task.permission, patch.permission) : void 0, model = "model" in patch ? normalizeTargetId(patch.model) : void 0, reasoningEffort = "reasoningEffort" in patch ? normalizeTargetId(patch.reasoningEffort) : void 0, next = {
+		let { freeze: freezePatch, handover: handoverPatch, tags: tagsPatch, attachments: attachmentsPatch, ...rest } = patch, workspaceId = "workspaceId" in patch ? normalizeTargetId(patch.workspaceId) : void 0, device = "device" in patch ? normalizeTargetId(patch.device) : void 0, mode = "mode" in patch ? normalizeTargetId(patch.mode) : void 0, permission = "permission" in patch ? normalizePermission(task.permission, patch.permission) : void 0, model = "model" in patch ? normalizeTargetId(patch.model) : void 0, reasoningEffort = "reasoningEffort" in patch ? normalizeTargetId(patch.reasoningEffort) : void 0, next = {
 			...task,
 			...rest,
 			updatedAt: now
@@ -3218,7 +3223,7 @@ function applyUpdateTask(tasks, id, patch, now) {
 		return next.freeze = freezePatch == null ? void 0 : freezeOf(freezePatch, now), next.handover = handoverPatch == null ? void 0 : {
 			...handoverPatch,
 			bundledAt: now
-		}, "tags" in patch && (next.tags = tagsPatch == null ? void 0 : normalizeTags(tagsPatch)), "attachments" in patch && (next.attachments = attachmentsPatch == null ? void 0 : normalizeAttachments(attachmentsPatch)), ("permission" in patch && patch.permission !== void 0 && patch.permission !== task.permission || "handover" in patch) && (next.permissionConfirmedAt = void 0), "reuseSession" in patch && (next.reuseSession = patch.reuseSession === !0 || void 0), "goalRun" in patch && (next.goalRun = patch.goalRun === !0 || void 0), "skipVerification" in patch && (next.skipVerification = patch.skipVerification === !0 || void 0), (workspaceId !== void 0 || "workspaceId" in patch) && (next.workspaceId = workspaceId), (mode !== void 0 || "mode" in patch) && (next.mode = mode), (permission !== void 0 || "permission" in patch) && (next.permission = permission), (model !== void 0 || "model" in patch) && (next.model = model), (reasoningEffort !== void 0 || "reasoningEffort" in patch) && (next.reasoningEffort = reasoningEffort), next;
+		}, "tags" in patch && (next.tags = tagsPatch == null ? void 0 : normalizeTags(tagsPatch)), "attachments" in patch && (next.attachments = attachmentsPatch == null ? void 0 : normalizeAttachments(attachmentsPatch)), ("permission" in patch && patch.permission !== void 0 && patch.permission !== task.permission || "handover" in patch) && (next.permissionConfirmedAt = void 0), "reuseSession" in patch && (next.reuseSession = patch.reuseSession === !0 || void 0), "goalRun" in patch && (next.goalRun = patch.goalRun === !0 || void 0), "skipVerification" in patch && (next.skipVerification = patch.skipVerification === !0 || void 0), (workspaceId !== void 0 || "workspaceId" in patch) && (next.workspaceId = workspaceId), (device !== void 0 || "device" in patch) && (next.device = device), (mode !== void 0 || "mode" in patch) && (next.mode = mode), (permission !== void 0 || "permission" in patch) && (next.permission = permission), (model !== void 0 || "model" in patch) && (next.model = model), (reasoningEffort !== void 0 || "reasoningEffort" in patch) && (next.reasoningEffort = reasoningEffort), next;
 	});
 }
 // src/core/path-migration.ts
@@ -3699,6 +3704,7 @@ function createInput(value) {
 		"prompt",
 		"parentId",
 		"workspaceId",
+		"device",
 		"mode",
 		"permission",
 		"schedule",
@@ -3713,7 +3719,7 @@ function createInput(value) {
 		"tags",
 		"integrations",
 		"attachments"
-	]) || input.parentId !== void 0 && (typeof input.parentId != "string" || input.parentId.trim() === "") || typeof input.title != "string" || typeof input.description != "string" || typeof input.prompt != "string" || !optionalString(input.workspaceId) || !optionalString(input.mode) || !optionalString(input.model) || !optionalString(input.reasoningEffort) || input.applyCardDefaults !== void 0 && typeof input.applyCardDefaults != "boolean" || input.reuseSession !== void 0 && typeof input.reuseSession != "boolean" || input.goalRun !== void 0 && typeof input.goalRun != "boolean" || input.skipVerification !== void 0 && typeof input.skipVerification != "boolean" || input.permission !== void 0 && !isTaskPermission(input.permission) || input.tags !== void 0 && !isTaskTagList(input.tags) || input.integrations !== void 0 && normalizeTaskIntegrations(input.integrations) === void 0 || input.attachments !== void 0 && !isTaskAttachmentList(input.attachments) || input.freeze !== void 0 && freezePayload(input.freeze) === void 0 || input.handover !== void 0 && handoverPayload(input.handover) === void 0) return !1;
+	]) || input.parentId !== void 0 && (typeof input.parentId != "string" || input.parentId.trim() === "") || typeof input.title != "string" || typeof input.description != "string" || typeof input.prompt != "string" || !optionalString(input.workspaceId) || !optionalString(input.device) || !optionalString(input.mode) || !optionalString(input.model) || !optionalString(input.reasoningEffort) || input.applyCardDefaults !== void 0 && typeof input.applyCardDefaults != "boolean" || input.reuseSession !== void 0 && typeof input.reuseSession != "boolean" || input.goalRun !== void 0 && typeof input.goalRun != "boolean" || input.skipVerification !== void 0 && typeof input.skipVerification != "boolean" || input.permission !== void 0 && !isTaskPermission(input.permission) || input.tags !== void 0 && !isTaskTagList(input.tags) || input.integrations !== void 0 && normalizeTaskIntegrations(input.integrations) === void 0 || input.attachments !== void 0 && !isTaskAttachmentList(input.attachments) || input.freeze !== void 0 && freezePayload(input.freeze) === void 0 || input.handover !== void 0 && handoverPayload(input.handover) === void 0) return !1;
 	if (input.schedule !== void 0) {
 		let schedule = record(input.schedule);
 		if (schedule === void 0 || !exactKeys(schedule, [
@@ -3734,6 +3740,7 @@ function updatePatch(value) {
 		"description",
 		"prompt",
 		"workspaceId",
+		"device",
 		"mode",
 		"permission",
 		"freeze",
@@ -3751,6 +3758,7 @@ function updatePatch(value) {
 		"description",
 		"prompt",
 		"workspaceId",
+		"device",
 		"mode",
 		"model",
 		"reasoningEffort"
@@ -6321,7 +6329,7 @@ function failureWording(data, reason) {
 *   wire key 'request'.
 */
 function invokeWireArgs(namespace, method, request) {
-	return namespace === "agentPresets" && method === "list" || namespace === "session" && method === "modelCatalog" ? {} : namespace === "session" && method === "list" ? { _request: request } : { request };
+	return namespace === "agentPresets" && method === "list" || namespace === "models" && method === "catalog" || namespace === "session" && method === "modelCatalog" ? {} : namespace === "session" && method === "list" ? { _request: request } : { request };
 }
 var HostExecutionRunner = class HostExecutionRunner {
 	gateway;
@@ -6406,7 +6414,11 @@ var HostExecutionRunner = class HostExecutionRunner {
 		if (workspaceId === void 0) throw Error("this card pins no workspace; choose a workspace on the card before running");
 		let sessionId = (await this.invoke("session", "create", {
 			workspaceId,
-			...mode === void 0 ? {} : { agentPreset: mode }
+			...mode === void 0 ? {} : { agentPreset: mode },
+			...options.parentSessionId === void 0 || options.parentSessionId === "" ? {} : {
+				parentSessionId: options.parentSessionId,
+				origin: "task"
+			}
 		})).sessionId;
 		options.onSession?.(sessionId);
 		try {
@@ -6578,11 +6590,17 @@ var HostExecutionRunner = class HostExecutionRunner {
 	* rather than a session's or a card's pinned model.
 	* @returns the raw catalog value, or undefined when this cohort serves none.
 	*/
-	async modelCatalog() {
+	async modelCatalog(signal) {
 		try {
-			return await this.invoke("session", "modelCatalog", {});
+			return await this.invoke("models", "catalog", {}, signal);
 		} catch (error) {
-			console.warn("[dsh-task-board] session/modelCatalog failed; the acceptance settings fall back to the configured route", error);
+			if (error instanceof Error && isInvocationUnavailable(error)) try {
+				return await this.invoke("session", "modelCatalog", {}, signal);
+			} catch (legacyError) {
+				console.warn("[dsh-task-board] session/modelCatalog failed on a legacy Host", legacyError);
+				return;
+			}
+			console.warn("[dsh-task-board] models/catalog failed; the acceptance settings fall back to the configured route", error);
 			return;
 		}
 	}
@@ -7676,7 +7694,20 @@ var TaskBoardHostService = class {
 	start() {
 		this.disposed || this.pollTimer !== void 0 || (this.syncPowerReasons(), this.pollTimer = this.timers.interval(() => {
 			this.schedulePoll();
-		}, sessionPollMs(this.sessionPollSeconds)), this.schedulePoll(), this.cleanupPendingAcceptanceDetail(), this.recoverSchedule());
+		}, sessionPollMs(this.sessionPollSeconds)), this.schedulePoll(), this.cleanupPendingAcceptanceDetail(), this.settleInterruptedRemoteExecutions(), this.recoverSchedule());
+	}
+	/**
+	* Close every device execution a previous process left open.
+	*
+	* The local interrupted-start recovery only settles executions that never
+	* reached a session; a device execution HAS a session id, but that session is
+	* on another machine and its settlement ran in the dead process, so nothing
+	* will ever close it here. Failing it is honest: the work may have finished
+	* on the device, so the reason tells the reader to re-run rather than claim
+	* success or leave the card running forever.
+	*/
+	settleInterruptedRemoteExecutions() {
+		for (let task of this.ledger.allTasks()) for (let execution of task.executions) execution.device !== void 0 && execution.endedAt === void 0 && this.settleAndNotify(task.id, execution.id, "failed", "Host 重启前远端执行未结算；请重跑该卡以重新派发到" + execution.device);
 	}
 	/**
 	* Apply the live configuration. The roster cadence is re-read on every
@@ -7767,29 +7798,39 @@ var TaskBoardHostService = class {
 		};
 	}
 	/**
-	* Give a root card created without a workspace pin the workspace its creator
-	* is in.
+	* Stamp the creating session on a new card and give a root card created
+	* without a workspace pin the workspace that creator is in.
 	*
 	* An agent's `task_board_create` arrives with the calling session, and the
 	* GUI submits the session the main view shows, so the card lands where the
-	* work was asked for instead of where the Host process happens to run. A card
-	* that names a workspace keeps it, and a subtask keeps inheriting its lineage
+	* work was asked for instead of where the Host process happens to run, and
+	* its later executions can be listed under that conversation. A card that
+	* names a workspace keeps it, and a subtask keeps inheriting its lineage
 	* (the runner walks the ancestor chain for that).
 	*
 	* The initiator is client-asserted, so it only chooses among workspaces the
 	* deployment already knows: it can neither register one nor reach outside the
-	* list the user sees.
+	* list the user sees. It is also the only place the card's `sourceSessionId`
+	* comes from — a request body cannot set that field, because the stamp
+	* overwrites whatever the input carried.
 	* @param action - the action about to be applied.
 	* @param initiator - the session that issued the action, when one was asserted.
-	* @returns the action, with an inherited workspace on a root creation.
+	* @returns the action, with the creator stamp and an inherited workspace on a
+	* root creation.
 	*/
-	withInheritedWorkspace(action, initiator) {
+	withHostStamps(action, initiator) {
 		if (action.kind !== "create" || initiator === void 0 || initiator === "") return action;
-		let input = action.input;
-		if ((input.parentId ?? "").trim() !== "" || (input.workspaceId ?? "").trim() !== "") return action;
-		let workspaceId = workspaceOwningSession(this.workspaceRegistry?.list() ?? [], initiator);
-		return workspaceId === void 0 ? action : {
+		let stamped = {
 			...action,
+			input: {
+				...action.input,
+				sourceSessionId: initiator
+			}
+		}, input = stamped.input;
+		if ((input.parentId ?? "").trim() !== "" || (input.workspaceId ?? "").trim() !== "") return stamped;
+		let workspaceId = workspaceOwningSession(this.workspaceRegistry?.list() ?? [], initiator);
+		return workspaceId === void 0 ? stamped : {
+			...stamped,
 			input: {
 				...input,
 				workspaceId
@@ -7855,7 +7896,7 @@ var TaskBoardHostService = class {
 		if (!attachmentVerified && attachmentsOfAction(action) !== void 0) throw Error("attachments must be applied through the verified attachment action route");
 		let before = this.statusMap();
 		(action.kind === "run" || action.kind === "rerun" || action.kind === "rework") && this.assertSpendCap();
-		let result = this.ledger.applyRequest(requestId, this.withInheritedWorkspace(action, initiator), initiator);
+		let result = this.ledger.applyRequest(requestId, this.withHostStamps(action, initiator), initiator);
 		return result.runs !== void 0 && this.dispatchRuns(result.runs), SCHEDULE_WRITE_ACTIONS.has(action.kind) && this.refreshSchedule(), this.emitStatusChanges(before, initiator), action.kind === "delete" && this.extensions.emitTaskDeleted({ taskId: action.taskId }), {
 			schemaVersion: 7,
 			revision: result.state.revision,
@@ -7920,7 +7961,16 @@ var TaskBoardHostService = class {
 			let launchTask = scheduledPrompt === void 0 ? opened.task : {
 				...opened.task,
 				prompt: scheduledPrompt
-			}, forcedPreset = this.ledger.hasOutstandingDescendants(opened.task.id) ? "liangshen" : void 0, descendants = forcedPreset === void 0 ? [] : this.ledger.outstandingDescendants(opened.task.id), rework = opened.execution.rework, reuseSessionId;
+			};
+			if (launchTask.device !== void 0) {
+				if (launchTask.goalRun === !0 || launchTask.reuseSession === !0 || launchTask.permission !== void 0 || launchTask.model !== void 0 || launchTask.reasoningEffort !== void 0 || launchTask.mode !== void 0 || launchTask.workspaceId !== void 0 || forcedPreset !== void 0 || opened.execution.rework !== void 0) throw Error("远端任务暂不支持目标验收、会话复用或指定工作区、权限、模型和执行预设。");
+				await this.launchRemote({
+					...opened,
+					task: launchTask
+				});
+				return;
+			}
+			let forcedPreset = this.ledger.hasOutstandingDescendants(opened.task.id) ? "liangshen" : void 0, descendants = forcedPreset === void 0 ? [] : this.ledger.outstandingDescendants(opened.task.id), rework = opened.execution.rework, reuseSessionId;
 			if (rework === void 0) reuseSessionId = forcedPreset === void 0 ? await this.reuseSessionFor(opened.task) : void 0;
 			else {
 				if (forcedPreset !== void 0) throw Error(REWORK_SESSION_REASON);
@@ -7943,7 +7993,8 @@ var TaskBoardHostService = class {
 				applicability: contract.enabled ? notArmed : skippedBy
 			};
 			this.ledger.setVerification(opened.task.id, opened.execution.id, initial);
-			let sessionId = await this.runner.launch(launchTask, {
+			let parentSessionId = opened.task.sourceSessionId ?? opened.execution.initiatedBy, sessionId = await this.runner.launch(launchTask, {
+				...parentSessionId === void 0 ? {} : { parentSessionId },
 				...reuseSessionId === void 0 ? {} : { reuseSessionId },
 				...forcedPreset === void 0 ? {} : { agentPreset: forcedPreset },
 				...promptContext === void 0 ? {} : { promptContext },
@@ -7960,6 +8011,33 @@ var TaskBoardHostService = class {
 		} catch (error) {
 			let launchedSession = error instanceof SessionLaunchError ? error.sessionId : void 0;
 			launchedSession !== void 0 && this.ledger.attachSession(opened.task.id, opened.execution.id, launchedSession), schedule !== void 0 && attached === void 0 && launchedSession === void 0 && this.refundUnstartedSchedule(opened.task.id), this.settleAndNotify(opened.task.id, opened.execution.id, "failed", error instanceof Error ? error.message : String(error));
+		}
+	}
+	/**
+	* Dispatch one execution to the device its card pins.
+	*
+	* The remote dispatcher creates the device session, prompts it and observes
+	* the turn; this Host only records the session id (so the card's history and
+	* TaskNotes link to it) and settles the execution through the one settlement
+	* path every other run uses, which keeps notifications and column movement
+	* identical to a local run.
+	* @param opened - the run the ledger opened for this execution.
+	*/
+	async launchRemote(opened) {
+		let runner = remoteRuns.current;
+		if (runner === void 0) this.settleAndNotify(opened.task.id, opened.execution.id, "failed", "this Host has no remote device dispatcher configured (supervisor.remoteMachines is empty), so the card cannot run on its pinned device");
+		else try {
+			await runner.run(opened.task, {
+				executionId: opened.execution.id,
+				onSession: (sessionId) => {
+					this.ledger.attachSession(opened.task.id, opened.execution.id, sessionId);
+				},
+				settle: (outcome, summary, error) => {
+					this.settleAndNotify(opened.task.id, opened.execution.id, outcome, error, summary === void 0 ? void 0 : { text: summary });
+				}
+			});
+		} catch (error) {
+			this.settleAndNotify(opened.task.id, opened.execution.id, "failed", error instanceof Error ? error.message : String(error));
 		}
 	}
 	/**
@@ -8075,7 +8153,9 @@ var TaskBoardHostService = class {
 	async reconcileExecutions(sessions, executions) {
 		for (let execution of executions) {
 			if (execution.sessionId === void 0) continue;
-			let verification = this.ledger.getTask(execution.taskId)?.executions.find((entry) => entry.id === execution.executionId)?.verification;
+			let record = this.ledger.getTask(execution.taskId)?.executions.find((entry) => entry.id === execution.executionId);
+			if (record?.device !== void 0) continue;
+			let verification = record?.verification;
 			if (verification?.failedReason !== void 0) this.settleAndNotify(execution.taskId, execution.executionId, "failed", verification.failedReason);
 			else try {
 				let result = await this.runner.inspect(execution.sessionId, execution.startedAt, sessions, { whileRunning: execution.teamMember });
@@ -8171,18 +8251,26 @@ var TaskBoardHostService = class {
 		this.scheduleTimer?.(), this.scheduleTimer = void 0, this.scheduleTarget = void 0;
 	}
 	/**
-	* Boot / resume recovery: skip every occurrence that came due while the
-	* board was not running and roll each schedule to its next future target,
-	* then arm the timer for the nearest one. Rendering the occurrence is
-	* deliberately not attempted: the ACL of a card that fired hours ago is
-	* stale, and the board's own recovery contract is "missed triggers are
-	* skipped, never replayed".
+	* Boot / resume recovery: launch every occurrence that came due while the
+	* board was not running and is still inside {@link CATCH_UP_WINDOW_MS}, then
+	* skip whatever is older and roll each schedule to its next future target
+	* before arming the timer. An occurrence hours stale is deliberately not
+	* replayed (its card ACL is stale); one that came due while a restart was
+	* replacing the process is owed to the user and must still run.
 	*/
 	recoverSchedule() {
 		if (this.disposed) return;
 		this.clearScheduleTimer();
 		let now = this.now();
-		this.ledger.setScheduler({ lastTickAt: now }), this.ledger.skipMissed(now), this.armSchedule();
+		this.ledger.setScheduler({ lastTickAt: now });
+		let before = this.statusMap();
+		for (let schedule of this.ledger.dueSchedules(now)) now - schedule.nextRunAt > 18e5 || this.dispatchRuns(this.ledger.openScheduled(schedule.taskId, now), {
+			triggeredAt: now,
+			timeZone: schedule.timeZone,
+			mode: schedule.mode,
+			...schedule.cron === void 0 ? {} : { cron: schedule.cron }
+		});
+		this.emitStatusChanges(before), this.ledger.skipMissed(now), this.armSchedule();
 	}
 	/**
 	* Arm the native timer at the nearest armed future trigger. One timer serves
@@ -8684,6 +8772,7 @@ function executionView(execution) {
 	return {
 		id: execution.id,
 		...execution.sessionId === void 0 ? {} : { sessionId: execution.sessionId },
+		...execution.device === void 0 ? {} : { device: execution.device },
 		startedAt: execution.startedAt,
 		...execution.endedAt === void 0 ? {} : { endedAt: execution.endedAt },
 		...execution.result === void 0 ? {} : { result: execution.result },
@@ -8714,6 +8803,7 @@ function taskSummary(task, tasks, sessionDefault) {
 		...task.archivedAt === void 0 ? {} : { archivedAt: task.archivedAt },
 		...task.tags === void 0 ? {} : { tags: task.tags.map(tagView) },
 		...task.workspaceId === void 0 ? {} : { workspaceId: task.workspaceId },
+		...task.device === void 0 ? {} : { device: task.device },
 		...task.mode === void 0 ? {} : { mode: task.mode },
 		...task.permission === void 0 ? {} : { permission: task.permission },
 		...task.model === void 0 ? {} : { model: task.model },
@@ -9184,7 +9274,7 @@ function buildGetTool(host) {
 function buildCreateTool(host) {
 	return defineTool({
 		name: "task_board_create",
-		description: "Create a task on the DSH task board, or a subtask by passing parentId. A subtask inherits every execution target it does not override (workspace, agent preset, permission, model, reasoning effort) from its parent, and inherits the parent human permission confirmation together with an inherited binding. The deployment caps subtask depth (default one level, maximum three): a subtask of a subtask is refused unless the board is configured deeper. The task lands in the todo column and does NOT run; call task_board_run to execute it.",
+		description: "Create a task on the DSH task board, or a subtask by passing parentId. A subtask inherits every execution target it does not override (workspace, agent preset, permission, model, reasoning effort) from its parent, and inherits the parent human permission confirmation together with an inherited binding. The deployment caps subtask depth (default one level, maximum three): a subtask of a subtask is refused unless the board is configured deeper. Pass device to execute the card on a configured remote DSH device instead of this Host; omit it to keep the card local. The task lands in the todo column and does NOT run; call task_board_run to execute it.",
 		parameters: {
 			title: {
 				type: "string",
@@ -9206,6 +9296,10 @@ function buildCreateTool(host) {
 			workspaceId: {
 				type: "string",
 				description: "Workspace id the execution must run in; omit to inherit the workspace this session is in (root task) or the parent value (subtask)."
+			},
+			device: {
+				type: "string",
+				description: "Remote DSH device id from the supervisor remoteMachines settings; omit for a Host-local card. The device must be online to run; an unknown or unreachable device fails the run with a readable reason."
 			},
 			mode: {
 				type: "string",
@@ -9300,6 +9394,7 @@ function buildCreateTool(host) {
 				prompt: args.prompt ?? "",
 				...args.parentId === void 0 || args.parentId === "" ? {} : { parentId: args.parentId },
 				...args.workspaceId === void 0 || args.workspaceId === "" ? {} : { workspaceId: args.workspaceId },
+				...args.device === void 0 || args.device === "" ? {} : { device: args.device },
 				...args.mode === void 0 || args.mode === "" ? {} : { mode: args.mode },
 				...args.permission === void 0 ? {} : { permission: args.permission },
 				...args.model === void 0 || args.model === "" ? {} : { model: args.model },
@@ -9336,7 +9431,7 @@ function buildCreateTool(host) {
 function buildUpdateTool(host) {
 	return defineTool({
 		name: "task_board_update",
-		description: "Edit a task board card: title, description, prompt, labels, and the execution targets (workspace, agent preset, permission, model, reasoning effort, session reuse). Only the fields you pass change; pass an empty string to clear a target, or an empty labels array to clear the labels. Title, description and prompt freeze once the task has started executing; the execution targets stay editable because they only affect future runs. Changing the pinned permission re-arms the permission confirmation gate.",
+		description: "Edit a task board card: title, description, prompt, labels, and the execution targets (workspace, device, agent preset, permission, model, reasoning effort, session reuse). Only the fields you pass change; pass an empty string to clear a target, or an empty labels array to clear the labels. Title, description and prompt freeze once the task has started executing; the execution targets stay editable because they only affect future runs. Changing the pinned permission re-arms the permission confirmation gate.",
 		parameters: {
 			taskId: {
 				type: "string",
@@ -9358,6 +9453,10 @@ function buildUpdateTool(host) {
 			workspaceId: {
 				type: "string",
 				description: "New workspace id; an empty string clears it."
+			},
+			device: {
+				type: "string",
+				description: "New remote device id from the supervisor remoteMachines settings; an empty string clears it back to this Host. Only affects executions started afterwards."
 			},
 			mode: {
 				type: "string",
@@ -9419,7 +9518,7 @@ function buildUpdateTool(host) {
 		},
 		async execute(args, exec) {
 			let patch = {};
-			if (has(args, "title") && typeof args.title == "string" && (patch.title = args.title), has(args, "description") && typeof args.description == "string" && (patch.description = args.description), has(args, "prompt") && typeof args.prompt == "string" && (patch.prompt = args.prompt), has(args, "workspaceId") && typeof args.workspaceId == "string" && (patch.workspaceId = args.workspaceId), has(args, "mode") && typeof args.mode == "string" && (patch.mode = args.mode), has(args, "model") && typeof args.model == "string" && (patch.model = args.model), has(args, "reasoningEffort") && typeof args.reasoningEffort == "string" && (patch.reasoningEffort = args.reasoningEffort), has(args, "permission") && typeof args.permission == "string" && (patch.permission = args.permission === "" ? void 0 : args.permission), has(args, "reuseSession") && (patch.reuseSession = args.reuseSession === !0), has(args, "goalRun") && (patch.goalRun = args.goalRun === !0), has(args, "skipVerification") && (patch.skipVerification = args.skipVerification === !0), has(args, "tags")) {
+			if (has(args, "title") && typeof args.title == "string" && (patch.title = args.title), has(args, "description") && typeof args.description == "string" && (patch.description = args.description), has(args, "prompt") && typeof args.prompt == "string" && (patch.prompt = args.prompt), has(args, "workspaceId") && typeof args.workspaceId == "string" && (patch.workspaceId = args.workspaceId), has(args, "device") && typeof args.device == "string" && (patch.device = args.device === "" ? void 0 : args.device), has(args, "mode") && typeof args.mode == "string" && (patch.mode = args.mode), has(args, "model") && typeof args.model == "string" && (patch.model = args.model), has(args, "reasoningEffort") && typeof args.reasoningEffort == "string" && (patch.reasoningEffort = args.reasoningEffort), has(args, "permission") && typeof args.permission == "string" && (patch.permission = args.permission === "" ? void 0 : args.permission), has(args, "reuseSession") && (patch.reuseSession = args.reuseSession === !0), has(args, "goalRun") && (patch.goalRun = args.goalRun === !0), has(args, "skipVerification") && (patch.skipVerification = args.skipVerification === !0), has(args, "tags")) {
 				let tags = args.tags ?? [];
 				patch.tags = tags.length === 0 ? null : tags.map((tag) => ({
 					name: tag.name,
@@ -10880,11 +10979,28 @@ function createGoalVerificationGate(deps) {
 				} catch {
 					return;
 				}
-			})(), objective = view?.objective !== void 0 && view.objective.trim() !== "" ? view.objective : taskPrompt(binding.task);
+			})(), objective = view?.objective !== void 0 && view.objective.trim() !== "" ? view.objective : taskPrompt(binding.task), current = verification, contract = verification.contract;
+			if (contract.route === void 0 && contract.modelSource === "inherit" && deps.verificationCatalog !== void 0) {
+				let catalog = await deps.verificationCatalog(AbortSignal.any([exec.signal, AbortSignal.timeout(5e3)])), latest = deps.ledger.findOpenExecutionBySession(binding.execution.sessionId ?? "")?.execution;
+				if (exec.signal.aborted || latest?.id !== key || latest.verification !== verification) return deny("本次验收状态已变化，请重新提交完成请求。", "TASK_BOARD_VERIFICATION_ANOMALY");
+				let recovered = resolveContract({
+					enabled: contract.enabled,
+					model: "",
+					reasoningEffort: contract.requestedEffort ?? ""
+				}, catalog, contract.threshold);
+				recovered.route !== void 0 && (current = {
+					...verification,
+					contract: {
+						...contract,
+						route: recovered.route,
+						effortFallback: recovered.effortFallback
+					}
+				});
+			}
 			return await settle({
 				task: binding.task,
 				execution: binding.execution,
-				verification,
+				verification: current,
 				agent: exec.agent,
 				objective
 			});
@@ -11200,9 +11316,9 @@ function applyImpl(ctx, config, resolveScheduledPrompt) {
 		enabled: readConfigField(config?.goalVerification, !0),
 		model: readConfigField(config?.goalVerificationModel, ""),
 		reasoningEffort: readConfigField(config?.goalVerificationReasoningEffort, "")
-	}), verificationCallTimeoutMsLive = () => verificationCallTimeoutMs(readConfigField(config?.goalVerificationCallTimeoutSeconds, 150)), verificationBudgetMsLive = () => verificationBudgetMs(readConfigField(config?.goalVerificationBudgetSeconds, DEFAULT_VERIFICATION_BUDGET_SECONDS)), hostForCatalog, verificationCatalog = async () => {
+	}), verificationCallTimeoutMsLive = () => verificationCallTimeoutMs(readConfigField(config?.goalVerificationCallTimeoutSeconds, 150)), verificationBudgetMsLive = () => verificationBudgetMs(readConfigField(config?.goalVerificationBudgetSeconds, DEFAULT_VERIFICATION_BUDGET_SECONDS)), hostForCatalog, verificationCatalog = async (signal) => {
 		let runner = hostForCatalog?.runner;
-		return runner === void 0 ? void 0 : normalizeCatalog(await runner.modelCatalog());
+		return runner === void 0 ? void 0 : normalizeCatalog(await runner.modelCatalog(signal ?? AbortSignal.timeout(5e3)));
 	}, goalRunEnabled = () => readConfigField(config?.goalRunEnabled, !1), cardDefaults = () => {
 		let permission = readConfigField(config?.cardDefaultPermission, "");
 		return {
@@ -11262,6 +11378,7 @@ function applyImpl(ctx, config, resolveScheduledPrompt) {
 			let gate = createGoalVerificationGate({
 				ledger: host.ledger,
 				llm: () => resolveLlmRuntime(ctx),
+				verificationCatalog,
 				goals: () => {
 					try {
 						return ctx.get("goals");

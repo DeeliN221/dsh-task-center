@@ -30,6 +30,8 @@ export interface BoardTaskLike {
   id: string;
   title?: string;
   status?: string;
+  /** Remote device the card executes on; absent for a Host-local card. */
+  device?: string;
   updatedAt?: number;
   executions?: BoardExecutionLike[];
 }
@@ -124,7 +126,7 @@ function latestExecution(task: BoardTaskLike): BoardExecutionLike | undefined {
   return undefined;
 }
 
-/** The four values write-back derives from one card. */
+/** The five values write-back derives from one card. */
 function desiredKeys(task: BoardTaskLike): Record<string, string> {
   const execution = latestExecution(task);
   const stamp = execution?.endedAt ?? execution?.startedAt ?? task.updatedAt;
@@ -133,6 +135,7 @@ function desiredKeys(task: BoardTaskLike): Record<string, string> {
     dshState: task.status ?? 'unknown',
   };
   if (execution?.sessionId !== undefined && execution.sessionId.length > 0) patch.dshSession = execution.sessionId;
+  if (task.device !== undefined && task.device.length > 0) patch.dshDevice = task.device;
   if (stamp !== undefined && Number.isFinite(stamp)) patch.dshUpdated = iso(stamp);
   return patch;
 }

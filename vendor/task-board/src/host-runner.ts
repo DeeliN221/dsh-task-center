@@ -456,7 +456,7 @@ export function failureWording(data: unknown, reason: string): string {
  */
 function invokeWireArgs(namespace: string, method: string, request: Record<string, unknown>): Record<string, unknown> {
   if (namespace === 'agentPresets' && method === 'list') return {}
-  // session/modelCatalog declares zero parameters, so its args must be {}.
+  if (namespace === 'models' && method === 'catalog') return {}
   if (namespace === 'session' && method === 'modelCatalog') return {}
   if (namespace === 'session' && method === 'list') return { _request: request }
   return { request }
@@ -569,6 +569,14 @@ export class HostExecutionRunner {
      * evidence": an effort is then not sent at all.
      */
     catalog?: ModelCatalogView
+    /**
+     * Source conversation the fresh execution Session is listed under: the card's
+     * creator, or the session that asked for the run. The Session records it as
+     * its `parentSession` together with `origin: 'task'`, so a client that
+     * renders Session lineage nests this run under that conversation. Absent
+     * (cron, import, provider) keeps the run an ordinary top-level Session.
+     */
+    parentSessionId?: string
   } = {}): Promise<string> {
     // A handover bundle overrides the legacy pin fields: the bundle is the
     // authoritative execution triplet for a continuation card (issue #5). A
@@ -634,6 +642,12 @@ export class HostExecutionRunner {
     const created = await this.invoke('session', 'create', {
       workspaceId,
       ...(mode === undefined ? {} : { agentPreset: mode }),
+      // A Host whose create accepts no lineage ignores these fields (its wire
+      // object admits only known members), so an older deployment still runs
+      // the card and simply lists it top-level.
+      ...(options.parentSessionId === undefined || options.parentSessionId === ''
+        ? {}
+        : { parentSessionId: options.parentSessionId, origin: 'task' as const }),
     }) as { sessionId: ExecutionSessionId }
     const sessionId = created.sessionId
     options.onSession?.(sessionId)
@@ -863,11 +877,20 @@ export class HostExecutionRunner {
    * rather than a session's or a card's pinned model.
    * @returns the raw catalog value, or undefined when this cohort serves none.
    */
-  async modelCatalog(): Promise<unknown> {
+  async modelCatalog(signal?: AbortSignal): Promise<unknown> {
     try {
-      return await this.invoke('session', 'modelCatalog', {})
+      return await this.invoke('models', 'catalog', {}, signal)
     } catch (error) {
-      console.warn('[dsh-task-board] session/modelCatalog failed; the acceptance settings fall back to the configured route', error)
+      // Older supported Hosts advertise the catalog under the session namespace.
+      if (error instanceof Error && isInvocationUnavailable(error)) {
+        try {
+          return await this.invoke('session', 'modelCatalog', {}, signal)
+        } catch (legacyError) {
+          console.warn('[dsh-task-board] session/modelCatalog failed on a legacy Host', legacyError)
+          return undefined
+        }
+      }
+      console.warn('[dsh-task-board] models/catalog failed; the acceptance settings fall back to the configured route', error)
       return undefined
     }
   }

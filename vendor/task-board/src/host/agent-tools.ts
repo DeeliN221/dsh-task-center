@@ -122,6 +122,7 @@ function executionView(execution: ExecutionRecord): Record<string, unknown> {
   return {
     id: execution.id,
     ...(execution.sessionId === undefined ? {} : { sessionId: execution.sessionId }),
+    ...(execution.device === undefined ? {} : { device: execution.device }),
     startedAt: execution.startedAt,
     ...(execution.endedAt === undefined ? {} : { endedAt: execution.endedAt }),
     ...(execution.result === undefined ? {} : { result: execution.result }),
@@ -166,6 +167,7 @@ function taskSummary(
     ...(task.archivedAt === undefined ? {} : { archivedAt: task.archivedAt }),
     ...(task.tags === undefined ? {} : { tags: task.tags.map(tagView) }),
     ...(task.workspaceId === undefined ? {} : { workspaceId: task.workspaceId }),
+    ...(task.device === undefined ? {} : { device: task.device }),
     ...(task.mode === undefined ? {} : { mode: task.mode }),
     ...(task.permission === undefined ? {} : { permission: task.permission }),
     ...(task.model === undefined ? {} : { model: task.model }),
@@ -592,6 +594,7 @@ function buildCreateTool(host: TaskBoardToolHost): ToolDefinition {
       'Create a task on the DSH task board, or a subtask by passing parentId.',
       'A subtask inherits every execution target it does not override (workspace, agent preset, permission, model, reasoning effort) from its parent, and inherits the parent human permission confirmation together with an inherited binding.',
       'The deployment caps subtask depth (default one level, maximum three): a subtask of a subtask is refused unless the board is configured deeper.',
+      'Pass device to execute the card on a configured remote DSH device instead of this Host; omit it to keep the card local.',
       'The task lands in the todo column and does NOT run; call task_board_run to execute it.',
     ].join(' '),
     parameters: {
@@ -600,6 +603,7 @@ function buildCreateTool(host: TaskBoardToolHost): ToolDefinition {
       prompt: { type: 'string', description: 'The instruction sent to the execution agent; the title is used when blank.' },
       parentId: { type: 'string', description: 'Parent task id, making this a subtask. Omit for a root task.' },
       workspaceId: { type: 'string', description: 'Workspace id the execution must run in; omit to inherit the workspace this session is in (root task) or the parent value (subtask).' },
+      device: { type: 'string', description: 'Remote DSH device id from the supervisor remoteMachines settings; omit for a Host-local card. The device must be online to run; an unknown or unreachable device fails the run with a readable reason.' },
       mode: { type: 'string', description: 'Agent preset id the execution session is composed from; omit to adopt the board new-card default, and the deployment default when none is configured.' },
       permission: { type: 'string', enum: [...TASK_PERMISSIONS], description: 'Permission preset for the execution session; omit to adopt the board new-card default. An omitted permission is never taken from a parent: the launch resolves the parent binding instead. A value above the session default needs a human confirmation in the board UI before the card can run.' },
       model: { type: 'string', description: 'Pinned model as provider/model (or a model id); omit to adopt the board new-card default, and the host default when none is configured.' },
@@ -646,6 +650,7 @@ function buildCreateTool(host: TaskBoardToolHost): ToolDefinition {
         prompt: args.prompt ?? '',
         ...(args.parentId === undefined || args.parentId === '' ? {} : { parentId: args.parentId }),
         ...(args.workspaceId === undefined || args.workspaceId === '' ? {} : { workspaceId: args.workspaceId }),
+        ...(args.device === undefined || args.device === '' ? {} : { device: args.device }),
         ...(args.mode === undefined || args.mode === '' ? {} : { mode: args.mode }),
         ...(args.permission === undefined ? {} : { permission: args.permission }),
         ...(args.model === undefined || args.model === '' ? {} : { model: args.model }),
@@ -685,7 +690,7 @@ function buildUpdateTool(host: TaskBoardToolHost): ToolDefinition {
   return defineTool({
     name: 'task_board_update',
     description: [
-      'Edit a task board card: title, description, prompt, labels, and the execution targets (workspace, agent preset, permission, model, reasoning effort, session reuse).',
+      'Edit a task board card: title, description, prompt, labels, and the execution targets (workspace, device, agent preset, permission, model, reasoning effort, session reuse).',
       'Only the fields you pass change; pass an empty string to clear a target, or an empty labels array to clear the labels.',
       'Title, description and prompt freeze once the task has started executing; the execution targets stay editable because they only affect future runs.',
       'Changing the pinned permission re-arms the permission confirmation gate.',
@@ -696,6 +701,7 @@ function buildUpdateTool(host: TaskBoardToolHost): ToolDefinition {
       description: { type: 'string', description: 'New description.' },
       prompt: { type: 'string', description: 'New execution prompt.' },
       workspaceId: { type: 'string', description: 'New workspace id; an empty string clears it.' },
+      device: { type: 'string', description: 'New remote device id from the supervisor remoteMachines settings; an empty string clears it back to this Host. Only affects executions started afterwards.' },
       mode: { type: 'string', description: 'New agent preset id; an empty string clears it.' },
       // `enum` with a clearing value would advertise the empty string as a
       // legal member of the enum. Some OpenAI-compatible gateways forward the
@@ -737,6 +743,8 @@ function buildUpdateTool(host: TaskBoardToolHost): ToolDefinition {
       if (has(args, 'description') && typeof args.description === 'string') patch.description = args.description
       if (has(args, 'prompt') && typeof args.prompt === 'string') patch.prompt = args.prompt
       if (has(args, 'workspaceId') && typeof args.workspaceId === 'string') patch.workspaceId = args.workspaceId
+      // An empty device is the wire's clearing value (back to a Host-local run).
+      if (has(args, 'device') && typeof args.device === 'string') patch.device = args.device === '' ? undefined : args.device
       if (has(args, 'mode') && typeof args.mode === 'string') patch.mode = args.mode
       if (has(args, 'model') && typeof args.model === 'string') patch.model = args.model
       // An empty effort is the wire's clearing value (back to the model's own default).

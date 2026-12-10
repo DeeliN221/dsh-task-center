@@ -463,7 +463,7 @@ export async function apply(ctx, config = {}) {
             res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
             res.end(JSON.stringify(status()));
         } }));
-    return { status, refresh, summaryStatus, detailRecord, panelHandler: createPanelHandler({ getState: summaryStatus,
+    return { status, refresh, summaryStatus, detailRecord, remote, remoteMachines: settings.remoteMachines ?? [], panelHandler: createPanelHandler({ getState: summaryStatus,
             getRecord: detailRecord,
             allowedDevices: (settings.remoteMachines || []).map(machine => machine.id),
             requestRejection: (req, admittedPeer) => {

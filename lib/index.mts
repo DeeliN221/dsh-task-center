@@ -9,6 +9,8 @@ import {guard, readJsonBody, writeJson} from '../modules/cron/routes.mjs';
 import {createNotificationWorker} from '../modules/notifications/worker.mjs';
 import {readPreview} from './preview.mjs';
 import {registerBoardRoutes} from './board-routes.mjs';
+import {createRemoteDispatcher, type RemoteMachineView} from './remote-dispatch.mjs';
+import {setRemoteRunner} from './remote-runs.mjs';
 import {applyTaskNotes, resolveTaskNotesConfig, type ResolvedTaskNotesConfig, type TaskNotesConfigInput} from '../modules/tasknotes/index.mjs';
 import {readScheduledNotePrompt} from '../modules/tasknotes/scheduled-prompt.mjs';
 import type {RouteHandler} from './board-routes.mjs';
@@ -209,6 +211,23 @@ async function startConsumers(ctx: HostContext, config: ReturnType<typeof resolv
     // One owner for routed tasks even if general supervisor ntfy is disabled.
     managedNotificationRoutesFile: config.notifications.routesFile,
   }});
+  // Device cards are dispatched through the supervisor's bridge. The board
+  // host was mounted earlier and reads the shared holder at run time, so this
+  // assignment is what makes a `device` card reachable without changing the
+  // board's mount contract or its position in the loading order.
+  const remoteView = supervisor as unknown as {
+    remote?: Parameters<typeof createRemoteDispatcher>[0]['bridge'];
+    remoteMachines?: readonly RemoteMachineView[];
+  };
+  if (remoteView.remote !== undefined && (remoteView.remoteMachines ?? []).length > 0) {
+    const remoteDispatcher = createRemoteDispatcher({bridge: remoteView.remote,
+      machines: remoteView.remoteMachines as readonly RemoteMachineView[]});
+    setRemoteRunner(remoteDispatcher);
+    ctx.effect(() => () => {
+      setRemoteRunner(undefined);
+      remoteDispatcher.dispose();
+    }, 'dsh-task-center: remote device dispatch');
+  }
   const cron = applyCron(ctx, config.cron);
   // The TaskNotes bridge is opt-in; its tools appear on the board extension
   // surface and its subscriber writes execution state back into the notes.

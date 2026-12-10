@@ -1,11 +1,19 @@
 {
   "name": "dsh-task-center",
-  "version": "0.3.3",
+  "version": "0.3.6",
   "private": false,
   "license": "MIT",
   "author": "zzl",
   "type": "module",
   "description": "Unified task center for DSH: task board, cross-device execution, script scheduler, supervisor follow-ups and managed notifications in one bundle",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DeeliN221/dsh-task-center.git"
+  },
+  "homepage": "https://github.com/DeeliN221/dsh-task-center#readme",
+  "bugs": {
+    "url": "https://github.com/DeeliN221/dsh-task-center/issues"
+  },
   "icon": "./icon.svg",
   "main": "./lib/index.mjs",
   "exports": {
@@ -71,9 +79,7 @@
     "@types/node": "^24.19.4",
     "rolldown": "1.2.19",
     "semver": "^7.7.3",
-    "typescript": "6.0.3",
-    "@deepseek-ai/dsh-tools": "0.2.3-alpha.4",
-    "@deepseek-ai/dsh-llm": "0.2.3-alpha.4"
+    "typescript": "6.0.3"
   },
   "keywords": [
     "deepseek-harness",

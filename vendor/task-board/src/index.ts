@@ -684,9 +684,9 @@ function applyImpl(ctx: Context, config?: Config, resolveScheduledPrompt?: Sched
   // The catalog reader needs the service, and the service needs the reader;
   // the reader only runs after start(), so a late holder is enough.
   let hostForCatalog: TaskBoardHostService | undefined
-  const verificationCatalog = async (): Promise<ModelCatalogView | undefined> => {
+  const verificationCatalog = async (signal?: AbortSignal): Promise<ModelCatalogView | undefined> => {
     const runner = hostForCatalog?.runner
-    return runner === undefined ? undefined : normalizeCatalog(await runner.modelCatalog())
+    return runner === undefined ? undefined : normalizeCatalog(await runner.modelCatalog(signal ?? AbortSignal.timeout(5_000)))
   }
   /**
    * Live reader of the GLOBAL native-/goal switch. The service calls it exactly
@@ -821,6 +821,7 @@ function applyImpl(ctx: Context, config?: Config, resolveScheduledPrompt?: Sched
       const gate = createGoalVerificationGate({
         ledger: host.ledger,
         llm: () => resolveLlmRuntime(ctx),
+        verificationCatalog,
         goals: () => {
           try {
             return ctx.get('goals') as GoalFace | undefined

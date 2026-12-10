@@ -26,6 +26,10 @@ import {
   type ModelInfoResolver,
   type TaskBoardAttachmentStore,
 } from './host/attachments.ts'
+// The plugin's remote dispatcher holder. The vendor build externalizes this
+// module, so the board and the plugin's supervisor half share one object and
+// neither needs the other's mount order.
+import { remoteRuns } from '../../../lib/remote-runs.mjs'
 
 /** Ceiling for the roster-poll failure backoff: a broken session tree is retried at most once a minute. */
 const POLL_FAILURE_MAX_BACKOFF_MS = 60_000
@@ -37,6 +41,15 @@ const POLL_FAILURE_MAX_BACKOFF_MS = 60_000
  * the old fixed 30 s heartbeat detected through its own gap threshold.
  */
 const RECOVERY_TOLERANCE_MS = 60_000
+/**
+ * How late a due occurrence may still be launched by boot/resume recovery.
+ * The Host restarts several times a day (deploys, verification restarts), and a
+ * restart that merely spans a trigger instant used to drop that occurrence for
+ * good — the 2026-12-05 AiiDA and finance cards were lost that way. A run due
+ * within this window is launched late; anything older keeps the documented
+ * contract that missed triggers are never replayed.
+ */
+const CATCH_UP_WINDOW_MS = 30 * 60_000
 /** Largest delay a Node timer represents without clamping; longer targets re-arm in segments. */
 const MAX_TIMER_DELAY_MS = 2_147_483_647
 /**
@@ -64,6 +77,13 @@ const ABANDONED_LAUNCH_REASON = 'host stopped before this execution started'
  * would hand those instructions to an agent that never saw the work.
  */
 const REWORK_SESSION_REASON = 'rework: the card\'s previous execution session is not present and idle in the host session roster, so there is no conversation to send the rework instructions into'
+
+/**
+ * Why a device card could not run: the Host has no supervisor bridge, so no
+ * dispatcher was ever installed. Recorded on the execution instead of leaving
+ * the card in the running column.
+ */
+const REMOTE_DISPATCH_UNCONFIGURED_REASON = 'this Host has no remote device dispatcher configured (supervisor.remoteMachines is empty), so the card cannot run on its pinned device'
 
 /**
  * The acceptance contract one run group freezes, read once for the whole group.
@@ -443,11 +463,35 @@ export class TaskBoardHostService {
     // Boot is also the cleanup catch-up point: an execution that passed before
     // the Host stopped may still hold its detail (a crash, a failed write).
     this.cleanupPendingAcceptanceDetail()
+    // A device execution is settled by its dispatcher, which a process restart
+    // cannot resume: the device session outlives this Host, but its settlement
+    // channel does not. Settle every still-open device execution here instead
+    // of leaving its card — and every ancestor — in the running column forever.
+    this.settleInterruptedRemoteExecutions()
     // Boot is a recovery point: an occurrence armed while the Host was down is
     // not replayed, and each schedule rolls to its next future target. A
     // schedule the Board should have served while running is then armed
     // normally by the timer below.
     this.recoverSchedule()
+  }
+
+  /**
+   * Close every device execution a previous process left open.
+   *
+   * The local interrupted-start recovery only settles executions that never
+   * reached a session; a device execution HAS a session id, but that session is
+   * on another machine and its settlement ran in the dead process, so nothing
+   * will ever close it here. Failing it is honest: the work may have finished
+   * on the device, so the reason tells the reader to re-run rather than claim
+   * success or leave the card running forever.
+   */
+  private settleInterruptedRemoteExecutions(): void {
+    for (const task of this.ledger.allTasks()) {
+      for (const execution of task.executions) {
+        if (execution.device === undefined || execution.endedAt !== undefined) continue
+        this.settleAndNotify(task.id, execution.id, 'failed', 'Host 重启前远端执行未结算；请重跑该卡以重新派发到' + execution.device)
+      }
+    }
   }
 
   /**
@@ -576,31 +620,36 @@ export class TaskBoardHostService {
   }
 
   /**
-   * Give a root card created without a workspace pin the workspace its creator
-   * is in.
+   * Stamp the creating session on a new card and give a root card created
+   * without a workspace pin the workspace that creator is in.
    *
    * An agent's `task_board_create` arrives with the calling session, and the
    * GUI submits the session the main view shows, so the card lands where the
-   * work was asked for instead of where the Host process happens to run. A card
-   * that names a workspace keeps it, and a subtask keeps inheriting its lineage
+   * work was asked for instead of where the Host process happens to run, and
+   * its later executions can be listed under that conversation. A card that
+   * names a workspace keeps it, and a subtask keeps inheriting its lineage
    * (the runner walks the ancestor chain for that).
    *
    * The initiator is client-asserted, so it only chooses among workspaces the
    * deployment already knows: it can neither register one nor reach outside the
-   * list the user sees.
+   * list the user sees. It is also the only place the card's `sourceSessionId`
+   * comes from — a request body cannot set that field, because the stamp
+   * overwrites whatever the input carried.
    * @param action - the action about to be applied.
    * @param initiator - the session that issued the action, when one was asserted.
-   * @returns the action, with an inherited workspace on a root creation.
+   * @returns the action, with the creator stamp and an inherited workspace on a
+   * root creation.
    */
-  private withInheritedWorkspace(action: TaskBoardAction, initiator?: string): TaskBoardAction {
+  private withHostStamps(action: TaskBoardAction, initiator?: string): TaskBoardAction {
     if (action.kind !== 'create' || initiator === undefined || initiator === '') return action
-    const input = action.input
+    const stamped: TaskBoardAction = { ...action, input: { ...action.input, sourceSessionId: initiator } }
+    const input = stamped.input
     // A subtask inherits its lineage instead, and an explicit pin is the user's.
-    if ((input.parentId ?? '').trim() !== '') return action
-    if ((input.workspaceId ?? '').trim() !== '') return action
+    if ((input.parentId ?? '').trim() !== '') return stamped
+    if ((input.workspaceId ?? '').trim() !== '') return stamped
     const workspaceId = workspaceOwningSession(this.workspaceRegistry?.list() ?? [], initiator)
-    if (workspaceId === undefined) return action
-    return { ...action, input: { ...input, workspaceId } }
+    if (workspaceId === undefined) return stamped
+    return { ...stamped, input: { ...input, workspaceId } }
   }
 
   /**
@@ -697,7 +746,7 @@ export class TaskBoardHostService {
     }
     const before = this.statusMap()
     if (action.kind === 'run' || action.kind === 'rerun' || action.kind === 'rework') this.assertSpendCap()
-    const result = this.ledger.applyRequest(requestId, this.withInheritedWorkspace(action, initiator), initiator)
+    const result = this.ledger.applyRequest(requestId, this.withHostStamps(action, initiator), initiator)
     if (result.runs !== undefined) this.dispatchRuns(result.runs)
     // A committed write that can move a rule moves the nearest trigger;
     // re-arm from the ledger so a created or edited schedule fires at its own
@@ -792,6 +841,17 @@ export class TaskBoardHostService {
       const scheduledPrompt = schedule === undefined ? undefined : await this.resolveScheduledPrompt?.(opened.task.id)
       if (!this.isExecutionOpen(opened)) return
       const launchTask = scheduledPrompt === undefined ? opened.task : { ...opened.task, prompt: scheduledPrompt }
+      if (launchTask.device !== undefined) {
+        // The bridge starts a plain turn using the device defaults. Refuse
+        // execution contracts it cannot honor, before creating a remote session.
+        if (launchTask.goalRun === true || launchTask.reuseSession === true || launchTask.permission !== undefined
+          || launchTask.model !== undefined || launchTask.reasoningEffort !== undefined || launchTask.mode !== undefined
+          || launchTask.workspaceId !== undefined || forcedPreset !== undefined || opened.execution.rework !== undefined) {
+          throw new Error('远端任务暂不支持目标验收、会话复用或指定工作区、权限、模型和执行预设。')
+        }
+        await this.launchRemote({ ...opened, task: launchTask })
+        return
+      }
       // One run opens ONE session: the card's own. Its unfinished subtasks are
       // dispatched from inside that session, so a card that carries them is
       // forced under the dispatcher preset and told which cards to pick up. The
@@ -868,7 +928,13 @@ export class TaskBoardHostService {
         applicability: !contract.enabled ? skippedBy : notArmed,
       }
       this.ledger.setVerification(opened.task.id, opened.execution.id, initial)
+      // The execution's conversation is listed under the conversation that
+      // created the card; a card without one (cron, import, provider) falls
+      // back to the session that asked for this run, and a scheduled
+      // occurrence of such a card starts top-level.
+      const parentSessionId = opened.task.sourceSessionId ?? opened.execution.initiatedBy
       const sessionId = await this.runner.launch(launchTask, {
+        ...(parentSessionId === undefined ? {} : { parentSessionId }),
         ...(reuseSessionId === undefined ? {} : { reuseSessionId }),
         ...(forcedPreset === undefined ? {} : { agentPreset: forcedPreset }),
         ...(promptContext === undefined ? {} : { promptContext }),
@@ -900,6 +966,39 @@ export class TaskBoardHostService {
       if (schedule !== undefined && attached === undefined && launchedSession === undefined) {
         this.refundUnstartedSchedule(opened.task.id)
       }
+      this.settleAndNotify(opened.task.id, opened.execution.id, 'failed', error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  /**
+   * Dispatch one execution to the device its card pins.
+   *
+   * The remote dispatcher creates the device session, prompts it and observes
+   * the turn; this Host only records the session id (so the card's history and
+   * TaskNotes link to it) and settles the execution through the one settlement
+   * path every other run uses, which keeps notifications and column movement
+   * identical to a local run.
+   * @param opened - the run the ledger opened for this execution.
+   */
+  private async launchRemote(opened: OpenedRun): Promise<void> {
+    const runner = remoteRuns.current
+    if (runner === undefined) {
+      this.settleAndNotify(opened.task.id, opened.execution.id, 'failed', REMOTE_DISPATCH_UNCONFIGURED_REASON)
+      return
+    }
+    try {
+      await runner.run(opened.task, {
+        executionId: opened.execution.id,
+        onSession: (sessionId: string) => {
+          this.ledger.attachSession(opened.task.id, opened.execution.id, sessionId)
+        },
+        settle: (outcome: ExecutionOutcome, summary?: string, error?: string) => {
+          // The dispatcher reports plain text; the execution ledger carries the
+          // structured summary every local settlement writes.
+          this.settleAndNotify(opened.task.id, opened.execution.id, outcome, error, summary === undefined ? undefined : {text: summary})
+        },
+      })
+    } catch (error) {
       this.settleAndNotify(opened.task.id, opened.execution.id, 'failed', error instanceof Error ? error.message : String(error))
     }
   }
@@ -1065,6 +1164,10 @@ export class TaskBoardHostService {
     for (const execution of executions) {
       if (execution.sessionId === undefined) continue
       const record = this.ledger.getTask(execution.taskId)?.executions.find(entry => entry.id === execution.executionId)
+      // A device execution's session lives on that device, not in this Host's
+      // roster: its dispatcher owns the settlement, so local inspection must
+      // leave it alone instead of driving it to a false "unreadable" failure.
+      if (record?.device !== undefined) continue
       const verification = record?.verification
       // A cycle the gate already closed is decided here, without another
       // inspection: the goal may still be active (or un-blockable) exactly
@@ -1246,18 +1349,36 @@ export class TaskBoardHostService {
   }
 
   /**
-   * Boot / resume recovery: skip every occurrence that came due while the
-   * board was not running and roll each schedule to its next future target,
-   * then arm the timer for the nearest one. Rendering the occurrence is
-   * deliberately not attempted: the ACL of a card that fired hours ago is
-   * stale, and the board's own recovery contract is "missed triggers are
-   * skipped, never replayed".
+   * Boot / resume recovery: launch every occurrence that came due while the
+   * board was not running and is still inside {@link CATCH_UP_WINDOW_MS}, then
+   * skip whatever is older and roll each schedule to its next future target
+   * before arming the timer. An occurrence hours stale is deliberately not
+   * replayed (its card ACL is stale); one that came due while a restart was
+   * replacing the process is owed to the user and must still run.
    */
   private recoverSchedule(): void {
     if (this.disposed) return
     this.clearScheduleTimer()
     const now = this.now()
     this.ledger.setScheduler({ lastTickAt: now })
+    // Open (and thereby roll forward) every rule still inside the window; the
+    // ledger owns the budget gate and the next target, so a rule that already
+    // spent its runs is still refused here. skipMissed below then only sees
+    // occurrences older than the window.
+    const before = this.statusMap()
+    for (const schedule of this.ledger.dueSchedules(now)) {
+      if (now - schedule.nextRunAt > CATCH_UP_WINDOW_MS) continue
+      this.dispatchRuns(
+        this.ledger.openScheduled(schedule.taskId, now),
+        {
+          triggeredAt: now,
+          timeZone: schedule.timeZone,
+          mode: schedule.mode,
+          ...(schedule.cron === undefined ? {} : { cron: schedule.cron }),
+        },
+      )
+    }
+    this.emitStatusChanges(before)
     this.ledger.skipMissed(now)
     this.armSchedule()
   }
