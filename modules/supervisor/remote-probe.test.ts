@@ -207,10 +207,14 @@ test('helper ping proves loopback auth without enumerating sessions', async t =>
   assert.equal(unauthenticated.ok, false);
   assert.equal(unauthenticated.error.code, 'authentication');
 
-  // Unreachable loopback: classified, not hung (the auth exchange is capped well under the ping budget).
-  await writeFile(join(root, 'bootstrap-url.txt'), `http://127.0.0.1:1/?token=local-test-only`);
+  // Own the stalled endpoint. An arbitrary system port may reject immediately or host a real service.
+  const stalled = createServer(() => {});
+  await new Promise(resolve => stalled.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => { stalled.close(resolve); stalled.closeAllConnections(); }));
+  const stalledPort = stalled.address().port;
+  await writeFile(join(root, 'bootstrap-url.txt'), `http://127.0.0.1:${stalledPort}/?token=local-test-only`);
   const startedAt = Date.now();
-  const unreachable = await pythonHelper({machine: {...config, port: 1}, action: 'ping'});
+  const unreachable = await pythonHelper({machine: {...config, port: stalledPort}, action: 'ping'});
   assert.equal(unreachable.ok, false);
   assert.ok(Date.now() - startedAt < 6000, 'a dead loopback is reported without waiting out the budget');
 });

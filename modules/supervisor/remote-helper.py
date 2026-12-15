@@ -19,6 +19,7 @@ HELPER_PROTOCOL = 2
 # The bootstrap cookie exchange is local loopback only; keep it well inside the
 # supervisor's 6-8s ping budget so a dead port surfaces as one fast failure.
 AUTH_TIMEOUT_SECONDS = 6
+PING_AUTH_TIMEOUT_SECONDS = 3
 
 
 class BridgeError(Exception):
@@ -55,7 +56,8 @@ def run(request):
     started = time.monotonic()
     jar = http.cookiejar.CookieJar()
     client = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(jar), LocalRedirect())
-    with client.open(url, timeout=AUTH_TIMEOUT_SECONDS) as response:
+    auth_timeout = PING_AUTH_TIMEOUT_SECONDS if request['action'] == 'ping' else AUTH_TIMEOUT_SECONDS
+    with client.open(url, timeout=auth_timeout) as response:
         response.read(1)
 
     def rpc(method, args, timeout=10):
