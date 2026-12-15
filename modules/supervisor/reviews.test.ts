@@ -86,6 +86,9 @@ test('inspection consumes distinct reports, merges repeats, ignores versions and
   await f.check(); assert.equal((await f.tick()).suggestion,w.suggestion);
   await f.action('ignore',{id:w.suggestion});
   await f.check(); assert.equal((await f.tick()).suggestion,undefined);
+  await f.restart();
+  await f.check({error:'offline',text:'first'}); await f.check({error:'offline',text:'second'});
+  assert.equal((await f.tick()).suggestion,undefined);
   const paused=await f.action('pause',{scope:w.scope});
   await f.restart(); await f.check(); assert.deepEqual(await f.tick(),paused.watch);
   assert.deepEqual(f.created,[]); assert.deepEqual(f.requests,[]);
@@ -101,4 +104,24 @@ test('only the owner action creates a single read-only follow-up without dispatc
   await assert.rejects(f.action('create',{id:w.suggestion}));
   assert.deepEqual(f.created.map(c=>[c.kind,c.input.permission]),[['create','read-only']]);
   assert.equal(f.requests.length,0);
+});
+
+for(const op of ['ignoreError','create']) test(`${op} keeps unrelated failures visible after restart and resume`,async t=>{
+  const f=await fixture(t);
+  const {id}=await f.check();
+  await f.action('enable',{id,time:'09:00'});
+  await f.check({text:'first'}); await f.check({text:'second'});
+  const w=await f.tick(); assert.ok(w.suggestion);
+  await f.action(op,{id:w.suggestion});
+  await f.action('pause',{scope:w.scope});
+  await f.restart();
+  const latest=await f.check();
+  await f.action('enable',{id:latest.id,time:'10:00'});
+  await f.check({text:'third'}); assert.equal((await f.tick()).suggestion,undefined);
+  for(const change of [{error:'offline'},{target:'v3'},{actual:'v3'}]) {
+    await f.check(change); assert.equal((await f.tick()).suggestion,undefined);
+    await f.check(change); assert.ok((await f.tick()).suggestion);
+  }
+  assert.equal(f.created.length,Number(op==='create'));
+  assert.deepEqual(f.requests,[]);
 });

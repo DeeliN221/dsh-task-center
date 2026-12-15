@@ -29,7 +29,7 @@ function inspect(w, now) {
         const previous = w.history.at(-1);
         w.history = [...w.history, row].slice(-12);
         const repeated = previous && !!row.actual && !passed(previous) && !passed(row) && signature(previous) === signature(row);
-        if (!repeated || w.ignored.includes(row.actual))
+        if (!repeated || w.ignored.includes(row.actual) || w.ignoredErrors?.includes(signature(row)))
             delete w.suggestion;
         else
             w.suggestion ??= randomUUID();
@@ -175,11 +175,11 @@ export async function openReviews(path, board, queue, now = Date.now) {
                 d.accepted = true;
             else if (input.op === 'enable' && row && task(row.taskId)) {
                 const time = text(input.time), scope = scopeOf(row);
-                draft.watch = { scope, time, paused: false, due: next(time, now()), history: [], pending: [], ignored: [], ...(w?.scope === scope ? { history: w.history, pending: w.pending, ignored: w.ignored, suggestion: w.suggestion } : {}) };
+                draft.watch = { scope, time, paused: false, due: next(time, now()), history: [], pending: [], ignored: [], ...(w?.scope === scope ? { history: w.history, pending: w.pending, ignored: w.ignored, ignoredErrors: w.ignoredErrors, suggestion: w.suggestion } : {}) };
             }
             else if (input.op === 'pause' && w && w.scope === input.scope)
                 w.paused = true;
-            else if (w && w.suggestion && w.suggestion === input.id && (input.op === 'ignore' || input.op === 'create')) {
+            else if (w && w.suggestion && w.suggestion === input.id && (input.op === 'ignore' || input.op === 'ignoreError' || input.op === 'create')) {
                 const r = w.history.at(-1);
                 if (input.op === 'create') {
                     const original = task(r.taskId), id = w.suggestion;
@@ -191,7 +191,10 @@ export async function openReviews(path, board, queue, now = Date.now) {
                     if (!task(id))
                         throw new Error('创建结果待核对');
                 }
-                w.ignored.push(r.actual);
+                if (input.op === 'ignore')
+                    w.ignored.push(r.actual);
+                else
+                    (w.ignoredErrors ??= []).push(signature(r));
                 delete w.suggestion;
             }
             else

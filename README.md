@@ -175,7 +175,7 @@ Open 任务审阅 in the right sidebar and select 刷新 to load new reports. Th
 
 Ask the executing session to report `kind=check` per project and device, including the running version, target version, result and timestamped evidence. The checklist covers only reported entries and relies on observations collected by the executing session. Failed checks and unreadable or mismatched versions block acceptance. Rechecking one entry preserves the others. Acceptance records a checklist decision without changing the board execution result.
 
-Inspection is off by default. Choose one device and project and a daily time in the Host time zone. Each inspection reads new reports received since activation and keeps the last 12. It never probes remote devices or edits projects. Two consecutive identical errors for the same running and target versions produce one suggestion. Ignore the running version or manually create a read-only task without dispatching it. Pausing stops collection. Changing scope clears history and ignored versions.
+Inspection is off by default. Choose one device and project and a daily time in the Host time zone. Each inspection reads new reports received since activation and keeps the last 12. It never probes remote devices or edits projects. Two consecutive identical errors for the same running and target versions produce one suggestion. Ignoring just this error or creating a read-only follow-up suppresses only that error for this pair of versions. Follow-ups are never dispatched automatically. Choosing to ignore the entire running version also silences other errors, as do existing version-wide records. Pausing stops collection. Changing scope clears history and both ignore lists.
 
 ## Rollback
 
