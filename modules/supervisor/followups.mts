@@ -152,6 +152,8 @@ export interface FollowUpResult {
 
 /** One enqueue request: the validated tool arguments. */
 export interface FollowUpEnqueue {
+  expectedExecution?: string;
+  expectedSession?: string;
   id?: string;
   taskId: string;
   text: string;
@@ -334,7 +336,7 @@ export async function createFollowUpQueue({statePath, getTask, rework, inspect =
     snapshot,
     counts,
     record,
-    enqueue({id = randomUUID(), taskId, text, initiatedBy, restoreSessionId, authorization, source = 'follow-up'}: FollowUpEnqueue) {
+    enqueue({id = randomUUID(), taskId, text, initiatedBy, restoreSessionId, authorization, source = 'follow-up', expectedSession, expectedExecution}: FollowUpEnqueue) {
       return serialize(async () => {
         if (closed) throw new Error('follow-up queue is closed');
         if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(id || '') || !valid(taskId) || !valid(initiatedBy)) throw new Error('A valid request ID, task ID and supervisor session ID are required');
@@ -353,6 +355,7 @@ export async function createFollowUpQueue({statePath, getTask, rework, inspect =
         if (!task || task.archivedAt !== undefined) throw new Error('Task is missing or archived');
         const execution = task.executions?.at(-1);
         if (!valid(execution?.id)) throw new Error('Task has no execution to continue');
+        if ((expectedExecution && execution?.id !== expectedExecution) || (expectedSession && execution?.sessionId !== expectedSession)) throw new Error('原执行已变化，请查看原对话');
         const executions = task.executions as FollowUpExecution[];
         const original = [...executions].reverse().find(e => valid(e.sessionId));
         const row: FollowUpRow = {id,taskId,text:cleaned,initiatedBy,status:'waiting',createdAt:now(),source,restoreSessionId,authorization,

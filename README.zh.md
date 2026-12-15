@@ -6,7 +6,7 @@ Core 0.2.3 兼容：cron 与任务中心 HTTP 防护复用 Connection 的来源�
 
 <img src="icon.svg" width="56" height="56" alt="任务中心图标" align="right" />
 
-**`0.3.1` 当前版** DeepSeek Harness (DSH) 标准插件包：**任务看板宿主半**（吸收自 `@linxin666/dsh-client-ui-task-board` `0.4.15`）、**任务主管（Supervisor）**、**脚本定时调度（Cron）**、**托管通知（Managed Notifications）** 与 **TaskNotes 桥**合并为一个仓库、一行 bundle 声明。不提供看板/任务面板，展示交给 Obsidian TaskNotes；唯一的浏览器能力是**会话深链导航**（Obsidian 台账里的 `?session=<id>` 点开即落到该会话）。
+**`0.3.1` 当前版** DeepSeek Harness (DSH) 标准插件包：**任务看板宿主半**（吸收自 `@linxin666/dsh-client-ui-task-board` `0.4.15`）、**任务主管（Supervisor）**、**脚本定时调度（Cron）**、**托管通知（Managed Notifications）** 与 **TaskNotes 桥**合并为一个仓库、一行 bundle 声明。右栏「任务审阅」集中展示待处理事项、交付清单和巡检建议。Obsidian 中的 `?session=<id>` 链接仍可打开原会话。
 
 [English](README.md)
 
@@ -29,13 +29,13 @@ Core 0.2.3 兼容：cron 与任务中心 HTTP 防护复用 Connection 的来源�
 
 - **唯一插件包**：`dsh-task-center`
 - **统一宿主入口**：`lib/index.mts` 在同一次 `apply` 中挂载任务看板宿主（提供 `taskBoard` 服务）、任务主管、脚本定时调度与托管通知 worker。
-- **无面板 UI（0.3.0）**：面板客户端、构建脚本与厂商看板客户端已删除。0.3.1 起 `client/index.js` 回归，但只做一件事——读 `?session=<id>`（或登录代理种的一次性 `dsh-session-target` cookie）并打开该会话，不注册任何 slot、面板或菜单。工作入口仍是 TaskNotes 桥与 `task_board_*`/`supervisor_*`/`tasknotes_*` 工具。
+- 右栏「任务审阅」与会话深链共用 `client/index.js`。原看板仍可通过 TaskNotes 桥和任务工具操作。
 - **可选 TaskNotes 桥**（`tasknotes`，默认关闭）：TaskNotes 的 Boolean 用户字段 `dsh` 即「交给 DSH」勾选；`tasknotes_scan`/`_import`/`_status` 把勾选变成看板卡片，并把执行态写回笔记的 `dshCard`/`dshState`/`dshSession`/`dshUpdated`。见设计稿。已关联的卡片由定时器启动时，使用最新笔记正文作为会话消息和 `/goal` 目标。正文为空或读取失败时，该次执行会记录失败原因。
 - **单行配置声明**：`cordis.patch.yml` 仅保留 `dsh-task-center` 一行，不再单独挂载 `ui-task-board`。
 
 ## TypeScript 源码与构建
 
-一方源码全部为 TypeScript：宿主模块在 `lib/**/*.mts` 与 `modules/**/*.mts`，由 `pnpm build:host`（`tsc -p tsconfig.build.json`）逐文件 emit 出提交在仓库里的同名 `*.mjs`，因此 git/压缩包安装都不需要构建步骤。嵌入看板的宿主半由 `node scripts/build-vendor.ts` 重建（`--check` 逐字节比对）。浏览器半 `client/index.js` 是手写 JavaScript，不经过构建链（`node scripts/verify-bundle.ts` 断言它只含深链模块）。测试与开发脚本为 `.ts`，在 Node 24+ 上直接运行（类型擦除）。
+宿主模块在 `lib/**/*.mts` 与 `modules/**/*.mts`，由 `pnpm build:host`（`tsc -p tsconfig.build.json`）逐文件 emit 出提交在仓库里的同名 `*.mjs`，因此 git/压缩包安装都不需要构建步骤。嵌入看板的宿主半由 `node scripts/build-vendor.ts` 重建（`--check` 逐字节比对）。浏览器半 `client/index.js` 是手写 JavaScript，不经过构建链（`node scripts/verify-bundle.ts` 校验浏览器入口）。测试与开发脚本为 `.ts`，在 Node 24+ 上直接运行（类型擦除）。
 
 ```sh
 pnpm -s run typecheck   # lib/modules .mts
@@ -58,7 +58,7 @@ pnpm -s run verify      # vendor --check、看板回放、bundle 校验
   - 支持向运行中或已结束的看板任务原会话追加要求（`supervisor_follow_up`）。
   - 跨设备 DSH 会话管理（`supervisor_remote`）与本机会话轮询采样。
   - 持久多任务协调（`supervisor_coordination`）：任务依赖、写范围占用、检查点、只读对账与产物验收。
-  - Web 左侧「任务中心」面板：一张卡一行（标题、状态底纹、会话深链），点行原地展开最后回答全文、执行目标、最近执行记录与追加要求；设备与会话、定时脚本、通知与记录收在下方折叠区，不展开不轮询。附带会话深链导航；不再注入底部「新建会话继续」按钮。
+  - 在右栏「任务审阅」打开原对话、答复问题、验收已登记的交付项或安排只读巡检。
 - **脚本定时调度（`modules/cron`）**
   - 纯 Node 实现的 5 段 cron 与一次性脚本调度器（argv 直接执行，不经 shell）。
   - 支持按任务配置 IANA 时区、防重入锁、标准输出/错误日志捕获，以及 `/plugins/dsh-cron/state`、`/plugins/dsh-cron/action` 接口。
@@ -142,7 +142,7 @@ dsh plugin add git+ssh://git@gitea/zzl/dsh-task-center.git
 
 ## 工具清单
 
-合并版完整保留全部 13 个 Agent 工具，工具名与参数不变：
+以下看板与主管工具包括原有 13 个工具和新增的 `supervisor_review`。
 
 ### 任务看板工具（`task_board_*`，8 个）
 
@@ -155,13 +155,22 @@ dsh plugin add git+ssh://git@gitea/zzl/dsh-task-center.git
 7. `task_board_manage` — 移动列、归档/恢复/删除、强制结算卡住的运行中任务、重置验收异常计数，或 `record-external-outcome` 登记外部执行结论。
 8. `task_board_schedule` — 配置 5 段 cron 循环调度（可选 `maxRuns`、IANA `timeZone`）或指定时间戳 `at` 的一次性计划。
 
-### 任务主管工具（`supervisor_*`，5 个）
+### 任务主管工具（`supervisor_*`，最多 6 个）
 
 1. `supervisor_status` — 查询本机任务、已配置远端设备会话状态、本机会话观测、协调摘要与自动通知送达状态。
 2. `supervisor_follow_up` — 向看板任务的原执行会话追加要求（运行中排队等待当前轮结束，已结束则原地续跑）。
 3. `supervisor_notification_retry` — 对明确失败的 `chat` 或 `push` 投递发起重试。
 4. `supervisor_coordination` — 登记任务、依赖、优先级与写范围占用，查询 ready 与设备建议，绑定执行、记录检查点、只读对账并验收产物文件。
 5. `supervisor_remote` — 操作已配置远端设备上的 DSH 会话（`list`、`create`、`history`、`prompt`、`cancel`；配置了 `settings.remoteMachines` 时注册）。
+6. `supervisor_review` 仅允许当前看板执行会话为本任务登记事项或现场检查结果。
+
+### 任务审阅
+
+打开右栏「任务审阅」，点击「刷新」获取最新报告。收件箱按待我决定、等外部结果和待复查分类。已读的问题仍置顶。答复仅追加到原任务，两台设备同时提交时只入队一次。
+
+让执行会话按项目和设备分别用 `kind=check` 登记运行版本、目标版本、检查结果和带时间的证据。清单只汇总已登记项，现场数据由执行会话采集。检查失败、版本未知或不符都会阻止整体验收。单项复查保留其他行。验收仅记录清单状态，不改变看板执行结果。
+
+巡检默认关闭。选择一组设备和项目，按宿主时区设置每日时间。到点只读取启用后收到的新报告，保留最近 12 条，不远程探测或修改项目。同一运行版本和目标版本连续两次出现相同错误时合并为一条建议。可忽略此运行版本，或手动创建只读待办，系统不自动派发。暂停期间不收集新报告，切换范围会重置历史和忽略列表。
 
 ## 回滚
 

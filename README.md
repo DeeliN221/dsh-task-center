@@ -7,7 +7,7 @@ Core 0.2.3 compatibility: cron and task-center HTTP guards use Connection source
 
 <img src="icon.svg" width="56" height="56" alt="Task Center plugin icon" align="right" />
 
-**Task Center** bundle (`0.3.1`) for DeepSeek Harness (DSH): the **Task Board** execution host (absorbed from `@linxin666/dsh-client-ui-task-board` `0.4.15`), **Task Supervisor**, **Script Cron Scheduler**, **Managed Notifications** and the **TaskNotes bridge** in one repository and one bundle patch. No panel UI: Obsidian TaskNotes owns presentation. The one browser behaviour is **session deep-link navigation** (`?session=<id>` from the Obsidian ledger opens that session).
+**Task Center** bundle (`0.3.1`) for DeepSeek Harness (DSH): the **Task Board** execution host (absorbed from `@linxin666/dsh-client-ui-task-board` `0.4.15`), **Task Supervisor**, **Script Cron Scheduler**, **Managed Notifications** and the **TaskNotes bridge** in one repository and one bundle patch. The right sidebar offers task review (任务审阅). Obsidian links with `?session=<id>` open the original session.
 
 [中文说明](README.zh.md)
 
@@ -35,13 +35,13 @@ The current release removes the bottom “新建会话继续” continuation act
 
 - **One npm / DSH bundle**: `dsh-task-center`
 - **One host entry**: `lib/index.mts` mounts the absorbed Task Board host (`taskBoard` service), Supervisor, Cron scheduler, and Managed Notification worker in a single `apply`.
-- **No panel UI (0.3.0)**: the panel client, its build scripts and the vendored board client are gone. Since 0.3.1 `client/index.js` is back for one thing only — reading `?session=<id>` (or the login proxy's one-time `dsh-session-target` cookie) and opening that session — and it registers no slot, panel or menu. The TaskNotes bridge and the `task_board_*`/`supervisor_*`/`tasknotes_*` tools are the working surface.
+- Task review and session links share `client/index.js`. TaskNotes and the task tools still operate the board.
 - **Optional TaskNotes bridge** (`tasknotes`, off by default): a Boolean `dsh` user field on a TaskNotes note acts as the hand-off checkbox; `tasknotes_scan`/`_import`/`_status` turn it into a board card and write execution state back to the note's `dshCard`/`dshState`/`dshSession`/`dshUpdated` keys. See the design. Timer-triggered linked cards load the current note body for the session message and `/goal` objective. An unreadable or empty note fails the execution.
 - **One patch row**: `cordis.patch.yml` declares only `dsh-task-center` (`ui-task-board` is no longer mounted separately).
 
 ## TypeScript sources and build
 
-All first-party sources are TypeScript. Host modules live in `lib/**/*.mts` and `modules/**/*.mts` and are built with `pnpm build:host` (`tsc -p tsconfig.build.json`), which emits the shipped `*.mjs` files next to them; the emitted files are committed so a git or tarball install needs no build step. The vendored board host is rebuilt with `node scripts/build-vendor.ts` (`--check` compares it byte for byte). The browser half `client/index.js` is hand-written JavaScript with no build chain (`node scripts/verify-bundle.ts` checks it is the deep-link module only). Tests and development scripts are `.ts` and run directly on Node 24+ (type stripping).
+Host modules live in `lib/**/*.mts` and `modules/**/*.mts` and are built with `pnpm build:host` (`tsc -p tsconfig.build.json`), which emits the shipped `*.mjs` files next to them; the emitted files are committed so a git or tarball install needs no build step. The vendored board host is rebuilt with `node scripts/build-vendor.ts` (`--check` compares it byte for byte). The browser half `client/index.js` is hand-written JavaScript with no build chain (`node scripts/verify-bundle.ts` checks the browser entry). Tests and development scripts are `.ts` and run directly on Node 24+ (type stripping).
 
 ```sh
 pnpm -s run typecheck   # lib/modules .mts
@@ -64,7 +64,7 @@ Board state supports strong ETags and bodyless conditional 304 responses. The bo
   - Original-session follow-up queue (`supervisor_follow_up`) for running or completed board tasks.
   - Cross-device DSH session management (`supervisor_remote`) and local session sampling.
   - Persistent multi-task coordination (`supervisor_coordination`): task dependencies, write-scope reservations, checkpoints, read-only reconciliation, and artifact acceptance.
-  - Web UI panel (`/plugins/dsh-task-center/panel`): one row per card (title, status tint, session deep link) that expands in place to the full last reply, execution target, recent runs and follow-up; devices, scheduled scripts and notification records sit in collapsed sections below and poll only when opened, plus session deep-link navigation (`dsh-session-links-navigation`).
+  - Open the original conversation, answer questions, accept reported deliveries and schedule read-only reviews from the right sidebar.
 - **Script Cron Scheduler (`modules/cron`)**
   - Pure-Node 5-field cron and one-shot script scheduler (`argv` execution, no shell).
   - Per-job IANA time zones, overlap lockfiles, stdout/stderr log capture, and HTTP control endpoints (`/plugins/dsh-cron/state`, `/plugins/dsh-cron/action`).
@@ -147,7 +147,7 @@ All runtime state remains in place with no migration required (under `$DSH_HOME`
 
 ## Agent Tools
 
-All 13 agent tools preserve their exact names and parameter schemas:
+The board and supervisor tools below include the existing 13 tools and `supervisor_review`.
 
 ### Task Board (`task_board_*`, 8 tools)
 
@@ -160,13 +160,22 @@ All 13 agent tools preserve their exact names and parameter schemas:
 7. `task_board_manage` — Move columns, archive/restore/delete, settle stuck runs, reset verification exceptions, or `record-external-outcome`.
 8. `task_board_schedule` — Configure recurring 5-field cron (`maxRuns`, IANA `timeZone`) or one-shot (`at`) schedules.
 
-### Supervisor (`supervisor_*`, 5 tools)
+### Supervisor (`supervisor_*`, up to 6 tools)
 
 1. `supervisor_status` — Query local board tasks, configured remote device session status, local session observations, coordination summary, and notification delivery status.
 2. `supervisor_follow_up` — Queue or dispatch a follow-up request to a task's original execution session.
 3. `supervisor_notification_retry` — Retry failed `chat` or `push` deliveries in the notification outbox.
 4. `supervisor_coordination` — Register tasks, dependencies, priorities, and write scopes; query ready/device recommendations; bind executions; record checkpoints; reconcile and review/accept artifacts.
 5. `supervisor_remote` — Operate configured remote DSH devices (`list`, `create`, `history`, `prompt`, `cancel`); registered when `settings.remoteMachines` is configured.
+6. `supervisor_review` lets the current board execution report items or observations for its own task.
+
+### Task review
+
+Open 任务审阅 in the right sidebar and select 刷新 to load new reports. The inbox groups decisions, external waits and reviews. Read decisions stay on top until answered. Simultaneous replies from two devices queue one follow-up for the original task.
+
+Ask the executing session to report `kind=check` per project and device, including the running version, target version, result and timestamped evidence. The checklist covers only reported entries and relies on observations collected by the executing session. Failed checks and unreadable or mismatched versions block acceptance. Rechecking one entry preserves the others. Acceptance records a checklist decision without changing the board execution result.
+
+Inspection is off by default. Choose one device and project and a daily time in the Host time zone. Each inspection reads new reports received since activation and keeps the last 12. It never probes remote devices or edits projects. Two consecutive identical errors for the same running and target versions produce one suggestion. Ignore the running version or manually create a read-only task without dispatching it. Pausing stops collection. Changing scope clears history and ignored versions.
 
 ## Rollback
 

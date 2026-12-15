@@ -1,3 +1,4 @@
+import {openReviews} from './reviews.mjs';
 import {authorizeRequest, type FencedRequest} from '../cron/auth.mjs';
 import { managedPushReceipt } from './managed-push.mjs';
 import {createLocalSessionSampler, createPanelHandler, panelSessions, type LocalSessionSampler, type PanelHandler, type PanelState} from './panel-state.mjs';
@@ -76,6 +77,7 @@ export interface BoardExecutionRow {
 
 /** One board task row; the board owns every field this module does not read. */
 export interface BoardTaskRow {
+  workspaceId?: string;
   id: string;
   title?: string;
   status?: string;
@@ -110,6 +112,7 @@ export interface TaskBoardExtension {
 
 /** The board service face the supervisor reads. */
 export interface TaskBoardFace {
+  apply?(requestId:string, command:Record<string,unknown>, initiator:string): Promise<unknown>;
   snapshot(): {tasks: BoardTaskRow[]};
   subscribe(listener: () => void): () => void;
   registerExtension(extension: TaskBoardExtension): () => void;
@@ -234,10 +237,11 @@ export async function apply(ctx: SupervisorHostContext, config: SupervisorConfig
   let outbox!: NotificationOutbox;
   let remote: Awaited<ReturnType<(typeof import('./remote.mjs'))['createRemoteBridge']>> | undefined;
   let followups!: FollowUpQueue;
+  let reviews: Awaited<ReturnType<typeof openReviews>>;
   let localSampler!: LocalSessionSampler;
   let admission: SessionAdmission;
   let coordination: CoordinationApi | null | undefined;
-  ctx.effect(() => async () => {disposed = true; controller.abort(); localSampler?.close(); admission?.close(); await followups?.close(); await coordination?.close(); for (const dispose of disposers.reverse()) await dispose?.(); await outbox?.close();}, ID);
+  ctx.effect(() => async () => {disposed = true; controller.abort(); localSampler?.close(); await reviews?.close(); admission?.close(); await followups?.close(); await coordination?.close(); for (const dispose of disposers.reverse()) await dispose?.(); await outbox?.close();}, ID);
   let pollError = '', remoteState: unknown[] = [], remoteTasks: unknown[] = [], refreshedAt: string | null = null;
   let lastRemoteListAt = 0;
   let refreshPromise: Promise<void> | undefined, remoteRefreshPromise: Promise<void> | undefined;
@@ -367,6 +371,9 @@ export async function apply(ctx: SupervisorHostContext, config: SupervisorConfig
     })().finally(() => {remoteRefreshPromise = undefined;});
     return remoteRefreshPromise;
   }
+  reviews=await openReviews(join(dirname(statePath),'reviews.json'),{
+    tasks:{get:id=>face?.tasks.get(id)}, apply:ctx.taskBoard.apply?.bind(ctx.taskBoard),
+  },()=>followups);
   async function refresh(): Promise<void> {
     if (disposed) return;
     if (refreshPromise) return refreshPromise;
@@ -376,6 +383,7 @@ export async function apply(ctx: SupervisorHostContext, config: SupervisorConfig
         void refreshRemote();
         await followups?.tick();
         await outbox?.tick();
+        await reviews.tick();
         if (coordination) {
           try { coordinationState = summarizeCoordination(await coordination.snapshot(), coordinationMeta); }
           catch (error) { coordinationState = summarizeCoordination(null, {...coordinationMeta, error: safeError(error)}); }
@@ -417,6 +425,12 @@ export async function apply(ctx: SupervisorHostContext, config: SupervisorConfig
   const extension: TaskBoardExtension = {id: ID, apiVersion: 1,
     start(host) {
       face = host;
+      disposers.push(registerTool<Record<string,unknown>>('supervisor_review','仅当前看板执行可登记收件箱事项，或逐项目提交目标设备现场检查。等待用户决定时登记后结束本轮。',{
+        taskId:textParam('当前任务 ID'),kind:{type:'string',required:true,enum:['decide','waiting','review','check'],description:'待决定、等外部结果、待复查、交付检查'},
+        text:textParam('问题或事项。检查时填可复核的现场证据，含运行版本来源，每次检查带时间'),options:{type:'string',description:'待决定的选项，每行一个'},
+        project:{type:'string',description:'检查的项目'},device:{type:'string',description:'目标设备'},target:{type:'string',description:'目标版本'},actual:{type:'string',description:'实际运行版本，读不到就省略，禁止用安装版本推断'},
+        passed:{type:'boolean',description:'检查本身是否通过'},error:{type:'string',description:'失败时填写稳定的错误摘要，不含时间'}
+      },(args,exec)=>reviews.report(args,sessionIdOf(exec))));
       disposers.push(registerTool('supervisor_status', '查看本机任务、已配置设备的会话状态和自动通知送达情况。未知或离线状态必须如实报告。', {}, async () => {await Promise.all([refresh(), localSampler.sample()]); return status();}));
       disposers.push(registerTool('supervisor_follow_up', '向看板任务的原执行会话追加要求。运行中保存要求，当前执行结束后自动在原会话继续；每次追加均登记独立执行并自动回报，保留历史和权限。',
         {taskId: textParam('看板任务ID'), text: textParam(`用户授权追加的要求，最多${MAX_FOLLOWUP_TEXT}字`),
@@ -529,7 +543,7 @@ export async function apply(ctx: SupervisorHostContext, config: SupervisorConfig
   disposers.push(() => clearInterval(timer), () => clearInterval(localTimer));
   disposers.push(ctx.taskBoard.subscribe(() => {void refresh();}));
   disposers.push(ctx.systemPrompt.section({name: 'plugin:supervisor', order: 98, text:
-    '已安装任务主管扩展。任务看板派发的执行默认自动跟踪，完成、失败、取消后会自动向发起会话排队回报，并按配置推送用户，无需用户注册Sentinel。用户要求你担任主管或派发任务时，用现有task_board工具分派，派发后说明将自动回报；不得轮询等待或声称必须追问。用supervisor_follow_up对任务原会话追加要求；用supervisor_status看跨设备状态，用supervisor_remote操作已配置设备；跨任务依赖、写范围与产物验收用supervisor_coordination登记，它不派发执行。收到[任务自动回报]时只核对并报告结果，不要因此自动重派任务。主面板左侧“任务中心”显示实时任务与通知状态。'}));
+    '已安装任务主管扩展。任务看板派发的执行默认自动跟踪，完成、失败、取消后会自动向发起会话排队回报，并按配置推送用户，无需用户注册Sentinel。用户要求你担任主管或派发任务时，用现有task_board工具分派，派发后说明将自动回报；不得轮询等待或声称必须追问。用supervisor_follow_up对任务原会话追加要求；用supervisor_status看跨设备状态，用supervisor_remote操作已配置设备；跨任务依赖、写范围与产物验收用supervisor_coordination登记，它不派发执行。收到[任务自动回报]时只核对并报告结果，不要因此自动重派任务。看板执行可用 supervisor_review 登记待决定、外部等待、待复查或逐项交付检查，用户从右栏任务审阅处理。'}));
   disposers.push(ctx.webServer.register({kind: 'exact', path: `${ROOT}/state`, handler: (req, res, admittedPeer) => {
     if (req.method !== 'GET') {res.writeHead(405); res.end(); return;}
     const verdict = authorizeRequest(req, () => ctx.get('connection'), admittedPeer);
@@ -545,6 +559,7 @@ export async function apply(ctx: SupervisorHostContext, config: SupervisorConfig
       return verdict.allowed ? undefined : verdict.status;
     }}) as PanelHandler, async action(body: SupervisorActionBody) {
     if (disposed) throw new Error('supervisor-closed');
+    if (body.action==='review') return reviews.action(body.args ?? {});
     const name = ({remote: 'supervisor_remote', follow_up: 'supervisor_follow_up', notification_retry: 'supervisor_notification_retry', coordination: 'supervisor_coordination'} as Record<string, string>)[body.action as string];
     const handler = toolHandlers.get(name);
     if (!handler) throw new Error('unsupported-action-or-remote-not-configured');

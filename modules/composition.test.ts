@@ -16,7 +16,7 @@ import {DEFAULT_DSH_HOME, isBoardService, resolveBoardDir, resolveDshHome} from 
 const TASK_BOARD_TOOLS = ['task_board_create', 'task_board_get', 'task_board_list', 'task_board_manage',
   'task_board_run', 'task_board_schedule', 'task_board_set_parent', 'task_board_update'];
 const SUPERVISOR_TOOLS = ['supervisor_coordination', 'supervisor_follow_up', 'supervisor_notification_retry',
-  'supervisor_remote', 'supervisor_status'];
+  'supervisor_remote', 'supervisor_review', 'supervisor_status'];
 
 /** A minimal but faithful host: every service the board and this plugin resolve. */
 function createHost({root, board} = {}) {
@@ -33,7 +33,7 @@ function createHost({root, board} = {}) {
     on() { return () => {}; },
     get(name) { return services.get(name); },
     provide(name, value) { provided.push(name); services.set(name, value); ctx[name] = value; return () => {}; },
-    inject(names, callback) { return names.every(name => services.has(name)) ? callback(ctx) : () => {}; },
+    inject(names, callback) { if (names.every(name => services.has(name))) ctx.ready = callback(ctx); return () => {}; },
     logger: () => ({info() {}, warn() {}, error() {}, debug() {}}),
     typertGateway: {async invoke({namespace, method}) {
       if (namespace === 'session' && method === 'list') return {items: []};
@@ -118,6 +118,7 @@ test('one apply mounts the board once and starts supervisor, cron and notificati
   const host = createHost();
   try {
     assert.equal(await apply(host.ctx, config), undefined);
+    await host.ctx.ready;
     // (a) exactly one board service, published by this apply.
     assert.deepEqual(host.provided, ['taskBoard']);
     assert.ok(isBoardService(host.ctx.taskBoard));
@@ -153,11 +154,13 @@ test('a second apply in the same process registers nothing twice', async () => {
   const host = createHost();
   try {
     await apply(host.ctx, config);
+    await host.ctx.ready;
     const providedAfterFirst = host.provided.length;
     const toolsAfterFirst = host.toolRegistrations.length;
     const routesAfterFirst = host.routeRegistrations.length;
     const knownRoutes = [...host.routes.keys()].sort();
     assert.equal(await apply(host.ctx, config), undefined);
+    await host.ctx.ready;
     assert.equal(host.provided.filter(name => name === 'taskBoard').length, 1);
     assert.equal(host.provided.length, providedAfterFirst);
     assert.equal(host.toolRegistrations.length, toolsAfterFirst);
@@ -175,9 +178,20 @@ test('a taskBoard published by another row is reused instead of mounted twice', 
   const host = createHost({board});
   try {
     await apply(host.ctx, config);
+    await host.ctx.ready;
     assert.deepEqual(host.provided, [], 'the absorbed host must not republish a live taskBoard');
     assert.equal(host.ctx.taskBoard, board);
     assert.deepEqual([...board.tools.keys()].sort(), SUPERVISOR_TOOLS);
+    board.tasks.push({id: 'card', title: 'Review', status: 'running', executions: [{id: 'run', sessionId: 'worker'}]});
+    const report = await board.tools.get('supervisor_review').execute({taskId: 'card', kind: 'decide', text: 'Continue?'},
+      {agent: {session: {id: 'worker'}}});
+    assert.equal(report.ok, true);
+    const request = {method: 'POST', headers: {host: 'localhost', 'content-type': 'application/json'},
+      async *[Symbol.asyncIterator]() {yield Buffer.from(JSON.stringify({action: 'review', args: {op: 'list'}}));}};
+    const response = {writeHead(status) {this.status = status;}, end(body) {this.body = body;}};
+    await host.routes.get('/plugins/dsh-task-center/action')(request, response);
+    assert.equal(response.status, 200);
+    assert.equal(JSON.parse(response.body).items[0].id, report.id);
     assert.equal(host.toolRegistrations.filter(name => name.startsWith('task_board_')).length, 0);
   } finally {
     await host.dispose();

@@ -189,7 +189,7 @@ export async function createFollowUpQueue({ statePath, getTask, rework, inspect 
         snapshot,
         counts,
         record,
-        enqueue({ id = randomUUID(), taskId, text, initiatedBy, restoreSessionId, authorization, source = 'follow-up' }) {
+        enqueue({ id = randomUUID(), taskId, text, initiatedBy, restoreSessionId, authorization, source = 'follow-up', expectedSession, expectedExecution }) {
             return serialize(async () => {
                 if (closed)
                     throw new Error('follow-up queue is closed');
@@ -216,6 +216,8 @@ export async function createFollowUpQueue({ statePath, getTask, rework, inspect 
                 const execution = task.executions?.at(-1);
                 if (!valid(execution?.id))
                     throw new Error('Task has no execution to continue');
+                if ((expectedExecution && execution?.id !== expectedExecution) || (expectedSession && execution?.sessionId !== expectedSession))
+                    throw new Error('原执行已变化，请查看原对话');
                 const executions = task.executions;
                 const original = [...executions].reverse().find(e => valid(e.sessionId));
                 const row = { id, taskId, text: cleaned, initiatedBy, status: 'waiting', createdAt: now(), source, restoreSessionId, authorization,
