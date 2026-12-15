@@ -117,11 +117,40 @@ for(const op of ['ignoreError','create']) test(`${op} keeps unrelated failures v
   await f.restart();
   const latest=await f.check();
   await f.action('enable',{id:latest.id,time:'10:00'});
-  await f.check({text:'third'}); assert.equal((await f.tick()).suggestion,undefined);
+  await f.check({text:'third'});
+  const after=await f.tick();
+  assert.equal(after.suggestion,op==='create'?w.suggestion:undefined);
+  assert.equal(after.followUpId,op==='create'?w.suggestion:undefined);
+  await assert.rejects(f.action('create',{id:w.suggestion}));
   for(const change of [{error:'offline'},{target:'v3'},{actual:'v3'}]) {
     await f.check(change); assert.equal((await f.tick()).suggestion,undefined);
-    await f.check(change); assert.ok((await f.tick()).suggestion);
+    await f.check(change); const changed=await f.tick(); assert.ok(changed.suggestion); assert.equal(changed.followUpId,undefined);
   }
   assert.equal(f.created.length,Number(op==='create'));
   assert.deepEqual(f.requests,[]);
+});
+
+for (const end of ['pass','ignoreError','ignore']) test(`a follow-up stays visible and unique until ${end}`,async t=>{
+  const f=await fixture(t);
+  const initial=await f.check();
+  await f.action('enable',{id:initial.id,time:'09:00'});
+  await f.check({text:'first'}); await f.check({text:'second'});
+  const {suggestion:id}=await f.tick();
+  const results=await Promise.allSettled([f.action('create',{id}),f.action('create',{id})]);
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+  assert.deepEqual(f.created.map(c=>c.id),[id]);
+  const {watch,deliveries}=await f.action('list');
+  assert.equal(watch.suggestion,id);
+  assert.equal(watch.followUpId,id);
+  assert.deepEqual(watch.ignoredErrors??[],[]);
+  await assert.rejects(f.action('accept',{revision:deliveries[0].rows[0].id}));
+  if(end==='pass') await f.check({passed:true,error:undefined});
+  else await f.action(end,{id});
+  const resolved=await f.tick();
+  assert.equal(resolved.suggestion,undefined);
+  assert.equal(resolved.followUpId,undefined);
+  await f.check({text:'again'}); await f.check({text:'again twice'});
+  const next=await f.tick();
+  assert.notEqual(next.suggestion,id);
+  assert.equal(!!next.suggestion,end==='pass');
 });

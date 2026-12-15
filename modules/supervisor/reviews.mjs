@@ -29,8 +29,10 @@ function inspect(w, now) {
         const previous = w.history.at(-1);
         w.history = [...w.history, row].slice(-12);
         const repeated = previous && !!row.actual && !passed(previous) && !passed(row) && signature(previous) === signature(row);
-        if (!repeated || w.ignored.includes(row.actual) || w.ignoredErrors?.includes(signature(row)))
+        if (!repeated || w.ignored.includes(row.actual) || w.ignoredErrors?.includes(signature(row))) {
             delete w.suggestion;
+            delete w.followUpId;
+        }
         else
             w.suggestion ??= randomUUID();
     }
@@ -175,7 +177,7 @@ export async function openReviews(path, board, queue, now = Date.now) {
                 d.accepted = true;
             else if (input.op === 'enable' && row && task(row.taskId)) {
                 const time = text(input.time), scope = scopeOf(row);
-                draft.watch = { scope, time, paused: false, due: next(time, now()), history: [], pending: [], ignored: [], ...(w?.scope === scope ? { history: w.history, pending: w.pending, ignored: w.ignored, ignoredErrors: w.ignoredErrors, suggestion: w.suggestion } : {}) };
+                draft.watch = { scope, time, paused: false, due: next(time, now()), history: [], pending: [], ignored: [], ...(w?.scope === scope ? { history: w.history, pending: w.pending, ignored: w.ignored, ignoredErrors: w.ignoredErrors, suggestion: w.suggestion, followUpId: w.followUpId } : {}) };
             }
             else if (input.op === 'pause' && w && w.scope === input.scope)
                 w.paused = true;
@@ -183,6 +185,8 @@ export async function openReviews(path, board, queue, now = Date.now) {
                 const r = w.history.at(-1);
                 if (input.op === 'create') {
                     const original = task(r.taskId), id = w.suggestion;
+                    if (w.followUpId)
+                        throw new Error('此错误已有跟进任务，请刷新');
                     if (!original || !board.apply)
                         throw new Error('无法创建跟进任务');
                     if (!task(id))
@@ -190,12 +194,16 @@ export async function openReviews(path, board, queue, now = Date.now) {
                                 description: `${r.device} · ${r.target} · ${r.error}`, prompt: `仅只读排查任务 ${r.taskId} 最近的重复失败，报告原因。`, permission: 'read-only', workspaceId: original.workspaceId } }, 'inspection');
                     if (!task(id))
                         throw new Error('创建结果待核对');
+                    w.followUpId = id;
                 }
-                if (input.op === 'ignore')
-                    w.ignored.push(r.actual);
-                else
-                    (w.ignoredErrors ??= []).push(signature(r));
-                delete w.suggestion;
+                else {
+                    if (input.op === 'ignore')
+                        w.ignored.push(r.actual);
+                    else
+                        (w.ignoredErrors ??= []).push(signature(r));
+                    delete w.suggestion;
+                    delete w.followUpId;
+                }
             }
             else
                 throw new Error('记录已更新或不满足条件，请刷新');

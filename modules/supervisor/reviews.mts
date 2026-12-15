@@ -11,7 +11,7 @@ type Origin = {taskId:string; execution:string; session:string; at:number; id:st
 type Item = Origin & {kind:'decide'|'waiting'|'review'; text:string; options:string[]; read?:boolean; closed?:boolean};
 type Check = Origin & {project:string; device:string; target:string; actual:string; passed:boolean; evidence:string; error:string};
 type Delivery = {taskId:string; rows:Check[]; accepted?:boolean; requested:string[]};
-type Watch = {scope:string; time:string; due:number; paused:boolean; history:Check[]; pending:Check[]; suggestion?:string; ignored:string[]; ignoredErrors?:string[]};
+type Watch = {scope:string; time:string; due:number; paused:boolean; history:Check[]; pending:Check[]; suggestion?:string; followUpId?:string; ignored:string[]; ignoredErrors?:string[]};
 type State = {items:Item[]; deliveries:Delivery[]; watch?:Watch};
 const scopeOf = (r:Check) => JSON.stringify([r.device,r.project]);
 const signature = (r:Check) => JSON.stringify([r.target,r.actual,r.error]);
@@ -35,8 +35,10 @@ function inspect(w:Watch, now:number) {
     const previous = w.history.at(-1);
     w.history = [...w.history,row].slice(-12);
     const repeated = previous && !!row.actual && !passed(previous) && !passed(row) && signature(previous) === signature(row);
-    if (!repeated || w.ignored.includes(row.actual) || w.ignoredErrors?.includes(signature(row))) delete w.suggestion;
-    else w.suggestion ??= randomUUID();
+    if (!repeated || w.ignored.includes(row.actual) || w.ignoredErrors?.includes(signature(row))) {
+      delete w.suggestion;
+      delete w.followUpId;
+    } else w.suggestion ??= randomUUID();
   }
   w.pending = [];
   w.due = next(w.time,now);
@@ -149,20 +151,24 @@ export async function openReviews(path:string, board:Pick<TaskBoardFace,'tasks'|
       } else if (d && input.op==='accept' && task(d.taskId) && d.rows.length && d.rows.every(passed) && input.revision===d.rows.map(r=>r.id).join(',')) d.accepted=true;
       else if (input.op==='enable' && row && task(row.taskId)) {
         const time=text(input.time),scope=scopeOf(row);
-        draft.watch={scope,time,paused:false,due:next(time,now()),history:[],pending:[],ignored:[],...(w?.scope===scope ? {history:w.history,pending:w.pending,ignored:w.ignored,ignoredErrors:w.ignoredErrors,suggestion:w.suggestion} : {})};
+        draft.watch={scope,time,paused:false,due:next(time,now()),history:[],pending:[],ignored:[],...(w?.scope===scope ? {history:w.history,pending:w.pending,ignored:w.ignored,ignoredErrors:w.ignoredErrors,suggestion:w.suggestion,followUpId:w.followUpId} : {})};
       } else if (input.op==='pause' && w && w.scope===input.scope) w.paused=true;
       else if (w && w.suggestion && w.suggestion===input.id && (input.op==='ignore'||input.op==='ignoreError'||input.op==='create')) {
         const r=w.history.at(-1)!;
         if (input.op==='create') {
           const original=task(r.taskId), id=w.suggestion;
+          if (w.followUpId) throw new Error('此错误已有跟进任务，请刷新');
           if (!original || !board.apply) throw new Error('无法创建跟进任务');
           if (!task(id)) await board.apply(`inspection-${id}`,{kind:'create',id,input:{title:`复查 ${r.project}`.slice(0,100),
             description:`${r.device} · ${r.target} · ${r.error}`,prompt:`仅只读排查任务 ${r.taskId} 最近的重复失败，报告原因。`,permission:'read-only',workspaceId:original.workspaceId}},'inspection');
           if (!task(id)) throw new Error('创建结果待核对');
+          w.followUpId=id;
+        } else {
+          if (input.op==='ignore') w.ignored.push(r.actual);
+          else (w.ignoredErrors ??= []).push(signature(r));
+          delete w.suggestion;
+          delete w.followUpId;
         }
-        if (input.op==='ignore') w.ignored.push(r.actual);
-        else (w.ignoredErrors ??= []).push(signature(r));
-        delete w.suggestion;
       } else throw new Error('记录已更新或不满足条件，请刷新');
       await save(draft);
       return view();
