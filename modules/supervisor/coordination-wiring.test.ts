@@ -21,6 +21,7 @@ async function fixture(t, coordination) {
   const live = {running: false, active: false, cursor: 12, queue: null, pendingInput: []};
   const projections = {kind: 'sequenced', asOfSeq: 12, values: {modelSelection: {next: {provider: 'authorized', model: 'model'}}}};
   const ctx = {
+    inject(names, callback) {assert.deepEqual(names, ['taskBoard']); this.ready = callback(this); return () => {};},
     effect(factory) {cleanups.push(factory());},
     get: () => ({requestRejection: () => undefined}),
     taskBoard: {snapshot: () => ({tasks: [task]}), subscribe: () => () => {}, registerExtension(extension) {
@@ -41,6 +42,7 @@ async function fixture(t, coordination) {
   const service = await apply(ctx, {supervisor: {settingsFile, statePath: join(root, 'notifications.json'), deviceName: 'nas', pollMs: 600000,
     localListMs: 600000}, cron: {dir: join(root, 'cron'), pollMs: 600000},
     notifications: {enabled: false, routesFile: join(root, 'routes.json'), statePath: join(root, 'managed.json'), sessionRoot: root}});
+  await ctx.ready;
   const post = (path, body) => {
     const payload = Buffer.from(JSON.stringify(body));
     const req = {method: 'POST', headers: {'content-type': 'application/json'},
@@ -50,7 +52,7 @@ async function fixture(t, coordination) {
   };
   const stateRoute = () => {
     const res = {writeHead(status, headers) {this.status = status; this.headers = headers || {};}, end(body) {this.body = body;}};
-    return Promise.resolve(routes.get('/plugins/dsh-supervisor/state')({method: 'GET'}, res)).then(() => res);
+    return Promise.resolve(routes.get('/plugins/dsh-supervisor/state')({method: 'GET', headers: {}}, res)).then(() => res);
   };
   const tool = name => tools.get(name);
   const run = async (args, sessionId = OWNER) => tool('supervisor_coordination').execute(args, {agent: {session: {id: sessionId}}, callId: 'call-1'});

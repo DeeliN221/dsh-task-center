@@ -63,7 +63,7 @@ test('local sampling retains data on errors, bounds waits, and never overlaps ev
 
 test('local source time, staleness and errors invalidate ETags; attempt/tick times do not', () => {
   const state = {sessions: [{sessionId: 'one'}], localSessionsObservation: {source: 'native session/list', observedAt: '2026-11-12T01:00:00Z', stale: false, error: ''}};
-  const handler = createPanelHandler({getState: () => state, requestRejection: () => 0});
+  const handler = createPanelHandler({getState: () => state, requestRejection: () => undefined});
   const first = response(handler);
   assert.deepEqual(JSON.parse(first.body).localSessionsObservation, state.localSessionsObservation);
   state.localSessionsObservation.lastAttemptAt = 'attempt';
@@ -92,7 +92,7 @@ test('local source time, staleness and errors invalidate ETags; attempt/tick tim
 test('record detail carries semantic local observation metadata', () => {
   const state = {notifications: {records: [{id: 'n', title: 'Detail'}]},
     localSessionsObservation: {source: 'native session/list', observedAt: null, stale: true, error: ''}};
-  const handler = createPanelHandler({getState: () => state, requestRejection: () => 0});
+  const handler = createPanelHandler({getState: () => state, requestRejection: () => undefined});
   const url = '/panel?section=notifications&id=n';
   const first = response(handler, {}, url);
   assert.deepEqual(JSON.parse(first.body).localSessionsObservation, state.localSessionsObservation);
@@ -118,7 +118,7 @@ test('actual apply: delivery and 3s ticks never wait for 15s local list; status 
     const routes = new Map(), tools = new Map();
     const execution = {id: 'execution', sessionId: 'worker', initiatedBy: 'owner', startedAt: Date.now()};
     const task = {id: 'task', title: 'Deliver while list hangs', status: 'running', executions: [execution]};
-    const ctx = {workspaceRegistry:{archivedSessionIds:[]}, sessions:{get:id=>id==='owner'?{id,header:{id,origin:'user'},snapshotEvents:()=>[]}:undefined}, effect(factory) {cleanup = factory();}, get: () => ({requestRejection: () => 0}),
+    const ctx = {workspaceRegistry:{archivedSessionIds:[]}, sessions:{get:id=>id==='owner'?{id,header:{id,origin:'user'},snapshotEvents:()=>[]}:undefined}, effect(factory) {cleanup = factory();}, get: () => ({requestRejection: () => undefined}),
       taskBoard: {snapshot: () => ({tasks: [task]}), subscribe(fn) {boardChanged = fn; return () => {};}, registerExtension(ext) {
         ext.start({tasks: {get: () => task}, publish() {}, registerTool(tool) {tools.set(tool.name, tool); return () => {};}});
         return () => ext.stop();

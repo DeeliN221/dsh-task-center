@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, writeFile, rm} from 'node:fs/promises';
+import {mkdtemp, writeFile, rm, copyFile, readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {apply, resolveConfig} from '../../lib/index.mjs';
+import {apply as applySupervisor} from './index.mjs';
 import {Readable} from 'node:stream';
 
 function call(handler, url, {method = 'GET', headers = {}} = {}) {
@@ -12,7 +13,7 @@ function call(handler, url, {method = 'GET', headers = {}} = {}) {
   return Promise.resolve(handler({method, url, headers}, res)).then(() => res);
 }
 
-test('actual index apply preserves legacy state and registers bounded authenticated cached panel', async () => {
+test('index keeps the panel private and supervisor bounds and authenticates cached reads', async () => {
   const root = await mkdtemp(join(tmpdir(), 'supervisor-panel-'));
   const cleanups = [];
   try {
@@ -33,6 +34,7 @@ test('actual index apply preserves legacy state and registers bounded authentica
     const tasks = Array.from({length: 120}, (_, i) => ({id: `task-${i}`, title: 'Task', status: 'todo', executions: []}));
     const sessions = Array.from({length: 120}, (_, i) => ({sessionId: `local-${i}`, title: 'Local', running: false, cwd: '/private/cwd', projections: {secret: 'local-secret'}}));
     const ctx = {
+      inject(names, callback) {assert.deepEqual(names, ['taskBoard']); this.ready = callback(this); return () => {};},
       effect(factory) {cleanups.push(factory());}, get: () => ({requestRejection: () => denied || undefined}),
       taskBoard: {snapshot: () => ({tasks}), subscribe: () => () => {}, registerExtension(extension) {
         extension.start({tasks: {get: id => tasks.find(t => t.id === id), rework() {throw new Error('running followup must queue');}}, publish() {}, registerTool(tool) {tools.set(tool.name, tool); return () => {};}});
@@ -45,15 +47,27 @@ test('actual index apply preserves legacy state and registers bounded authentica
     const routesFile = join(root, 'routes.json');
     await writeFile(routesFile, JSON.stringify({routes: {}}));
     assert.equal(await apply(ctx, {supervisor: {settingsFile: settings, statePath: join(root, 'notifications.json'), deviceName: 'nas', pollMs: 600000}, cron: {dir: join(root, 'cron'), pollMs: 600000}, notifications: {enabled: false, routesFile, statePath: join(root, 'managed.json'), sessionRoot: root}}), undefined);
+    await ctx.ready;
     const stateRoute = routes.get('/plugins/dsh-supervisor/state');
-    const panelRoute = routes.get('/plugins/dsh-task-center/panel');
+    assert.equal(routes.has('/plugins/dsh-task-center/panel'), false);
+    // The panel handler remains internal. Mount a separate supervisor with its own state.
+    const panelRoot = await mkdtemp(join(root, 'internal-'));
+    const panelSettings = join(panelRoot, 'settings.json');
+    await copyFile(join(root, 'followups.json'), join(panelRoot, 'followups.json'));
+    await copyFile(join(root, 'notifications.json'), join(panelRoot, 'notifications.json'));
+    await writeFile(panelSettings, JSON.stringify({...JSON.parse(await readFile(settings, 'utf8')), followUpStatePath: join(panelRoot, 'followups.json')}));
+    let panelLists = 0;
+    const service = await applySupervisor({...ctx, get: name => ctx.get(name), webServer: {register: () => () => {}},
+      typertGateway: {async invoke({method}) {assert.equal(method, 'list'); panelLists++; return {items: sessions};}}},
+      {settingsFile: panelSettings, statePath: join(panelRoot, 'notifications.json'), deviceName: 'nas', pollMs: 600000});
+    const panelRoute = service.panelHandler;
     assert.equal(typeof panelRoute, 'function');
     assert.equal(routes.has('/api/supervisor/status'), false);
     // Await only the isolated child protocol fixture, bounded to two seconds.
     let legacy;
     for (let i = 0; i < 200; i++) {
       legacy = JSON.parse((await call(stateRoute, '/plugins/dsh-supervisor/state')).body);
-      if (legacy.devices[0]?.online) break;
+      if (legacy.devices[0]?.sessions?.length && service.status().devices[0]?.sessions?.length) break;
       await delay(10);
     }
     assert.equal(legacy.devices[0]?.online, true);
@@ -97,9 +111,13 @@ test('actual index apply preserves legacy state and registers bounded authentica
     assert.equal((await call(stateRoute, '/state')).status, 401);
     denied = 403;
     assert.equal((await call(panelRoute, '/panel')).status, 403);
-    ctx.get = () => undefined;
+    ctx.get = () => ({requestRejection: () => 401});
     assert.equal((await call(panelRoute, '/panel')).status, 401);
     assert.equal((await call(stateRoute, '/state')).status, 401);
+    ctx.get = () => undefined;
+    assert.equal((await call(panelRoute, '/panel')).status, 403);
+    assert.equal((await call(stateRoute, '/state')).status, 403);
+    assert.equal(panelLists, 1);
     assert.equal(listCalls, 1, 'panel reads must not trigger native list collection');
     assert.ok(tools.has('supervisor_status'));
     denied = 0; ctx.get = () => ({requestRejection: () => denied || undefined});

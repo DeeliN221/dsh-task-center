@@ -40,7 +40,7 @@ async function fixture(t, options={}) {
     sessionQuery:{listSessions:async()=>[...sessions.values()].map(session=>({header:session.header}))},
     sessionProjections:{snapshot:()=>({values:{}})},typertGateway:{}};
   const list=new ApiSessionList(ctx,20);
-  list.listMetadata={stateOf:()=>({blank:false,lastPromptAt:1})};
+  ctx.sessionQuery.getListMetadata=()=>({blank:false,lastPromptAt:1});
   // SDK list projection uses this method for registered plugin projections.
   list.projectionsFor=()=>({values:{}});
   const workspace=new WorkspaceCommands(ctx);
