@@ -663,12 +663,14 @@ export class HostTaskLedger {
   }
 
   /**
-   * The earliest armed `nextRunAt` strictly after the supplied Host time, or
-   * undefined when no schedule is armed in the future. This is the instant the
-   * Host arms its native timer at, so the board wakes exactly when work is due
-   * instead of polling a fixed heartbeat.
-   * @param now - current Host time in ms epoch.
-   * @returns the nearest future trigger, or undefined when none is armed.
+   * The nearest armed `nextRunAt`, including one that just came due. A native
+   * timer can fire a millisecond early; returning the still-armed target lets
+   * the caller re-arm for the remaining time instead of dropping the only
+   * schedule. A target already in the past is returned as well, so the caller
+   * arms zero delay and takes the recovery path instead of leaving the board
+   * with no timer at all.
+   * @param now - current Host time in ms epoch (kept for callers and clarity).
+   * @returns the nearest armed trigger, or undefined when none is armed.
    */
   nextArmedRunAt(now: number): number | undefined {
     let nearest: number | undefined
@@ -676,7 +678,6 @@ export class HostTaskLedger {
       if (task.archivedAt !== undefined) continue
       const schedule = task.schedule
       if (schedule === undefined || !schedule.enabled || schedule.nextRunAt === undefined) continue
-      if (schedule.nextRunAt <= now) continue
       if (nearest === undefined || schedule.nextRunAt < nearest) nearest = schedule.nextRunAt
     }
     return nearest
