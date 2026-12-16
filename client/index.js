@@ -221,53 +221,106 @@ if (typeof window !== 'undefined') {
 			/** Browser-half entry: read the one-shot target, open it, clear the URL, get out of the way. */
 			const {createElement:h, useState, useRef, useEffect} = require('react')
 			const labels = {inbox:'收件箱', delivery:'交付清单', watch:'巡检建议', decide:'待我决定', waiting:'等外部结果', review:'待复查', all:'全部'}
-			const line = '1px solid var(--dsw-alias-border-l2, GrayText)'
-			const accent = 'var(--dsw-alias-state-business-primary, LinkText)'
-			const field = {border:line, borderRadius:6, padding:'6px 9px', font:'inherit', color:'inherit', background:'transparent', maxWidth:'100%', boxSizing:'border-box'}
 			const group = {display:'flex', gap:8, alignItems:'center', flexWrap:'wrap'}
-			const section = {display:'grid', gridTemplateColumns:'minmax(0,1fr)', gap:12, padding:'16px 0', borderTop:line}
 			const muted = {color:'var(--dsw-alias-label-secondary, GrayText)'}
-			function button(label,onClick,selected=false,disabled=false) {
-				return h('button',{type:'button',key:label,onClick,disabled,style:{...field, cursor:disabled?'default':'pointer', opacity:disabled?0.55:1,
-					...(selected && {color:accent,borderColor:accent,background:`color-mix(in srgb, ${accent} 9%, transparent)`})}},label)
+			const reviewStyles = `
+				.dsh-reviews { --line:1px solid var(--dsw-alias-border-l2); --accent:var(--dsw-alias-state-business-primary); --soft:var(--dsw-alias-button-ghost-active-fill); --target:34px;
+					height:100%; overflow:auto; padding:8px 16px 16px; box-sizing:border-box; overflow-wrap:anywhere; font:var(--dsw-font-xs-13); color:var(--dsw-alias-label-primary); font-variant-numeric:tabular-nums }
+				.dsh-reviews :is(button,textarea,select,input,summary) { box-sizing:border-box; color:inherit; font:inherit; max-width:100%; min-height:var(--target) }
+				.dsh-reviews :is(button,summary) { cursor:pointer; color:var(--dsw-alias-label-secondary) }
+				.dsh-reviews button { border:0; background:transparent; border-radius:var(--dsw-radius-sm); padding:5px 10px; overflow-wrap:anywhere }
+				.dsh-reviews button:disabled { opacity:.55; cursor:default }
+				.dsh-reviews button.primary { background:var(--dsw-alias-button-primary-fill); color:var(--dsw-alias-label-primary-foreground); padding-inline:14px; font-weight:600 }
+				.dsh-reviews :focus-visible { outline:var(--dsw-focus-ring-width,2px) solid var(--accent); outline-offset:2px }
+				.dsh-reviews nav { display:flex; gap:clamp(8px,4%,24px); align-items:center; border-bottom:var(--line); margin-bottom:12px }
+				.dsh-reviews nav button { font:var(--dsw-font-s-14); padding:9px 0; border-bottom:2px solid transparent; border-radius:0 }
+				.dsh-reviews nav [aria-current] { color:inherit; border-color:currentColor; font-weight:600 }
+				.dsh-reviews nav .refresh { margin-inline-start:auto; width:var(--target); padding:0; border:0; border-radius:var(--dsw-radius-sm); display:grid; place-items:center; flex:none }
+				.dsh-reviews .filters { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:4px }
+				.dsh-reviews .filters button { padding-inline:8px }
+				.dsh-reviews [aria-pressed=true] { background:var(--soft); color:inherit; font-weight:600 }
+				.dsh-reviews article { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding-block:12px }
+				.dsh-reviews article + article, .dsh-reviews section { border-top:var(--line); padding-top:14px }
+				.dsh-reviews strong { display:block; font:var(--dsw-font-base-16); font-weight:600; margin-bottom:3px }
+				.dsh-reviews :is(textarea,select,input[type=time]) { min-width:0; padding:7px 10px; background:var(--dsw-alias-bg-base); border:1px solid var(--dsw-alias-border-l3); border-radius:var(--dsw-radius-sm) }
+				.dsh-reviews textarea { resize:vertical; width:100%; font:var(--dsw-font-s-14) }
+				.dsh-reviews textarea::placeholder { color:var(--dsw-alias-label-secondary) }
+				.dsh-reviews .choice { display:flex; gap:10px; align-items:flex-start; padding:9px 10px; font:var(--dsw-font-s-14); cursor:pointer; border-radius:var(--dsw-radius-sm); border:1px solid transparent }
+				.dsh-reviews .choice:has(:checked) { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 7%,transparent) }
+				.dsh-reviews input[type=radio] { flex:none; min-height:0; width:16px; height:16px; margin:3px 0; accent-color:var(--accent) }
+				.dsh-reviews .failure { color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 77%,var(--dsw-alias-label-primary)); font-weight:600 }
+				.dsh-reviews .success { color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 53%,var(--dsw-alias-label-primary)) }
+				.dsh-reviews .history { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(var(--target),100%),1fr)); gap:4px }
+				.dsh-reviews .history button { display:grid; place-items:center; background:color-mix(in srgb,currentColor 9%,transparent) }
+				.dsh-reviews summary { align-content:center }
+				.dsh-reviews [role=status]:not(:empty) { margin-bottom:8px }
+				@media (hover:hover) {
+					.dsh-reviews :is(button:not(:disabled),.choice):hover { background-color:var(--soft) }
+					.dsh-reviews button.primary:enabled:hover { background-color:var(--dsw-alias-button-primary-hover) }
+					.dsh-reviews nav button:not(.refresh):hover, .dsh-reviews summary:hover { color:var(--dsw-alias-label-primary); background:transparent }
+				}
+				@media (pointer:coarse) {
+					.dsh-reviews { --target:44px }
+					.dsh-reviews .choice { box-sizing:border-box; min-height:var(--target) }
+					.dsh-reviews :is(textarea,select,input[type=time]) { font:var(--dsw-font-base-16) }
+				}`
+			function button(label,onClick,primary=false,disabled=false) {
+				return h('button',{type:'button',onClick,disabled,className:primary?'primary':undefined},label)
 			}
-			function Question({item,run,open}) {
+			function Question({item,run,open,showKind}) {
 				const [choice,choose]=useState(''), [note,write]=useState('')
 				const answer=item.kind==='decide' && !item.stale
-				return h('article',{style:section},h('strong',null,item.text),
-					h('span',{style:muted},`${labels[item.kind]} · ${item.title} / ${item.taskId} · ${new Date(item.at).toLocaleString()}`),
-					answer && item.options.map((option,index)=>h('label',{key:index,style:{...group,...field,color:choice===option?accent:'inherit'}},
-						h('input',{type:'radio',name:item.id,checked:choice===option,onChange:()=>choose(option)}),option)),
-					answer && h('textarea',{style:{...field,width:'100%',resize:'vertical'},placeholder:'补充说明，仅回复本任务','aria-label':'答复内容',rows:3,value:note,maxLength:1200,onChange:e=>write(e.target.value)}),
-					h('div',{style:group},answer ? button('答复并继续',()=>run({op:'answer',id:item.id,choice,note}),true,item.options.length?!choice:!note.trim()) : button('完成处理',()=>run({op:'dismiss',id:item.id})),
-						button('查看原对话',()=>open(item.session)), !item.read && button('标为已读',()=>run({op:'read',id:item.id}))),
-					h('span',{style:muted},item.stale?'原执行已变化，请核对原对话':item.read&&answer?'已读 · 仍在等待你的答复':item.read?'已读':''))
+				return h('article',null,
+					h('header',null,h('strong',null,item.text),h('span',{style:muted},showKind && `${labels[item.kind]} · `,`${item.title} / ${item.taskId} · ${new Date(item.at).toLocaleString()}`,item.read && ' · 已读')),
+					item.stale && h('span',{className:'failure'},'原执行已变化，请核对原对话'),
+					answer && !!item.options.length && h('div',null,item.options.map((option,index)=>h('label',{key:index,className:'choice'},
+						h('input',{type:'radio',name:item.id,checked:choice===option,onChange:()=>choose(option)}),option))),
+					answer && h('textarea',{placeholder:item.options.length?'补充说明（选填，仅回复本任务）':'输入答复，仅回复本任务','aria-label':'答复内容',rows:3,value:note,maxLength:1200,onChange:e=>write(e.target.value)}),
+					h('div',{style:group},answer ? button('答复并继续',()=>run({op:'answer',id:item.id,choice,note}),true,item.options.length?!choice:!note.trim()) : button('完成处理',()=>run({op:'dismiss',id:item.id}),!item.stale),
+						button('查看原对话',()=>open(item.session),item.stale), !item.read && button('标为已读',()=>run({op:'read',id:item.id}))))
+			}
+			function versions(row) {
+				return row.actual===row.target ? `版本 ${row.actual}` : `实际 ${row.actual||'未知'} · 目标 ${row.target}`
 			}
 			function Delivery({data,run,open}) {
-				const n=data.rows.filter(r=>r.ok).length
-				return h('article',{style:section}, h('strong',null,`${data.title} · ${n} / ${data.rows.length} 通过`),
-					data.rows.map(r=>h('section',{key:r.id,style:{...section,padding:'10px 0'}},
-						h('div',{style:{...group,justifyContent:'space-between'}},h('b',null,r.project),h('span',null,`目标设备 ${r.device}`)),
-						h('div',null,`检查${r.passed?'通过':'失败'} · 使用 ${r.actual||'未知'} · 目标 ${r.target} · ${r.ok?'已生效':'未通过'}`),
-						r.error && h('span',{style:{color:'var(--dsw-alias-state-error-primary, MarkText)'}},r.error),
-						h('details',null,h('summary',{style:{cursor:'pointer'}},'查看记录'),h('p',null,new Date(r.at).toLocaleString(),' · ',r.evidence),button('查看原对话',()=>open(r.session))),
-						!r.ok && (data.requested.includes(r.id)?'已请求复查':button(`只复查 ${r.project}`,()=>run({op:'recheck',taskId:data.taskId,id:r.id}))))),
-					data.accepted?'已整体验收':button(n===data.rows.length?'整体验收':'整体验收不可用',()=>run({op:'accept',taskId:data.taskId,revision:data.rows.map(r=>r.id).join(',')}),false,n!==data.rows.length))
+				const n=data.rows.filter(r=>r.ok).length, ready=n===data.rows.length
+				return h('article',null,
+					h('header',{style:{...group,justifyContent:'space-between'}},h('strong',null,data.title),h('b',null,`${n} / ${data.rows.length} 通过`)),
+					[...data.rows].sort((a,b)=>a.ok-b.ok).map(r=>h('section',{key:r.id},
+						h('div',{style:group},h('b',null,r.project),h('span',{style:muted},r.device),
+							h('b',{style:{marginInlineStart:'auto'},className:r.ok?'success':'failure'},r.ok?'已生效':r.passed?'检查通过，验收未通过':'检查失败')),
+						h('div',{style:{...muted,marginBlock:4}},versions(r)),
+						r.error && h('div',{className:'failure'},r.error),
+						h('details',null,h('summary',null,'查看记录'),h('p',null,new Date(r.at).toLocaleString(),' · ',r.evidence),button('查看原对话',()=>open(r.session))),
+						!r.ok && (data.requested.includes(r.id)?'已请求复查':button(`只复查 ${r.project}`,()=>run({op:'recheck',taskId:data.taskId,id:r.id}),true)))),
+					data.accepted?'已整体验收':ready?button('整体验收',()=>run({op:'accept',taskId:data.taskId,revision:data.rows.map(r=>r.id).join(',')}),true):h('span',{style:muted},'全部通过后可整体验收'))
 			}
 			function Inspection({data,run}) {
-				const w=data.watch, rows=data.deliveries.flatMap(d=>d.rows)
-				const scope=r=>JSON.stringify([r.device,r.project])
-				const [id,setId]=useState(rows.find(r=>scope(r)===w?.scope)?.id||rows[0]?.id), [time,setTime]=useState(w?.time||'09:00')
-				const row=rows.find(r=>r.id===id), latest=w?.history.at(-1)
-				return h('section',{style:section},h('strong',null,'只读 · 自动派发关闭'),
-					w && h('div',null,JSON.parse(w.scope).join(' / '),w.paused?' · 已暂停':` · 下次 ${new Date(w.due).toLocaleString()}`),
-					latest && h('div',{style:{display:'flex',gap:3}},w.history.map(r=>h('span',{key:r.id,title:new Date(r.at).toLocaleString()+' '+r.evidence,style:{flex:1,textAlign:'center',padding:'6px 0',borderRadius:4,background:'var(--dsw-alias-bg-layer-2, ButtonFace)',color:r.ok?'var(--dsw-alias-state-success-primary, CanvasText)':'var(--dsw-alias-state-error-primary, CanvasText)'}},r.ok?'✓':'×'))),
-					h('span',{style:muted},`最近 ${w?.history.length||0} 次检查 · ${w?.suggestion?1:0} 条建议`),
-					w?.suggestion && h('div',{style:section},h('b',null,`${latest.project} · ${latest.actual||'版本未知'} → ${latest.target} 连续失败`),latest.error,h('div',{style:group},w.followUpId ? h('span',{style:muted},'已创建跟进任务，检查仍未通过') : button('创建跟进任务',()=>run({op:'create',id:w.suggestion}),true),button('仅忽略此错误',()=>run({op:'ignoreError',id:w.suggestion})),button('忽略此版本',()=>run({op:'ignore',id:w.suggestion})))),
-					h('label',{style:group},'检查范围',h('select',{style:field,value:id,onChange:e=>setId(e.target.value)},rows.map(r=>h('option',{key:r.id,value:r.id},`${r.device} / ${r.project}`)))),
-					h('label',{style:group},`每日检查 (${data.zone})`,h('input',{type:'time',style:field,value:time,onChange:e=>setTime(e.target.value)})),
-					h('div',{style:group},button(w?.paused?'恢复巡检':w?'保存设置':'启用巡检',()=>run({op:'enable',id,taskId:row.taskId,time}),true,!row||!time),w&&!w.paused&&button('暂停巡检',()=>run({op:'pause',scope:w.scope}))),
-					h('span',{style:muted},rows.length?'按时检查所选设备和项目的新报告。切换范围会清空检查历史。':'请先在看板执行中用 supervisor_review 登记项目检查。'))
+				const {Tooltip,IconCheckOutlineMedium,IconCloseOutlineMedium}=require('@deepseek-ai/dsh-client-ui-primitives')
+				const w=data.watch, scopes=new Map(data.deliveries.flatMap(d=>d.rows.map(r=>[JSON.stringify([r.device,r.project]),r])))
+				const [scope,setScope]=useState(w?.scope??scopes.keys().next().value??''), [time,setTime]=useState(w?.time||'09:00')
+				const row=scopes.get(scope), latest=w?.history.at(-1)
+				return h('article',null,
+					h('header',null,w && h('strong',null,JSON.parse(w.scope).join(' / ')),
+						h('span',{style:muted},'只读 · 自动派发关闭',w && (w.paused?' · 已暂停':` · 下次 ${new Date(w.due).toLocaleString()}`))),
+					w?.suggestion && h('section',null,
+						h('div',{style:group},h('b',{className:'failure'},'连续失败'),versions(latest)),
+						h('p',null,latest.error),
+						h('div',{style:group},w.followUpId ? h('span',{style:muted},'已创建跟进任务，检查仍未通过') : button('创建跟进任务',()=>run({op:'create',id:w.suggestion}),true),
+							button('仅忽略此错误',()=>run({op:'ignoreError',id:w.suggestion})),button(`忽略版本 ${latest.actual}`,()=>run({op:'ignore',id:w.suggestion})))),
+					w && h('section',null,h('div',{style:{...muted,marginBottom:6}},`最近 ${w.history.length} 次检查`,!w.suggestion && ' · 暂无建议'),
+						latest && h('div',{className:'history'},w.history.map(r=>{
+							const label=`${new Date(r.at).toLocaleString()} · ${r.ok?'通过':'失败'} · ${r.evidence}`
+							return h(Tooltip,{key:r.id,label,portal:true,openOnClick:true,side:'top'},
+								h('button',{type:'button','aria-label':label,className:r.ok?'success':'failure'},h(r.ok?IconCheckOutlineMedium:IconCloseOutlineMedium,{size:16})))
+						}))),
+					h('details',{open:!w||w.paused},h('summary',null,'巡检设置'),h('article',null,
+						h('label',{style:group},'检查范围',h('select',{value:row?scope:'',disabled:!scopes.size,onChange:e=>setScope(e.target.value)},
+							!row && h('option',{value:'',disabled:true},'请选择检查范围'),
+							Array.from(scopes,([key,r])=>h('option',{key,value:key},`${r.device} / ${r.project}`)))),
+						h('label',{style:group},`每日检查 (${data.zone})`,h('input',{type:'time',value:time,onChange:e=>setTime(e.target.value)})),
+						!scopes.size ? h('span',{style:muted},'请先在看板执行中用 supervisor_review 登记项目检查。') : w && h('span',{className:row&&scope!==w.scope?'failure':undefined},'切换范围会清空检查历史和忽略记录。'),
+						h('div',{style:group},button(w?.paused?'恢复巡检':w?'保存设置':'启用巡检',()=>run({op:'enable',id:row.id,taskId:row.taskId,time}),true,!row||!time),w&&!w.paused&&button('暂停巡检',()=>run({op:'pause',scope:w.scope}))))))
 			}
 			function Reviews({open}) {
 				const [page,show]=useState('inbox'), [filter,select]=useState('all'), [data,update]=useState(), [message,notice]=useState(''), [busy,wait]=useState(false)
@@ -287,13 +340,16 @@ if (typeof window !== 'undefined') {
 				}
 				useEffect(()=>{void run({op:'list'});return ()=>{current.current?.abort();current.current=null}},[])
 				const items=data?.items.filter(i=>filter==='all'||i.kind===filter)||[]
-				return h('div',{style:{height:'100%',overflow:'auto',padding:16,boxSizing:'border-box',overflowWrap:'anywhere',font:'var(--dsw-font-xs-13, inherit)',color:'var(--dsw-alias-label-primary, CanvasText)'}},
-					h('div',{style:group},...['inbox','delivery','watch'].map(k=>button(labels[k],()=>show(k),page===k)),button('刷新',()=>run({op:'list'}),false,busy)),
-					h('div',{role:'status',style:{paddingBlock:6}},busy?'正在读取…':message),
-					data && page==='inbox' && h('div',null,h('div',{style:{...group,paddingBottom:12}},...['decide','waiting','review','all'].map(k=>button(`${labels[k]} ${data.items.filter(i=>k==='all'||i.kind===k).length}`,()=>select(k),filter===k))),
-						items.length?items.map(item=>h(Question,{key:item.id,item,run,open})):'暂无待处理事项'),
+				const {Tooltip,IconRefreshOutlineRegular}=require('@deepseek-ai/dsh-client-ui-primitives')
+				return h('div',{className:'dsh-reviews'},h('style',null,reviewStyles),
+					h('nav',{'aria-label':'任务审阅'},['inbox','delivery','watch'].map(k=>h('button',{key:k,type:'button',onClick:()=>show(k),'aria-current':page===k?'page':undefined},labels[k])),
+						h(Tooltip,{label:'刷新',side:'bottom',align:'end',portal:true},h('button',{type:'button',className:'refresh','aria-label':'刷新',disabled:busy,onClick:()=>run({op:'list'})},h(IconRefreshOutlineRegular,{size:16})))),
+					h('div',{role:'status'},busy?'正在读取…':message),
+					data && page==='inbox' && h('div',null,h('div',{className:'filters',role:'group','aria-label':'筛选事项'},['decide','waiting','review','all'].map(k=>
+						h('button',{key:k,type:'button','aria-pressed':filter===k,onClick:()=>select(k)},`${labels[k]} ${data.items.filter(i=>k==='all'||i.kind===k).length}`))),
+						items.length?items.map(item=>h(Question,{key:item.id,item,run,open,showKind:filter==='all'})):'暂无待处理事项'),
 					data && page==='delivery' && (data.deliveries.length?data.deliveries.map(d=>h(Delivery,{key:d.taskId,data:d,run,open})):'暂无交付记录'),
-					data && page==='watch' && h(Inspection,{key:data.deliveries.flatMap(d=>d.rows.map(r=>r.id)).join(','),data,run}))
+					data && page==='watch' && h(Inspection,{key:data.watch?.scope,data,run}))
 			}
 			function apply(ctx) {
 				ctx.inject?.(['slots','sidebarRightTabs'], scope=>{
