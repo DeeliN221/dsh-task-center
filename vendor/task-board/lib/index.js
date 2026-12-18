@@ -5327,7 +5327,7 @@ var HostTaskLedger = class {
 		let now = this.now(), changed = !1, interrupted = [];
 		this.document.tasks = this.document.tasks.map((task) => {
 			let execution = task.executions.at(-1);
-			return execution === void 0 || execution.endedAt !== void 0 || execution.sessionId !== void 0 ? task : (changed = !0, interrupted.push({
+			return execution === void 0 || execution.endedAt !== void 0 || execution.sessionId !== void 0 || execution.device !== void 0 ? task : (changed = !0, interrupted.push({
 				taskId: task.id,
 				runGroupId: execution.runGroupId
 			}), settleExecution(task, execution.id, "cancelled", now, "host restarted before the execution session was recorded"));
@@ -7696,20 +7696,7 @@ var TaskBoardHostService = class {
 	start() {
 		this.disposed || this.pollTimer !== void 0 || (this.syncPowerReasons(), this.pollTimer = this.timers.interval(() => {
 			this.schedulePoll();
-		}, sessionPollMs(this.sessionPollSeconds)), this.schedulePoll(), this.cleanupPendingAcceptanceDetail(), this.settleInterruptedRemoteExecutions(), this.recoverSchedule());
-	}
-	/**
-	* Close every device execution a previous process left open.
-	*
-	* The local interrupted-start recovery only settles executions that never
-	* reached a session; a device execution HAS a session id, but that session is
-	* on another machine and its settlement ran in the dead process, so nothing
-	* will ever close it here. Failing it is honest: the work may have finished
-	* on the device, so the reason tells the reader to re-run rather than claim
-	* success or leave the card running forever.
-	*/
-	settleInterruptedRemoteExecutions() {
-		for (let task of this.ledger.allTasks()) for (let execution of task.executions) execution.device !== void 0 && execution.endedAt === void 0 && this.settleAndNotify(task.id, execution.id, "failed", "Host 重启前远端执行未结算；请重跑该卡以重新派发到" + execution.device);
+		}, sessionPollMs(this.sessionPollSeconds)), this.schedulePoll(), this.cleanupPendingAcceptanceDetail(), this.recoverSchedule());
 	}
 	/**
 	* Apply the live configuration. The roster cadence is re-read on every
@@ -8014,6 +8001,28 @@ var TaskBoardHostService = class {
 			let launchedSession = error instanceof SessionLaunchError ? error.sessionId : void 0;
 			launchedSession !== void 0 && this.ledger.attachSession(opened.task.id, opened.execution.id, launchedSession), schedule !== void 0 && attached === void 0 && launchedSession === void 0 && this.refundUnstartedSchedule(opened.task.id), this.settleAndNotify(opened.task.id, opened.execution.id, "failed", error instanceof Error ? error.message : String(error));
 		}
+	}
+	/**
+	* Re-attach read-only observers to executions that were still open when the
+	* Host started. A missing runner, missing device identity and failed status
+	* reads all leave the execution open; recovery never dispatches or cancels.
+	*/
+	async recoverRemoteExecutions() {
+		let runner = remoteRuns.current;
+		if (runner === void 0 || typeof runner.resume != "function") return;
+		let pending = this.ledger.allTasks().flatMap((task) => task.executions.filter((execution) => execution.device !== void 0 && execution.endedAt === void 0).map((execution) => ({
+			task,
+			execution
+		})));
+		await Promise.all(pending.map(async ({ task, execution }) => {
+			try {
+				await runner.resume?.(task, {
+					executionId: execution.id,
+					onSession: (sessionId) => this.ledger.attachSession(task.id, execution.id, sessionId),
+					settle: (outcome, summary, error) => this.settleAndNotify(task.id, execution.id, outcome, error, summary === void 0 ? void 0 : { text: summary })
+				}, execution.sessionId);
+			} catch {}
+		}));
 	}
 	/**
 	* Dispatch one execution to the device its card pins.
@@ -11355,7 +11364,8 @@ function applyImpl(ctx, config, resolveScheduledPrompt) {
 		snapshot: () => host.snapshot(),
 		apply: (requestId, action, initiator) => host.apply(requestId, action, initiator),
 		subscribe: (listener) => host.subscribe(listener),
-		verificationOptions: () => host.verificationOptions()
+		verificationOptions: () => host.verificationOptions(),
+		recoverRemoteExecutions: () => host.recoverRemoteExecutions()
 	});
 	let disposeTools, setToolsEnabled = (active) => {
 		if (!active) {

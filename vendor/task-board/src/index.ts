@@ -761,6 +761,7 @@ function applyImpl(ctx: Context, config?: Config, resolveScheduledPrompt?: Sched
       apply: (requestId: string, action: TaskBoardAction, initiator?: string) => host.apply(requestId, action, initiator),
       subscribe: (listener: () => void) => host.subscribe(listener),
       verificationOptions: () => host.verificationOptions(),
+      recoverRemoteExecutions: () => host.recoverRemoteExecutions(),
     })
   }
 

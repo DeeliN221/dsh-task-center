@@ -313,22 +313,50 @@ test('remote create resolves existing directories, blocks symlink escapes, and r
   assert.equal(mutationCount, 1);
 });
 
-test('a dispatch that never started is abandoned instead of refreshed forever', async t => {
+test('a dispatch that never started stays open and reconciles its original history', async t => {
   const statePath = await tempState(t);
-  const old = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  let now = Date.now();
+  const old = now - 30 * 24 * 60 * 60 * 1000;
   const task = { id: 'remote:mac:stale-1', title: 'stale', prompt: 'stale', status: 'queued', deviceId: 'mac', sessionId: 'session-1',
     supervisorSessionId: 'supervisor-1', requestId: 'stale-1', createdAt: old, updatedAt: old, baselineSeq: 3, delivery: 'accepted',
     executions: [{ id: 'stale-1', requestId: 'stale-1', sessionId: 'session-1', startedAt: old }] };
   await writeFile(statePath, JSON.stringify({ version: 1, tasks: [task], creations: [] }));
-  const runner = fakeRunner(() => { throw new Error('an abandoned task must not open a connection'); });
-  const bridge = createRemoteBridge({ remoteMachines: [machine], remoteStatePath: statePath }, { execute: runner.execute });
-  const rows = await bridge.tasks();
+  let reachable = false;
+  let completed = false;
+  const runner = fakeRunner((request: { action: string; sessionId?: string }) => {
+    assert.equal(request.action, 'history');
+    assert.equal(request.sessionId, 'session-1');
+    if (!reachable) throw new Error('device temporarily unreachable');
+    return { hasMore: false, records: completed ? [user(4, 'stale-1'), end(5)] : [] };
+  });
+  const bridge = createRemoteBridge({ remoteMachines: [machine], remoteStatePath: statePath }, { execute: runner.execute, now: () => now });
+  let rows = await bridge.tasks();
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].status, 'cancelled');
-  assert.equal(rows[0].executions[0].result, 'cancelled');
-  assert.match(rows[0].executions[0].reason, /abandoned/);
+  assert.equal(rows[0].status, 'queued');
+  assert.equal(rows[0].observationError?.code, 'unavailable');
+  assert.equal(rows[0].executions[0].result, undefined);
+  assert.equal(rows[0].executions[0].endedAt, undefined);
+  assert.equal(runner.calls.length, 1, 'the original history is reconciled once');
+  assert.ok(runner.calls.every(call => call.action !== 'cancel'), 'stale work is never cancelled');
+  const savedAfterFailure = JSON.parse(await readFile(statePath, 'utf8'));
+  assert.equal(savedAfterFailure.tasks[0].executions[0].endedAt, undefined);
+  assert.notEqual(savedAfterFailure.tasks[0].status, 'cancelled');
+
+  rows = await bridge.tasks();
+  assert.equal(runner.calls.length, 1, 'stale reconciliation is throttled for five minutes');
+  assert.equal(rows[0].status, 'queued');
+  assert.equal(rows[0].executions[0].endedAt, undefined);
+
+  reachable = true;
+  completed = true;
+  now += 5 * 60 * 1000;
+  rows = await bridge.tasks();
+  assert.equal(runner.calls.length, 2);
+  assert.equal(rows[0].status, 'done');
+  assert.equal(rows[0].executions[0].result, 'succeeded');
   assert.ok(rows[0].executions[0].endedAt);
-  assert.equal(runner.calls.length, 0, 'no SSH round trip for a task that can never settle');
+  assert.equal(rows[0].observationError, undefined);
   const saved = JSON.parse(await readFile(statePath, 'utf8'));
-  assert.equal(saved.tasks[0].status, 'cancelled', 'the abandonment is persisted');
+  assert.equal(saved.tasks[0].status, 'done', 'a late completion is persisted from the original history');
+  assert.ok(runner.calls.every(call => call.action !== 'cancel'));
 });

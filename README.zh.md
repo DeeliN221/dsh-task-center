@@ -10,6 +10,10 @@ Core 0.2.3 兼容：cron 与任务中心 HTTP 防护复用 Connection 的来源�
 
 [English](README.md)
 
+## 独立智能体派发（A2A 1.0）
+
+本包额外提供 `dsh-task-center/dispatch` 宿主入口，可独立于任务中心 bundle 加载。`dispatch_agent` 可查询设备与模型路线、提交任务、按 ID 查询进度并请求取消。提交时即保存派发回执，执行设备记录原生会话与请求身份，结果回报持久送达原发起会话。任务审阅订阅派发服务的只读状态。配置、故障恢复与验收说明见[独立派发指南](docs/agent-dispatch.md)。
+
 ## 先看图
 
 <p align="center"><img src="docs/architecture.svg" alt="dsh-task-center 架构图" width="100%" /></p>

@@ -1858,7 +1858,7 @@ export class HostTaskLedger {
     const interrupted: Array<{ taskId: string; runGroupId: string | undefined }> = []
     this.document.tasks = this.document.tasks.map(task => {
       const execution = task.executions.at(-1)
-      if (execution === undefined || execution.endedAt !== undefined || execution.sessionId !== undefined) return task
+      if (execution === undefined || execution.endedAt !== undefined || execution.sessionId !== undefined || execution.device !== undefined) return task
       changed = true
       interrupted.push({ taskId: task.id, runGroupId: execution.runGroupId })
       return settleExecution(task, execution.id, 'cancelled', now, 'host restarted before the execution session was recorded')

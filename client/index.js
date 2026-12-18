@@ -220,7 +220,7 @@ if (typeof window !== 'undefined') {
 
 			/** Browser-half entry: read the one-shot target, open it, clear the URL, get out of the way. */
 			const {createElement:h, useState, useRef, useEffect} = require('react')
-			const labels = {inbox:'收件箱', delivery:'交付清单', watch:'巡检建议', decide:'待我决定', waiting:'等外部结果', review:'待复查', all:'全部'}
+			const labels = {inbox:'收件箱', delivery:'交付清单', watch:'巡检建议', dispatch:'派发', decide:'待我决定', waiting:'等外部结果', review:'待复查', all:'全部'}
 			const group = {display:'flex', gap:8, alignItems:'center', flexWrap:'wrap'}
 			const muted = {color:'var(--dsw-alias-label-secondary, GrayText)'}
 			const reviewStyles = `
@@ -322,8 +322,44 @@ if (typeof window !== 'undefined') {
 						!scopes.size ? h('span',{style:muted},'请先在看板执行中用 supervisor_review 登记项目检查。') : w && h('span',{className:row&&scope!==w.scope?'failure':undefined},'切换范围会清空检查历史和忽略记录。'),
 						h('div',{style:group},button(w?.paused?'恢复巡检':w?'保存设置':'启用巡检',()=>run({op:'enable',id:row.id,taskId:row.taskId,time}),true,!row||!time),w&&!w.paused&&button('暂停巡检',()=>run({op:'pause',scope:w.scope}))))))
 			}
+			const dispatchLabels = {submitted:'待接收',working:'执行中',completed:'执行结束 · 待验收',failed:'执行失败',canceled:'已取消',input_required:'需要输入',rejected:'未接收'}
+			function DispatchRecords({open,refresh}) {
+				const [state,setState]=useState(), [error,setError]=useState('')
+				useEffect(()=>{
+					const abort=new AbortController(), events=new EventSource('/plugins/dsh-agent-dispatch/events')
+					let reading=false, dirty=false
+					async function load() {
+						if (abort.signal.aborted) return
+						if (reading) {dirty=true;return}
+						reading=true
+						try {
+							const response=await window.fetch('/plugins/dsh-agent-dispatch/state',{signal:abort.signal,cache:'no-store'})
+							if (!response.ok) throw new Error('无法读取派发记录')
+							const snapshot=await response.json()
+							if (!abort.signal.aborted) {setState(snapshot);setError('')}
+						} catch (cause) {if (!abort.signal.aborted) setError(cause.message)}
+						finally {reading=false;if (dirty) {dirty=false;void load()}}
+					}
+					events.onmessage=load
+					events.onerror=()=>{if (!abort.signal.aborted) setError('状态订阅中断，正在重连')}
+					void load()
+					return ()=>{abort.abort();events.close()}
+				},[refresh])
+				const rows=state?[...state.tasks.map(row=>({...row,received:false})),...state.received.map(row=>({...row,received:true}))].sort((a,b)=>b.updatedAt-a.updatedAt):[]
+				return h('div',null,
+					error && h('div',{role:'status',className:'failure'},error),
+					!state&&!error&&h('div',{role:'status'},'正在读取…'),
+					state&&h('div',{style:muted},`派出 ${state.totalTasks} · 接收 ${state.totalReceived}`),
+					state&&rows.length===0&&h('p',{style:muted},'暂无派发记录'),
+					rows.map(row=>h('article',{key:(row.received?'in:':'out:')+row.id},
+						h('header',null,h('div',{style:{...group,justifyContent:'space-between'}},h('span',{style:muted},`${row.received?'来自':'派往'} ${row.received?row.peer:row.device} · ${row.worker}`),h('span',{className:['failed','rejected','input_required'].includes(row.state)?'failure':undefined},dispatchLabels[row.state]||row.state)),h('strong',null,row.title||row.id)),
+						row.observationError&&h('span',{className:'failure'},'状态待确认 · ',row.observationError),
+						row.callback&&h('div',{style:row.callback==='deferred'?undefined:muted,className:row.callback==='deferred'?'failure':undefined},({pending:'回报待送达',delivered:'原会话已接收',deferred:'回报待恢复'})[row.callback]),
+						h('details',null,h('summary',null,'查看执行记录'),h('p',null,row.id),h('p',{style:muted},row.cwd),row.summary&&h('p',null,row.summary),row.reason&&h('p',null,row.reason),row.callbackError&&h('p',null,row.callbackError),row.artifacts?.map((artifact,index)=>h('p',{key:index},artifact.path,' · ',({'sha256-verified':'摘要已复验','remote-digest-only':'设备摘要','digest-mismatch':'摘要不一致'})[artifact.result]||artifact.result)),row.received&&row.sessionId&&button('查看执行会话',()=>open(row.sessionId)),h('p',{style:muted},new Date(row.updatedAt).toLocaleString())))))
+			}
 			function Reviews({open}) {
 				const [page,show]=useState('inbox'), [filter,select]=useState('all'), [data,update]=useState(), [message,notice]=useState(''), [busy,wait]=useState(false)
+				const [dispatchAvailable,setDispatchAvailable]=useState(false), [dispatchRefresh,setDispatchRefresh]=useState(0)
 				const current=useRef()
 				async function run(args) {
 					if (current.current) return
@@ -339,12 +375,14 @@ if (typeof window !== 'undefined') {
 					finally {if (current.current===ctl) {wait(false);current.current=null}}
 				}
 				useEffect(()=>{void run({op:'list'});return ()=>{current.current?.abort();current.current=null}},[])
+				useEffect(()=>{const ctl=new AbortController();void window.fetch('/plugins/dsh-agent-dispatch/state',{signal:ctl.signal,cache:'no-store'}).then(response=>{if(!ctl.signal.aborted)setDispatchAvailable(response.ok)}).catch(()=>{});return ()=>ctl.abort()},[])
 				const items=data?.items.filter(i=>filter==='all'||i.kind===filter)||[]
 				const {Tooltip,IconRefreshOutlineRegular}=require('@deepseek-ai/dsh-client-ui-primitives')
 				return h('div',{className:'dsh-reviews'},h('style',null,reviewStyles),
-					h('nav',{'aria-label':'任务审阅'},['inbox','delivery','watch'].map(k=>h('button',{key:k,type:'button',onClick:()=>show(k),'aria-current':page===k?'page':undefined},labels[k])),
-						h(Tooltip,{label:'刷新',side:'bottom',align:'end',portal:true},h('button',{type:'button',className:'refresh','aria-label':'刷新',disabled:busy,onClick:()=>run({op:'list'})},h(IconRefreshOutlineRegular,{size:16})))),
-					h('div',{role:'status'},busy?'正在读取…':message),
+					h('nav',{'aria-label':'任务审阅'},(dispatchAvailable?['inbox','delivery','watch','dispatch']:['inbox','delivery','watch']).map(k=>h('button',{key:k,type:'button',onClick:()=>show(k),'aria-current':page===k?'page':undefined},labels[k])),
+						h(Tooltip,{label:'刷新',side:'bottom',align:'end',portal:true},h('button',{type:'button',className:'refresh','aria-label':'刷新',disabled:busy&&page!=='dispatch',onClick:()=>page==='dispatch'?setDispatchRefresh(value=>value+1):run({op:'list'})},h(IconRefreshOutlineRegular,{size:16})))),
+					page!=='dispatch'&&h('div',{role:'status'},busy?'正在读取…':message),
+					page==='dispatch'&&h(DispatchRecords,{open,refresh:dispatchRefresh}),
 					data && page==='inbox' && h('div',null,h('div',{className:'filters',role:'group','aria-label':'筛选事项'},['decide','waiting','review','all'].map(k=>
 						h('button',{key:k,type:'button','aria-pressed':filter===k,onClick:()=>select(k)},`${labels[k]} ${data.items.filter(i=>k==='all'||i.kind===k).length}`))),
 						items.length?items.map(item=>h(Question,{key:item.id,item,run,open,showKind:filter==='all'})):'暂无待处理事项'),

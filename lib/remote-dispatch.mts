@@ -3,21 +3,24 @@
  *
  * A card that pins `device` is dispatched here instead of opening a local DSH
  * session: the bridge creates one session on that device and prompts it, and
- * this module polls the bridge's own remote task ledger until the device
- * reports a settled turn, then closes the card's execution through the board.
+ * this module observes the bridge's own remote task ledger by the execution's
+ * exact task id until the device reports a settled turn, then closes the
+ * card's execution through the board.
  *
  * The bridge owns the SSH transport, device allow-list, per-device backoff and
  * the prompt/creation ledgers. This module owns only the board-facing policy:
- * which device and cwd the card runs in, how a settled remote task maps to the
- * board's execution outcome, and the polling deadline.
+ * which device and cwd the card runs in and how a settled remote task maps to
+ * the board's execution outcome. A failed or interrupted status read is never
+ * converted into a terminal outcome; the observer keeps polling and settles
+ * only on an explicit remote terminal state.
  */
 
 import type { RemoteRunner, RemoteRunTask, RemoteRunHooks } from './remote-runs.mjs';
 
 /** The slice of the supervisor's bridge this dispatcher reads. */
 export interface RemoteBridgeView {
-  create(device: string, cwd: string | undefined, options?: {requestId?: string; supervisorSessionId?: string}): Promise<{sessionId: string}>;
-  prompt(device: string, sessionId: string, text: string, options?: {requestId?: string; supervisorSessionId?: string; mode?: string}): Promise<{taskId?: string; accepted?: boolean; duplicate?: boolean}>;
+  create(device: string, cwd: string | undefined, options?: {requestId?: string; supervisorSessionId?: string}): Promise<{sessionId: string; accepted?: boolean; delivery?: string; duplicate?: boolean}>;
+  prompt(device: string, sessionId: string, text: string, options?: {requestId?: string; supervisorSessionId?: string; mode?: string}): Promise<{taskId?: string; accepted?: boolean; duplicate?: boolean; delivery?: string}>;
   tasks(): Promise<readonly RemoteTaskView[]>;
   cancel(device: string, sessionId: string): Promise<unknown>;
 }
@@ -49,15 +52,38 @@ export interface RemoteDispatchOptions {
   readonly machines: readonly RemoteMachineView[];
   /** Poll interval for the remote task ledger (default 5000 ms). */
   readonly pollMs?: number;
-  /** Overall budget for one dispatch (default 30 min). */
+  /** Retained for configuration compatibility; unknown status never times out into a verdict. */
   readonly timeoutMs?: number;
-  /** Consecutive poll failures tolerated before the execution fails (default 12). */
+  /** Retained for configuration compatibility; poll failures are retried across disconnects. */
   readonly maxPollFailures?: number;
 }
 
 const DEFAULT_POLL_MS = 5000;
-const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000;
-const DEFAULT_MAX_POLL_FAILURES = 12;
+
+/** Request ids whose failure is a definite rejection rather than an unknown response. */
+const EXPLICIT_REJECTION_CODES = new Set([
+  'configuration',
+  'read_only',
+  'workspace_not_allowed',
+  'supervisor_required',
+  'invalid_request_id',
+  'request_conflict',
+  'session_identity',
+  'invalid_prompt',
+  'placeholder_in_prompt',
+  'invalid_mode',
+]);
+
+function isExplicitRejection(error: unknown): boolean {
+  if (error === null || typeof error !== 'object') return false;
+  const code = (error as {code?: unknown}).code;
+  return typeof code === 'string' && EXPLICIT_REJECTION_CODES.has(code);
+}
+
+/** The exact remote task id the bridge derives from a prompt request id. */
+function remoteTaskId(device: string, executionId: string): string {
+  return `remote:${device}:board-prompt-${executionId}`;
+}
 
 /** A short prompt line the remote agent reads before the card's own text. */
 function dispatchPrompt(task: RemoteRunTask): string {
@@ -78,91 +104,178 @@ function outcomeOf(task: RemoteTaskView): {outcome: 'succeeded' | 'failed' | 'ca
   return {outcome: 'failed', ...(summary === undefined ? {} : {summary}), error: execution.reason ?? '远端执行结束但没有结果记录'};
 }
 
+interface Observer {
+  readonly executionId: string;
+  readonly taskId: string;
+  readonly hooks: RemoteRunHooks;
+  expectedSessionId?: string;
+  attachedSessionId?: string;
+  timer?: ReturnType<typeof setTimeout>;
+  stopped: boolean;
+}
+
 /**
  * Build the board's remote dispatcher over one supervisor bridge.
- * @param options - bridge, validated devices and polling budgets.
+ * @param options - bridge, validated devices and polling interval.
  * @returns a runner the vendored board calls for device cards.
  */
-export function createRemoteDispatcher(options: RemoteDispatchOptions): RemoteRunner & {dispose(): void} {
+export function createRemoteDispatcher(options: RemoteDispatchOptions): RemoteRunner & {resume(task: RemoteRunTask, hooks: RemoteRunHooks, sessionId?: string): Promise<void>; dispose(): void} {
   const pollMs = Math.max(1000, Math.trunc(options.pollMs ?? DEFAULT_POLL_MS));
-  const timeoutMs = Math.max(pollMs, Math.trunc(options.timeoutMs ?? DEFAULT_TIMEOUT_MS));
-  const maxPollFailures = Math.max(1, Math.trunc(options.maxPollFailures ?? DEFAULT_MAX_POLL_FAILURES));
-  const disposers = new Set<() => void>();
+  const observers = new Map<string, Observer>();
+  const completed = new Set<string>();
   let disposed = false;
 
-  const sleep = (ms: number) => new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    disposers.add(() => { clearTimeout(timer); resolve(); });
-  });
+  const stop = (observer: Observer): void => {
+    observer.stopped = true;
+    if (observer.timer !== undefined) {
+      clearTimeout(observer.timer);
+      observer.timer = undefined;
+    }
+    if (observers.get(observer.executionId) === observer) observers.delete(observer.executionId);
+  };
+
+  const finish = (observer: Observer, outcome: 'succeeded' | 'failed' | 'cancelled', summary?: string, error?: string): void => {
+    stop(observer);
+    completed.add(observer.executionId);
+    observer.hooks.settle(outcome, summary, error);
+  };
+
+  const poll = async (observer: Observer): Promise<void> => {
+    if (observer.stopped || disposed) return;
+    observer.timer = undefined;
+    try {
+      const tasks = await options.bridge.tasks();
+      if (observer.stopped || disposed) return;
+      // Only the exact task id identifies this execution's turn; a session id
+      // may be shared by other turns and must never select a task on its own.
+      const remote = tasks.find(item => item.id === observer.taskId);
+      if (remote !== undefined) {
+        const sessionMatches = observer.expectedSessionId === undefined || remote.sessionId === observer.expectedSessionId;
+        if (sessionMatches) {
+          if (observer.attachedSessionId !== remote.sessionId) {
+            observer.attachedSessionId = remote.sessionId;
+            observer.hooks.onSession(remote.sessionId);
+          }
+          const settled = outcomeOf(remote);
+          if (settled !== undefined) {
+            finish(observer, settled.outcome, settled.summary, settled.error);
+            return;
+          }
+          if (remote.status === 'cancelled' || remote.status === 'failed') {
+            finish(observer, remote.status, undefined, `远端任务状态：${remote.status}`);
+            return;
+          }
+        }
+      }
+    } catch (error) {
+      // A failed status read leaves the outcome unknown and the next poll reconnects.
+      void error;
+    }
+    if (!observer.stopped && !disposed) {
+      observer.timer = setTimeout(() => { void poll(observer); }, pollMs);
+    }
+  };
+
+  const observe = (observer: Observer): void => {
+    if (observer.stopped || disposed) return;
+    observer.timer = setTimeout(() => { void poll(observer); }, 0);
+  };
+
+  const register = (executionId: string, taskId: string, hooks: RemoteRunHooks, expectedSessionId?: string): Observer | undefined => {
+    if (disposed || completed.has(executionId) || observers.has(executionId)) return undefined;
+    const observer: Observer = {executionId, taskId, hooks, stopped: false,
+      ...(expectedSessionId === undefined ? {} : {expectedSessionId})};
+    observers.set(executionId, observer);
+    return observer;
+  };
+
+  const withObserver = async (task: RemoteRunTask, hooks: RemoteRunHooks, sessionId: string | undefined, action: (observer: Observer, device: string) => Promise<void>): Promise<void> => {
+    const device = task.device;
+    if (device === undefined || device.trim() === '') throw new Error('任务没有指定远端设备');
+    const machine = options.machines.find((item) => item.id === device);
+    if (machine === undefined) {
+      throw new Error(`未知远端设备：${device}（请在 supervisor 设置 remoteMachines 中配置）`);
+    }
+    if (machine.readOnly === true) throw new Error(`远端设备 ${device} 是只读设备，不能执行任务`);
+    const observer = register(hooks.executionId, remoteTaskId(device, hooks.executionId), hooks, sessionId);
+    if (observer === undefined) return;
+    try {
+      await action(observer, device);
+    } catch (error) {
+      stop(observer);
+      throw error;
+    }
+  };
 
   return {
     async run(task: RemoteRunTask, hooks: RemoteRunHooks): Promise<void> {
-      const device = task.device;
-      if (device === undefined || device.trim() === '') throw new Error('任务没有指定远端设备');
-      const machine = options.machines.find((item) => item.id === device);
-      if (machine === undefined) {
-        throw new Error(`未知远端设备：${device}（请在 supervisor 设置 remoteMachines 中配置）`);
-      }
-      if (machine.readOnly === true) throw new Error(`远端设备 ${device} 是只读设备，不能执行任务`);
-      const cwd = machine.workspaceRoots?.[0];
-      const supervisorSessionId = task.sourceSessionId ?? `board:${hooks.executionId}`;
-      const created = await options.bridge.create(device, cwd, {
-        requestId: `board-create-${hooks.executionId}`,
-        supervisorSessionId,
-      });
-      const sessionId = created.sessionId;
-      hooks.onSession(sessionId);
-      const prompted = await options.bridge.prompt(device, sessionId, dispatchPrompt(task), {
-        requestId: `board-prompt-${hooks.executionId}`,
-        supervisorSessionId,
-      });
-      if (prompted.accepted === false) throw new Error('远端设备没有接受这次派发');
-      const taskId = prompted.taskId;
-      // Settlement runs detached from the launch: the board's run action returns
-      // as soon as the prompt is accepted, exactly like a local execution.
-      void (async () => {
-        const startedAt = Date.now();
-        let failures = 0;
-        let lastError = '';
-        while (!disposed) {
-          try {
-            const tasks = await options.bridge.tasks();
-            const remote = taskId === undefined
-              ? tasks.find((item) => item.sessionId === sessionId)
-              : tasks.find((item) => item.id === taskId) ?? tasks.find((item) => item.sessionId === sessionId);
-            failures = 0;
-            if (remote !== undefined) {
-              const settled = outcomeOf(remote);
-              if (settled !== undefined) {
-                hooks.settle(settled.outcome, settled.summary, settled.error);
-                return;
-              }
-              if (remote.status === 'cancelled' || remote.status === 'failed') {
-                hooks.settle(remote.status, undefined, `远端任务状态：${remote.status}`);
-                return;
-              }
-            }
-          } catch (error) {
-            failures += 1;
-            lastError = error instanceof Error ? error.message : String(error);
-            if (failures >= maxPollFailures) {
-              hooks.settle('failed', undefined, `无法读取远端执行状态：${lastError}`);
-              return;
-            }
-          }
-          if (Date.now() - startedAt >= timeoutMs) {
-            void options.bridge.cancel(device, sessionId).catch(() => {});
-            hooks.settle('failed', undefined, `远端执行超时（${Math.round(timeoutMs / 60000)} 分钟）`);
+      await withObserver(task, hooks, undefined, async (observer, device) => {
+        const machine = options.machines.find((item) => item.id === device);
+        const cwd = machine?.workspaceRoots?.[0];
+        const supervisorSessionId = task.sourceSessionId ?? `board:${hooks.executionId}`;
+        let sessionId: string;
+        try {
+          const created = await options.bridge.create(device, cwd, {
+            requestId: `board-create-${hooks.executionId}`,
+            supervisorSessionId,
+          });
+          if (created.accepted === false && (created.delivery === 'unknown' || created.duplicate === true)) {
+            // The creation may exist remotely; observe this execution's exact
+            // task without creating or prompting another turn.
+            observe(observer);
             return;
           }
-          await sleep(pollMs);
+          sessionId = created.sessionId;
+        } catch (error) {
+          if (isExplicitRejection(error)) throw error;
+          // The create response is unknown: the turn may exist remotely, so
+          // watch its exact task id instead of dispatching or failing it.
+          observe(observer);
+          return;
         }
-      })();
+        observer.expectedSessionId = sessionId;
+        hooks.onSession(sessionId);
+        let prompted: {taskId?: string; accepted?: boolean; duplicate?: boolean; delivery?: string};
+        try {
+          prompted = await options.bridge.prompt(device, sessionId, dispatchPrompt(task), {
+            requestId: `board-prompt-${hooks.executionId}`,
+            supervisorSessionId,
+          });
+        } catch (error) {
+          if (isExplicitRejection(error)) throw error;
+          // The prompt response is unknown: watch the exact task id and wait
+          // for a reconnect or the real remote verdict.
+          observe(observer);
+          return;
+        }
+        if (prompted.accepted === false) {
+          if (prompted.duplicate === true || prompted.delivery === 'unknown') {
+            observe(observer);
+            return;
+          }
+          throw new Error('远端设备没有接受这次派发');
+        }
+        observe(observer);
+      });
+    },
+    async resume(task: RemoteRunTask, hooks: RemoteRunHooks, sessionId?: string): Promise<void> {
+      await withObserver(task, hooks, sessionId, async (observer) => {
+        // Recovery only reads the ledger by exact task id; it never creates,
+        // prompts or cancels the remote turn.
+        observe(observer);
+      });
     },
     dispose(): void {
       disposed = true;
-      for (const dispose of disposers) dispose();
-      disposers.clear();
+      const active = [...observers.values()];
+      observers.clear();
+      for (const observer of active) {
+        observer.stopped = true;
+        if (observer.timer !== undefined) {
+          clearTimeout(observer.timer);
+          observer.timer = undefined;
+        }
+      }
     },
   };
 }

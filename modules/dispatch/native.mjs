@@ -1,0 +1,185 @@
+import { receiptOf, stableId } from './execution.mjs';
+export class CallbackDeferred extends Error {
+}
+/** Use the Session's actual log, including the inbox receipt, for cold or live recovery. */
+export function createNativeExecutor(ctx, invoke) {
+    const read = async (id) => {
+        const session = ctx.sessions.get(id);
+        if (session) {
+            const events = session.readEvents ? await session.readEvents() : session.snapshotEvents?.();
+            if (!events)
+                throw new Error('Native event reader is unavailable');
+            return { header: session.header, events: events.slice(session.inheritedEventCount ?? 0) };
+        }
+        try {
+            const loaded = await ctx.sessionQuery.readSession(id);
+            return { header: loaded.session, events: loaded.events.slice(loaded.inheritedEventCount ?? 0) };
+        }
+        catch (error) {
+            if (error?.code === 'SESSION_QUERY_SESSION_NOT_FOUND')
+                return null;
+            throw error;
+        }
+    };
+    const observe = async (id) => {
+        const result = await read(id);
+        if (!result)
+            return null;
+        const agent = ctx.agents.get(id);
+        const running = agent !== undefined && agent.status !== 'idle';
+        // A terminal observation must survive restart, even if the last turn or
+        // inbox receipt has only just been published in memory.
+        const current = ctx.sessions.get(id);
+        if (current && !await ctx.sessions.flush(current))
+            throw new Error('Session persistence did not confirm durability');
+        return { cwd: result.header.cwd ?? '', events: result.events, running };
+    };
+    async function resolveAgent(id) {
+        const live = ctx.agents.get(id);
+        if (live)
+            return live;
+        const controller = ctx.get('sessionController');
+        if (!controller?.resolveAgent)
+            throw new Error('Native Session activation is unavailable');
+        const result = await controller.resolveAgent(id);
+        if (!result.agent || result.agent.id !== id)
+            throw result.error ?? new Error('Original session is unavailable');
+        return result.agent;
+    }
+    const assertUnarchived = async (id) => {
+        if (!Array.isArray(ctx.workspaceRegistry.archivedSessionIds))
+            throw new Error('Session archive state unavailable');
+        const seen = new Set();
+        let current = id;
+        while (current) {
+            if (seen.has(current) || ctx.workspaceRegistry.archivedSessionIds.includes(current))
+                throw new CallbackDeferred('Original session or its owning ancestor is archived');
+            seen.add(current);
+            const stored = await read(current);
+            if (!stored)
+                throw new CallbackDeferred('Original session is unavailable');
+            // Ordinary task/fork lineage is presentation metadata, not a prerequisite
+            // for delivering to that session. Only actual subagent ownership matters.
+            current = stored.header.origin === 'subagent' ? stored.header.parentSession : undefined;
+        }
+    };
+    return {
+        observe,
+        async prepare(row) {
+            let snapshot = await observe(row.sessionId);
+            if (!snapshot) {
+                const created = await invoke('create', { sessionId: row.sessionId, cwd: row.work.cwd, ...(row.route.agentPreset ? { agentPreset: row.route.agentPreset } : {}) });
+                if (created.sessionId !== row.sessionId)
+                    throw new Error('Native create did not preserve the requested session identity');
+                snapshot = await observe(row.sessionId);
+            }
+            if (!snapshot || snapshot.cwd !== row.work.cwd || snapshot.running || receiptOf(snapshot.events, row.requestId).otherInput)
+                throw new Error('Staging session is not available for this execution');
+            await assertUnarchived(row.sessionId);
+            // Select the configured worker, including an eagerly bound official ACP
+            // engine when the installation advertises it. No prompt is sent here.
+            const selection = { provider: row.route.provider, model: row.route.model, ...(row.route.reasoningEffort ? { reasoningEffort: row.route.reasoningEffort } : {}) };
+            const agent = await resolveAgent(row.sessionId);
+            const external = ctx.get('externalAgents');
+            if (!external?.handlesSelection(agent, selection) && !selection.provider.startsWith('acp:')) {
+                await ctx.llm.resolveCallConfig(selection);
+                if (agent.status !== 'idle')
+                    throw new Error('Worker selection is busy');
+                agent.model.select(selection);
+                if (!await ctx.sessions.flush(agent.session))
+                    throw new Error('Model selection is not durable');
+                return row.sessionId;
+            }
+            const selected = await invoke('selectModel', { sessionId: row.sessionId, ...selection, defer: false });
+            if (selected.selected?.provider !== row.route.provider || selected.selected?.model !== row.route.model)
+                throw new Error('Native model selection did not confirm the requested worker');
+            const id = selected.sessionId ?? row.sessionId;
+            const target = await observe(id);
+            if (!target || target.cwd !== row.work.cwd || target.running)
+                throw new Error('Selected worker session is unavailable');
+            return id;
+        },
+        async prompt(row) {
+            const id = row.executionSessionId;
+            if (!id)
+                throw new Error('Execution session is not bound');
+            await assertUnarchived(id);
+            const snapshot = await observe(id);
+            if (!snapshot || snapshot.cwd !== row.work.cwd)
+                throw new Error('Execution session directory changed');
+            const prior = receiptOf(snapshot.events, row.requestId);
+            if (prior.accepted)
+                return;
+            if (snapshot.running || prior.otherInput)
+                throw new Error('An unrelated turn owns the execution session');
+            const result = await invoke('prompt', { sessionId: id, requestId: row.requestId, mode: 'queue', asyncDispatch: false,
+                content: [{ type: 'text', text: `执行以下已派发任务。直接完成目标并回报可核验产物、测试结果及未完成事项。任务 ID ${row.id}。\n${row.work.prompt}${row.work.artifacts.length ? `\n要求交付文件：${JSON.stringify(row.work.artifacts)}` : ''}` }] });
+            if (result.accepted !== true || result.sessionId && result.sessionId !== id)
+                throw new Error('Native prompt identity or admission is unconfirmed');
+        },
+        async cancel(id) {
+            const agent = ctx.agents.get(id) ?? await resolveAgent(id);
+            agent.session.append('recovery/revoked', { reason: 'user' });
+            agent.cancel({ kind: 'user' }, { keepInbox: false });
+            if (!await ctx.sessions.flush(agent.session))
+                throw new Error('Cancellation receipt is not durable');
+        },
+        async resumePending(id) {
+            await assertUnarchived(id);
+            const agent = await resolveAgent(id);
+            if (agent.status === 'idle' && agent.resumePending)
+                agent.resumePending();
+        },
+        /** Flush the callback's actual inbox receipt rather than trusting a transport ACK. */
+        async deliverCallback(row, text) {
+            const id = row.ownerSessionId;
+            const messageId = stableId('dispatch-callback', row.id);
+            const matches = (message) => message.id === messageId || message.source?.rpcId === messageId;
+            const hasReceipt = (events) => events.some(event => event.type === 'user/message' && matches(event.data)
+                || event.type === 'agent/inbox/spliced' && event.data.inserted?.some(matches));
+            const prior = await read(id);
+            if (!prior)
+                throw new CallbackDeferred('Originating session does not exist; result remains available in dispatch status');
+            if (hasReceipt(prior.events)) {
+                const session = ctx.sessions.get(id);
+                if (session && !await ctx.sessions.flush(session))
+                    throw new Error('Callback receipt could not be flushed');
+                return;
+            }
+            await assertUnarchived(id);
+            const botIdentity = ctx.get('botTeamIdentity');
+            const identity = botIdentity?.describe(id);
+            if (identity?.knownBot && (!identity.current || identity.disabled))
+                throw new CallbackDeferred('Original Bot conversation is no longer current');
+            let agent = ctx.agents.get(id);
+            if (!agent && prior.header.origin === 'subagent') {
+                if (!prior.header.parentSession)
+                    throw new CallbackDeferred('Original Bot is not active; callback retained for its next activation');
+                // Native child delivery restores only that original child through its
+                // verified live tree root. Never activate a different ancestor as the receiver.
+                await invoke('prompt', { childSessionId: id, requestId: messageId, delivery: 'queue',
+                    content: [{ type: 'text', text }] }, 'subagents');
+                const accepted = await read(id);
+                const restored = ctx.sessions.get(id);
+                if (!accepted || !hasReceipt(accepted.events) || restored && !await ctx.sessions.flush(restored))
+                    throw new Error('Subagent callback receipt is unconfirmed');
+                return;
+            }
+            agent ??= await resolveAgent(id);
+            if (ctx.agents.get(id) !== agent || ctx.workspaceRegistry.archivedSessionIds.includes(id))
+                throw new Error('Original session is no longer active');
+            const current = await read(id);
+            if (!current || ctx.agents.get(id) !== agent)
+                throw new Error('Original session changed while preparing callback');
+            if (!hasReceipt(current.events)) {
+                agent.followup({ role: 'user', id: messageId, source: { kind: 'dispatch-result', form: 'notice', summary: `任务 ${row.id} 已结算`, taskId: row.id },
+                    content: [{ type: 'text', text }] });
+            }
+            if (!await ctx.sessions.flush(agent.session))
+                throw new Error('Callback persistence did not acknowledge the inbox');
+            const saved = await read(id);
+            if (!saved || !hasReceipt(saved.events))
+                throw new Error('Callback receipt is unknown');
+        },
+    };
+}

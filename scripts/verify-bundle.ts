@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { argv, exit } from 'node:process';
 
 const PACKAGE_NAME = 'dsh-task-center';
-const REQUIRED_EXPORTS = ['.', './package.json', './client', './icon', './locale/*.json'];
+const REQUIRED_EXPORTS = ['.', './package.json', './client', './icon', './locale/*.json', './dispatch'];
 const REQUIRED_FILES = ['lib', 'modules', 'client', 'vendor', 'locale', 'scripts', 'cordis.patch.yml'];
 /**
  * The browser half carries one feature only: session deep-link navigation. These
@@ -360,8 +360,8 @@ function main() {
   add('package.json', 'pkg.version', () => {
     const pkg = requirePkg();
     const version = String(pkg.version ?? '');
-    const ok = /^0\.[23]\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version);
-    return { ok, detail: ok ? `version=${version}` : `version=${JSON.stringify(pkg.version ?? null)} is not 0.2.x/0.3.x` };
+    const ok = /^0\.[234]\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version);
+    return { ok, detail: ok ? `version=${version}` : `version=${JSON.stringify(pkg.version ?? null)} is not 0.2.x/0.3.x/0.4.x` };
   });
   add('package.json', 'pkg.private', () => {
     const pkg = requirePkg();

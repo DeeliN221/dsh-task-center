@@ -11,6 +11,10 @@ Core 0.2.3 compatibility: cron and task-center HTTP guards use Connection source
 
 [中文说明](README.zh.md)
 
+## Independent agent dispatch (A2A 1.0)
+
+The package also exports `dsh-task-center/dispatch`, a Host plugin that can run without loading the task-center bundle. It exposes `dispatch_agent` for listing configured worker routes, starting work, checking a task by ID and requesting cancellation. A durable submission returns immediately. The executing device records the exact native Session/request receipt and the originating Session receives a persisted result notification. The optional task-review panel subscribes to the dispatch service's read-only projection. [Configuration and recovery](docs/agent-dispatch.md).
+
 ## Visual map
 
 <p align="center"><img src="docs/architecture.svg" alt="dsh-task-center architecture" width="100%" /></p>

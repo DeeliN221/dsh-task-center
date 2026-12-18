@@ -23,13 +23,13 @@ export const REMOTE_BUDGETS = Object.freeze({
     list: Object.freeze({ default: 60000, min: 50000, max: 180000 }),
 });
 /**
- * A task that still has not started after this long is not queued any more: the
- * queued prompt never landed and it will never settle on its own. Such records
- * used to stay "active" forever, and every panel poll refreshed each of them —
- * one SSH connection per task, each held open for the whole wait budget. A
- * three-week-old backlog turned one poll into tens of concurrent SSH processes.
+ * A task still queued or blocked after this long has an unknown outcome. Its
+ * original history is reconciled slowly instead of keeping a long-lived wait
+ * connection open on every panel poll.
  */
 export const REMOTE_TASK_STALE_MS = 24 * 60 * 60 * 1000;
+/** Minimum interval between history reconciliations for a stale task. */
+export const REMOTE_TASK_STALE_RECONCILE_MS = 5 * 60 * 1000;
 /**
  * Concurrent task refreshes. The panel polls periodically, so this is also the
  * upper bound on the SSH fan-out one poll can create.
@@ -332,32 +332,40 @@ export function createRemoteBridge(settings = {}, dependencies = {}) {
     }
     async function list() { return Promise.all(machines.map(machine => listDevice(machine))); }
     async function history(device, sessionId, options = {}) { return call(device, 'history', { sessionId, ...options }); }
+    const terminalStatus = (status) => status === 'done' || status === 'cancelled' || status === 'failed';
+    const staleUnknown = (idleSince) => ({
+        code: 'status_unknown',
+        message: `Remote execution status is unknown: no progress since ${new Date(idleSince).toISOString()}; reconciling the original history`,
+    });
     /**
-     * Settle a dispatch that never progressed instead of polling it forever.
-     * Only queued/blocked records are abandoned: a task reported as running is a
-     * real turn that may legitimately take longer than the stale window.
+     * Stale queued/blocked tasks no longer have a terminal outcome guessed for
+     * them. Their status stays unknown until the exact original history reports
+     * an outcome, and reconciliation is throttled to avoid polling SSH forever.
      */
-    function abandonIfStale(task, now = clock()) {
-        if (task.executions[0].endedAt || task.status === 'running')
-            return false;
+    function staleIdleSince(task, now = clock()) {
+        if (task.executions[0].endedAt || task.status === 'running' || terminalStatus(task.status))
+            return null;
         const idleSince = Math.max(task.updatedAt || 0, task.createdAt || 0);
         if (!idleSince || now - idleSince < REMOTE_TASK_STALE_MS)
-            return false;
-        const execution = task.executions[0];
-        execution.endedAt = new Date(now).toISOString();
-        execution.result = 'cancelled';
-        execution.reason = `abandoned: dispatch never progressed since ${new Date(idleSince).toISOString()}`;
-        task.status = 'cancelled';
-        task.updatedAt = now;
-        return true;
+            return null;
+        return idleSince;
     }
     async function refreshTask(task) {
-        if (task.executions[0].endedAt)
+        if (task.executions[0].endedAt || terminalStatus(task.status))
             return;
-        if (abandonIfStale(task))
-            return;
+        const now = clock();
+        const idleSince = staleIdleSince(task, now);
+        if (idleSince !== null) {
+            const lastReconcile = task.lastStaleReconcileAt;
+            if (typeof lastReconcile === 'number' && now - lastReconcile < REMOTE_TASK_STALE_RECONCILE_MS) {
+                task.observationError ??= staleUnknown(idleSince);
+                return;
+            }
+            task.lastStaleReconcileAt = now;
+            task.observationError = staleUnknown(idleSince);
+        }
         try {
-            if (task.waitUnsupported !== true) {
+            if (idleSince === null && task.waitUnsupported !== true) {
                 try {
                     const cursor = typeof task.waitCursor === 'number' && Number.isInteger(task.waitCursor) ? task.waitCursor : task.baselineSeq;
                     const waited = await call(task.deviceId, 'wait', {
@@ -410,8 +418,11 @@ export function createRemoteBridge(settings = {}, dependencies = {}) {
                 Object.assign(task.executions[0], { endedAt: outcome.endedAt, result: outcome.result, summary: { text: outcome.summary }, reason: outcome.reason });
                 task.status = outcome.result === 'succeeded' ? 'done' : outcome.result === 'cancelled' ? 'cancelled' : 'failed';
             }
-            else
+            else {
                 task.status = outcome.startedSeq !== null ? 'running' : task.delivery === 'unknown' ? 'blocked' : 'queued';
+                if (idleSince !== null && outcome.startedSeq === null)
+                    task.observationError = staleUnknown(idleSince);
+            }
             if (previousStatus !== task.status)
                 task.updatedAt = Date.now();
         }

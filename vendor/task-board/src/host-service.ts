@@ -463,35 +463,11 @@ export class TaskBoardHostService {
     // Boot is also the cleanup catch-up point: an execution that passed before
     // the Host stopped may still hold its detail (a crash, a failed write).
     this.cleanupPendingAcceptanceDetail()
-    // A device execution is settled by its dispatcher, which a process restart
-    // cannot resume: the device session outlives this Host, but its settlement
-    // channel does not. Settle every still-open device execution here instead
-    // of leaving its card — and every ancestor — in the running column forever.
-    this.settleInterruptedRemoteExecutions()
     // Boot is a recovery point: an occurrence armed while the Host was down is
     // not replayed, and each schedule rolls to its next future target. A
     // schedule the Board should have served while running is then armed
     // normally by the timer below.
     this.recoverSchedule()
-  }
-
-  /**
-   * Close every device execution a previous process left open.
-   *
-   * The local interrupted-start recovery only settles executions that never
-   * reached a session; a device execution HAS a session id, but that session is
-   * on another machine and its settlement ran in the dead process, so nothing
-   * will ever close it here. Failing it is honest: the work may have finished
-   * on the device, so the reason tells the reader to re-run rather than claim
-   * success or leave the card running forever.
-   */
-  private settleInterruptedRemoteExecutions(): void {
-    for (const task of this.ledger.allTasks()) {
-      for (const execution of task.executions) {
-        if (execution.device === undefined || execution.endedAt !== undefined) continue
-        this.settleAndNotify(task.id, execution.id, 'failed', 'Host 重启前远端执行未结算；请重跑该卡以重新派发到' + execution.device)
-      }
-    }
   }
 
   /**
@@ -968,6 +944,31 @@ export class TaskBoardHostService {
       }
       this.settleAndNotify(opened.task.id, opened.execution.id, 'failed', error instanceof Error ? error.message : String(error))
     }
+  }
+
+  /**
+   * Re-attach read-only observers to executions that were still open when the
+   * Host started. A missing runner, missing device identity and failed status
+   * reads all leave the execution open; recovery never dispatches or cancels.
+   */
+  async recoverRemoteExecutions(): Promise<void> {
+    const runner = remoteRuns.current
+    if (runner === undefined || typeof runner.resume !== 'function') return
+    const pending = this.ledger.allTasks().flatMap(task => task.executions
+      .filter(execution => execution.device !== undefined && execution.endedAt === undefined)
+      .map(execution => ({task, execution})))
+    await Promise.all(pending.map(async ({task, execution}) => {
+      try {
+        await runner.resume?.(task, {
+          executionId: execution.id,
+          onSession: sessionId => this.ledger.attachSession(task.id, execution.id, sessionId),
+          settle: (outcome, summary, error) => this.settleAndNotify(task.id, execution.id, outcome, error, summary === undefined ? undefined : {text: summary}),
+        }, execution.sessionId)
+      } catch (error) {
+        // Keep the execution open; a later Host start can retry recovery.
+        void error
+      }
+    }))
   }
 
   /**

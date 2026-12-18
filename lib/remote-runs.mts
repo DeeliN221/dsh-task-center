@@ -38,6 +38,15 @@ export interface RemoteRunner {
    * accepted; settlement arrives later through {@link RemoteRunHooks.settle}.
    */
   run(task: RemoteRunTask, hooks: RemoteRunHooks): Promise<void>
+  /**
+   * Observe an execution that this process did not launch (for example after a
+   * Host restart). Look up only the execution's exact remote task id, never
+   * create, prompt or cancel, and leave an unknown outcome open.
+   * @param task - the board task that owns the execution.
+   * @param hooks - settlement channel for the execution.
+   * @param sessionId - the session id already recorded on the execution, when any.
+   */
+  resume?(task: RemoteRunTask, hooks: RemoteRunHooks, sessionId?: string): Promise<void>
   /** Stop polling and settle nothing further (plugin reload / Host shutdown). */
   dispose?(): void
 }

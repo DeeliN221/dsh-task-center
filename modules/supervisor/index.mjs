@@ -459,7 +459,7 @@ export async function apply(ctx, config = {}) {
     localTimer.unref?.();
     disposers.push(() => clearInterval(timer), () => clearInterval(localTimer));
     disposers.push(ctx.taskBoard.subscribe(() => { void refresh(); }));
-    disposers.push(ctx.systemPrompt.section({ name: 'plugin:supervisor', order: 98, text: '已安装任务主管扩展。任务看板派发的执行默认自动跟踪，完成、失败、取消后会自动向发起会话排队回报，并按配置推送用户，无需用户注册Sentinel。用户要求你担任主管或派发任务时，用现有task_board工具分派，派发后说明将自动回报；不得轮询等待或声称必须追问。用supervisor_follow_up对任务原会话追加要求；用supervisor_status看跨设备状态，用supervisor_remote操作已配置设备；跨任务依赖、写范围与产物验收用supervisor_coordination登记，它不派发执行。收到[任务自动回报]时只核对并报告结果，不要因此自动重派任务。看板执行可用 supervisor_review 登记待决定、外部等待、待复查或逐项交付检查，用户从右栏任务审阅处理。' }));
+    disposers.push(ctx.systemPrompt.section({ name: 'plugin:supervisor', order: 98, text: '已安装任务主管扩展。任务看板派发的执行默认自动跟踪，完成、失败、取消后会自动向发起会话排队回报，并按配置推送用户，无需用户注册Sentinel。用户要求派发任务且 dispatch_agent 可用时，优先使用独立派发服务，执行结果自动送达原会话。看板工具用于任务展示、已有卡片与计划调度；派发后不得轮询等待或声称必须追问。用supervisor_follow_up对任务原会话追加要求；用supervisor_status看跨设备状态，用supervisor_remote操作已配置设备；跨任务依赖、写范围与产物验收用supervisor_coordination登记，它不派发执行。收到[任务自动回报]时只核对并报告结果，不要因此自动重派任务。看板执行可用 supervisor_review 登记待决定、外部等待、待复查或逐项交付检查，用户从右栏任务审阅处理。' }));
     disposers.push(ctx.webServer.register({ kind: 'exact', path: `${ROOT}/state`, handler: (req, res, admittedPeer) => {
             if (req.method !== 'GET') {
                 res.writeHead(405);

@@ -227,6 +227,16 @@ async function startConsumers(ctx: HostContext, config: ReturnType<typeof resolv
       setRemoteRunner(undefined);
       remoteDispatcher.dispose();
     }, 'dsh-task-center: remote device dispatch');
+    const recover = (ctx.taskBoard as BoardService & {recoverRemoteExecutions?: () => unknown}).recoverRemoteExecutions;
+    if (typeof recover === 'function') {
+      try {
+        void Promise.resolve(recover.call(ctx.taskBoard)).catch((error: unknown) => {
+          warnHost(ctx, `恢复远端执行失败：${error instanceof Error ? error.message : String(error)}`);
+        });
+      } catch (error) {
+        warnHost(ctx, `恢复远端执行失败：${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
   }
   const cron = applyCron(ctx, config.cron);
   // The TaskNotes bridge is opt-in; its tools appear on the board extension
