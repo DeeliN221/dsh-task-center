@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { realpath, stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { artifactEvidence, MAX_ARTIFACTS, within } from './artifacts.mjs';
 import { isFinished, type ExecutionRecord, type ExecutionService, type WorkLedger, type WorkerRoute, type WorkRequest } from './types.mjs';
 
@@ -157,14 +158,14 @@ export class ExecutionController implements ExecutionService {
     const id = stableId('execution', principal, messageId);
     const prior = this.get(principal, id);
     // A repeated request may arrive after its workspace was moved or deleted.
-    if (prior && JSON.stringify(prior.work) === JSON.stringify(work) && (!contextId || contextId === prior.contextId)) {
+    if (prior && isDeepStrictEqual(prior.work, work) && (!contextId || contextId === prior.contextId)) {
       this.kick(id);
       return prior;
     }
     const normalized = await this.validate(work);
     const existing = this.get(principal, id);
     if (existing) {
-      if (JSON.stringify(existing.work) !== JSON.stringify(normalized) || (contextId && contextId !== existing.contextId)) throw new WorkInputError('Message identity belongs to another request');
+      if (!isDeepStrictEqual(existing.work, normalized) || (contextId && contextId !== existing.contextId)) throw new WorkInputError('Message identity belongs to another request');
       this.kick(id);
       return existing;
     }

@@ -102,6 +102,12 @@ test('a lost SendMessage response and both host restarts preserve one execution 
   sender.recover();
   await until(() => sender.get('owner', submitted.id)?.state === 'working' ? true : undefined);
   assert.equal(native.prompts, 1, 'recovery never prompts a second worker');
+  const reorderedWork = { artifacts: work.artifacts, prompt: work.prompt, worker: work.worker, cwd: work.cwd };
+  assert.equal(sender.submit('owner', 'tool-call-1', 'work', reorderedWork).id, submitted.id);
+  assert.equal((await receiver.submit('home', execution.messageId, execution.contextId, reorderedWork)).id, execution.id);
+  assert.throws(() => sender.submit('owner', 'tool-call-1', 'work', { ...work, prompt: 'different work' }), /different work/);
+  await assert.rejects(receiver.submit('home', execution.messageId, execution.contextId, { ...work, prompt: 'different work' }), /another request/);
+  assert.equal(native.prompts, 1, 'identical retries keep the original execution');
   native.finish(execution.executionSessionId!);
   const settled = await until(() => { const row = sender.get('owner', submitted.id); return row?.callback === 'deferred' ? row : undefined; });
   assert.equal(settled.state, 'completed');

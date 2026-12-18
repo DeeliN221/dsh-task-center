@@ -1,6 +1,7 @@
 import { TaskState, type Task } from '@a2a-js/sdk';
 import { RequestMalformedError } from '@a2a-js/sdk/errors';
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { sanitizeForDispatch } from '../supervisor/token-guard.mjs';
 import { stableId, WorkInputError } from './execution.mjs';
 import { CallbackDeferred } from './native.mjs';
@@ -111,7 +112,7 @@ export class DispatchCoordinator {
     const id = stableId('dispatch', ownerSessionId, requestId);
     const previous = this.get(ownerSessionId, id);
     if (previous) {
-      if (previous.device !== device || JSON.stringify(previous.work) !== JSON.stringify(work)) throw new Error('Dispatch id belongs to different work');
+      if (previous.device !== device || !isDeepStrictEqual(previous.work, work)) throw new Error('Dispatch id belongs to different work');
       this.start(previous);
       return previous;
     }

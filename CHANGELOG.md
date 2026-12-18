@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 重试派发时按任务内容比对原回执，允许 JSON 字段顺序变化。
 - 新增独立 A2A 1.0 智能体派发入口。任务中心停用时仍可提交跨设备任务、查询真实执行进度并接收原会话回报。
 - 任务审阅可查看独立派发记录、回报状态与产物摘要。旧远端执行重连时按原任务身份对账，失联和宿主重启不会产生新的失败或取消结果。
 - Read the current Host model catalog for task acceptance. An open execution that could not resolve its inherited judge at launch can resolve it on its next acceptance attempt and continue using its existing evidence.
