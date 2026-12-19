@@ -15,6 +15,8 @@ Core 0.2.3 compatibility: cron and task-center HTTP guards use Connection source
 
 The package also exports `dsh-task-center/dispatch`, a Host plugin that can run without loading the task-center bundle. It exposes `dispatch_agent` for listing configured worker routes, starting work, checking a task by ID and requesting cancellation. A durable submission returns immediately. The executing device records the exact native Session/request receipt and the originating Session receives a persisted result notification. The optional task-review panel subscribes to the dispatch service's read-only projection. [Configuration and recovery](docs/agent-dispatch.md).
 
+With the optional IM steward, the site owner can bind private chats in WeChat, WeCom and Feishu, submit work to approved local projects and follow up in the original Session. It is off by default. Review [chat permissions, delivery and retention](docs/agent-dispatch.md#私聊管家) before enabling it.
+
 ## Visual map
 
 <p align="center"><img src="docs/architecture.svg" alt="dsh-task-center architecture" width="100%" /></p>

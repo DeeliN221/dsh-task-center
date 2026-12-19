@@ -4,6 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { resolve, isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
+import { readJsonBody, writeJson } from '../cron/routes.mjs';
+import { ImSteward } from './steward.mjs';
+import { StewardStore, stewardSettings } from './steward-store.mjs';
 import { openWorkLedger } from './ledger.mjs';
 import { ExecutionController, stableId } from './execution.mjs';
 import { createNativeExecutor } from './native.mjs';
@@ -69,7 +72,8 @@ export function loadDispatchSettings(file) {
     const stateDir = raw.stateDir === undefined ? resolve(dshHome, 'agent-dispatch', 'records') : requiredString(raw.stateDir, 'stateDir');
     if (!isAbsolute(stateDir))
         throw new Error('Dispatch stateDir must be absolute');
-    return { device, endpoint: endpoint.href, stateDir, roots, workers, defaultWorker, inbound, peers };
+    const steward = stewardSettings(raw.steward, roots, workers, defaultWorker);
+    return { device, endpoint: endpoint.href, stateDir, roots, workers, defaultWorker, inbound, peers, ...(steward && { steward }) };
 }
 export function apply(ctx, config) {
     const settings = loadDispatchSettings(config.settingsFile);
@@ -87,7 +91,10 @@ export function apply(ctx, config) {
     const hostPeer = { id: `${name}:${randomUUID()}`, ctx, principal: { kind: 'owner' }, signal, interactions: 'none', dispose: async () => lifetime.abort() };
     const invoke = (method, request, namespace = 'session') => ctx.typertGateway.invoke({ namespace, method, args: { request }, peer: hostPeer, signal });
     const native = createNativeExecutor(ctx, invoke);
-    const service = new ExecutionController({ ledger, native, roots: settings.roots, workers: settings.workers, signal, log });
+    let steward;
+    const updates = new Set();
+    const service = new ExecutionController({ ledger, native, roots: settings.roots, workers: settings.workers, signal, log,
+        canAdmit: row => !row.principal.startsWith('steward:') || !!steward?.canAdmit(row) });
     const localPrincipal = `local:${settings.device}`;
     peers.set(settings.device, {
         async send(messageId, work, requestSignal) { requestSignal.throwIfAborted(); return taskOf(await service.submit(localPrincipal, messageId, undefined, work)); },
@@ -106,21 +113,55 @@ export function apply(ctx, config) {
         }, deliver: native.deliverCallback });
     ctx.effect(() => async () => {
         lifetime.abort();
-        await Promise.allSettled([coordinator.close(), service.close()]);
+        await Promise.allSettled([coordinator.close(), service.close(), steward?.close()]);
     }, name);
+    if (settings.steward) {
+        const config = settings.steward;
+        const instance = steward = new ImSteward({ db: new StewardStore(settings.stateDir, config), service, native, signal, log,
+            im: () => ctx.get('dshIm'), model: () => ctx.get('llm'),
+            visible: id => Array.isArray(ctx.workspaceRegistry.archivedSessionIds) && !ctx.workspaceRegistry.archivedSessionIds.includes(id),
+            publish: () => { for (const listener of updates)
+                listener(); } });
+        ctx.provide('dshImSteward', { receive: (message) => instance.receive(message) });
+        ctx.inject(['dshIm'], () => { instance.recover(); });
+        ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/plugins/dsh-agent-dispatch/steward', auth: 'required', async handler(req, res, peer) {
+                if (req.method !== 'POST')
+                    return writeJson(res, 405, { ok: false });
+                if (peer?.principal?.kind !== 'owner' || req.headers.origin !== config.site)
+                    return writeJson(res, 403, { ok: false });
+                if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json')
+                    return writeJson(res, 415, { ok: false });
+                try {
+                    const input = await readJsonBody(req, 4096);
+                    const result = input.ok && await instance.manage(input.value);
+                    if (!result)
+                        return writeJson(res, 400, { ok: false });
+                    writeJson(res, 200, { ok: true, ...result, dispatchEnabled: config.dispatch, crossRead: config.crossRead, crossWrite: config.crossRead && config.crossWrite, notify: config.notify });
+                }
+                catch (error) {
+                    log('Could not update private chat bindings');
+                    writeJson(res, 503, { ok: false });
+                }
+            } }), 'Private chat bindings');
+    }
     const handler = createA2AHandler({ service, name: `DSH · ${settings.device}`, endpoint: settings.endpoint, workers: settings.workers, defaultCwd: settings.roots[0], defaultWorker: settings.defaultWorker,
         authenticate: authorization => authenticatePeers(tokens, authorization), signal });
     ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/.well-known/agent-card.json', auth: 'anonymous', handler: handler.card }), 'A2A Agent Card');
     ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/a2a', auth: 'anonymous', handler: handler.rpc }), 'A2A JSON-RPC');
+    function changed(id, input = false) {
+        service.sessionChanged(id);
+        steward?.sessionChanged(id, input);
+    }
     ctx.on('session/event', (session, event) => {
-        if (['agent/inbox/spliced', 'turn/end', 'goal/change', 'user/message'].includes(event.type))
-            service.sessionChanged(session.id);
+        if (['agent/inbox/spliced', 'turn/end', 'goal/change', 'user/message'].includes(event.type)) {
+            changed(session.id, event.type === 'user/message' || event.type === 'agent/inbox/spliced');
+        }
     }, { global: true });
     ctx.on('agent/status', ({ agent, status }) => { if (status === 'idle' || status === 'running')
-        service.sessionChanged(agent.id); if (status === 'idle')
+        changed(agent.id); if (status === 'idle')
         coordinator.ownerAvailable(agent.id); }, { global: true });
-    ctx.on('agent/created', ({ agent }) => { service.sessionChanged(agent.id); coordinator.ownerAvailable(agent.id); }, { global: true });
-    ctx.on('agent/disposed', ({ agent }) => { service.sessionChanged(agent.id); }, { global: true });
+    ctx.on('agent/created', ({ agent }) => { changed(agent.id); coordinator.ownerAvailable(agent.id); }, { global: true });
+    ctx.on('agent/disposed', ({ agent }) => { changed(agent.id); }, { global: true });
     const devices = () => [{ id: settings.device, roots: settings.roots, workers: settings.workers.map(({ id, description }) => ({ id, description })) },
         ...settings.peers.map(peer => ({ id: peer.id, roots: peer.roots, workers: peer.workers.map(id => ({ id })) }))];
     const projected = new Map();
@@ -128,6 +169,8 @@ export function apply(ctx, config) {
     const project = (row) => {
         if (row.kind === 'dispatch')
             projected.set(row.id, dispatchSummary(row));
+        else if (row.principal.startsWith('steward:'))
+            steward?.changed(row.id);
         else if (row.principal !== localPrincipal)
             received.set(row.id, { id: row.id, title: row.work.prompt.split(/\r?\n/)[0].slice(0, 160), peer: row.principal, worker: row.work.worker, cwd: row.work.cwd, state: row.state, admitted: row.admitted, sessionId: row.executionSessionId ?? row.sessionId, observationError: row.observationError, updatedAt: row.updatedAt });
     };
@@ -136,8 +179,17 @@ export function apply(ctx, config) {
     const recent = (rows) => [...rows.values()].sort((a, b) => Number(b.updatedAt) - Number(a.updatedAt)).slice(0, 50);
     const view = {
         devices,
-        snapshot: () => ({ devices: devices(), tasks: recent(projected), received: recent(received), totalTasks: projected.size, totalReceived: received.size }),
-        subscribe: listener => ledger.subscribe(() => listener()),
+        snapshot: () => {
+            const incoming = new Map(received);
+            for (const item of steward?.records() ?? [])
+                incoming.set(item.id, item);
+            return { devices: devices(), tasks: recent(projected), received: recent(incoming), totalTasks: projected.size, totalReceived: incoming.size };
+        },
+        subscribe(listener) {
+            const stop = ledger.subscribe(listener);
+            updates.add(listener);
+            return () => { updates.delete(listener); stop(); };
+        },
     };
     ctx.provide('agentDispatch', view);
     // The owner Web UI and optional board read the same durable projection.
@@ -153,7 +205,7 @@ export function apply(ctx, config) {
                 return;
             }
             res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-            res.end(JSON.stringify(view.snapshot()));
+            res.end(JSON.stringify({ ...view.snapshot(), ...(steward && { steward: true }) }));
         } }), 'Dispatch owner state');
     const eventClients = new Set();
     ctx.effect(() => {

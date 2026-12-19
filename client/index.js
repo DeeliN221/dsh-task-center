@@ -232,8 +232,8 @@ if (typeof window !== 'undefined') {
 				.dsh-reviews button:disabled { opacity:.55; cursor:default }
 				.dsh-reviews button.primary { background:var(--dsw-alias-button-primary-fill); color:var(--dsw-alias-label-primary-foreground); padding-inline:14px; font-weight:600 }
 				.dsh-reviews :focus-visible { outline:var(--dsw-focus-ring-width,2px) solid var(--accent); outline-offset:2px }
-				.dsh-reviews nav { display:flex; gap:clamp(8px,4%,24px); align-items:center; border-bottom:var(--line); margin-bottom:12px }
-				.dsh-reviews nav button { font:var(--dsw-font-s-14); padding:9px 0; border-bottom:2px solid transparent; border-radius:0 }
+				.dsh-reviews nav { display:flex; flex-wrap:wrap; gap:0 clamp(6px,3%,24px); align-items:center; border-bottom:var(--line); margin-bottom:12px }
+				.dsh-reviews nav button { white-space:nowrap; font:var(--dsw-font-s-14); padding:9px 0; border-bottom:2px solid transparent; border-radius:0 }
 				.dsh-reviews nav [aria-current] { color:inherit; border-color:currentColor; font-weight:600 }
 				.dsh-reviews nav .refresh { margin-inline-start:auto; width:var(--target); padding:0; border:0; border-radius:var(--dsw-radius-sm); display:grid; place-items:center; flex:none }
 				.dsh-reviews .filters { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:4px }
@@ -323,6 +323,68 @@ if (typeof window !== 'undefined') {
 						h('div',{style:group},button(w?.paused?'恢复巡检':w?'保存设置':'启用巡检',()=>run({op:'enable',id:row.id,taskId:row.taskId,time}),true,!row||!time),w&&!w.paused&&button('暂停巡检',()=>run({op:'pause',scope:w.scope}))))))
 			}
 			const dispatchLabels = {submitted:'待接收',working:'执行中',completed:'执行结束 · 待验收',failed:'执行失败',canceled:'已取消',input_required:'需要输入',rejected:'未接收'}
+			function StewardBindings({refresh}) {
+				const {Tooltip,IconCopyOutlineRegular}=require('@deepseek-ai/dsh-client-ui-primitives')
+				const [expanded,expand]=useState(false), [data,update]=useState(), [endpoint,select]=useState(''), [dispatch,allow]=useState(false)
+				const [busy,wait]=useState(false), [error,fail]=useState(''), [message,notice]=useState(''), [issued,show]=useState()
+				const current=useRef()
+				const channels={weixin:'微信',feishu:'飞书',wecom:'企微机器人',wecomApp:'企微应用'}
+				const key=e=>JSON.stringify([e.channel,e.botId,e.account])
+				const identify=e=>`${channels[e.channel]} · ${e.botId} · ${e.account.slice(0,8)}`
+				const permission=r=>r.dispatch&&data.dispatchEnabled?'可派发':'仅查询'
+				const selected=data?.endpoints.find(e=>key(e)===endpoint)
+				async function run(action,fields={}) {
+					if(current.current) return
+					const ctl=current.current=new AbortController()
+					wait(true);fail('');notice('')
+					try {
+						const response=await window.fetch('/plugins/dsh-agent-dispatch/steward',{method:'POST',cache:'no-store',signal:ctl.signal,headers:{'content-type':'application/json'},body:JSON.stringify({action,...fields})})
+						if(!response.ok) throw new Error()
+						const {code,...result}=await response.json()
+						if(!result.ok) throw new Error()
+						if(current.current!==ctl) return
+						if(action==='revoke') result.endpoints=data.endpoints
+						update(result)
+						const first=result.endpoints[0]
+						if(!result.endpoints.some(e=>key(e)===endpoint)) select(first?key(first):'')
+						const pending=result.pending.find(r=>!r.claimed&&(code?key(r)===key(fields):r.id===issued?.id))
+						show(pending?{id:pending.id,text:code?`绑定管家 ${code}`:issued.text,expires:pending.expires}:undefined)
+						allow(false)
+						notice(({confirm:'已绑定私聊',revoke:'已撤销'})[action]||'')
+					} catch(cause) {if(!ctl.signal.aborted) fail('无法确认绑定状态，请刷新后核对。')}
+					finally {if(current.current===ctl) {current.current=null;wait(false)}}
+				}
+				useEffect(()=>{
+					if(expanded) void run('list')
+					else {show();update();notice('');fail('');allow(false)}
+					return ()=>{current.current?.abort();current.current=null}
+				},[expanded,refresh])
+				useEffect(()=>{
+					if(!issued) return
+					const timer=setTimeout(()=>{show();notice('绑定码已过期，请重新生成。')},Math.max(0,issued.expires-Date.now()))
+					return ()=>clearTimeout(timer)
+				},[issued])
+				async function copy() {
+					try {await navigator.clipboard.writeText(issued.text);notice('已复制绑定指令')}
+					catch(cause) {notice('请手动复制绑定指令')}
+				}
+				return h('details',{onToggle:e=>expand(e.currentTarget.open),style:{marginBottom:8}},h('summary',null,'私聊管家'),
+					h('div',{role:'status',className:error?'failure':undefined},busy?'正在更新…':error||message),
+					data&&h('div',{'aria-busy':busy},
+						data.crossRead&&h('p',{style:muted},data.crossWrite?'绑定后可查看其他已绑定私聊的任务。双方允许派发时，也能跨端补充。':'绑定后可查看其他已绑定私聊的任务。'),
+						data.notify&&h('p',{style:muted},'会话链接、待答问题和结果将发回原私聊。'),
+						data.pending.map(r=>h('article',{key:r.id},h('header',null,h('strong',null,r.claimed?'核对私聊中的确认码':'等待私聊验证'),identify(r),' · ',permission(r)),
+							r.claimed?h('div',null,h('strong',null,r.match),`发送人 ${r.claimed.senderId}`,h('div',{style:muted},`会话 ${r.claimed.chatId}`)):
+								issued?.id!==r.id?h('div',{style:muted},'已隐藏绑定码。若尚未发送，请重新生成。'):h('div',null,'仅发给上面的机器人，收到确认码后刷新本页。',h('div',{style:group},h('code',{style:{userSelect:'all'}},issued.text),
+									h(Tooltip,{label:'复制绑定指令',side:'bottom',portal:true},h('button',{type:'button','aria-label':'复制绑定指令',onClick:copy},h(IconCopyOutlineRegular,{size:16}))))),
+							h('div',{style:group},h('span',{style:muted},`${new Date(r.expires).toLocaleTimeString()} 失效`),
+								r.claimed&&button('确认绑定',()=>run('confirm',{id:r.id,match:r.match}),true,busy),button('取消绑定',()=>run('revoke',{id:r.id}),false,busy)))),
+						data.bindings.map(r=>h('article',{key:r.id},h('header',null,h('strong',null,identify(r)),`发送人 ${r.senderId}`),
+							h('div',{style:group},h('span',{style:muted},permission(r)),button('解绑',()=>run('revoke',{id:r.id}),false,busy)))),
+						data.endpoints.length?h('article',null,h('select',{'aria-label':'选择私聊机器人',value:endpoint,disabled:busy,onChange:e=>{select(e.target.value);allow(false)}},data.endpoints.map(e=>h('option',{key:key(e),value:key(e)},identify(e)))),
+							data.dispatchEnabled?h('label',{style:group},h('input',{type:'checkbox',checked:dispatch,disabled:busy,onChange:e=>allow(e.target.checked)}),'允许此私聊派发和补充任务'):h('span',{style:muted},'仅可查询，站点未开启派发。'),
+							h('div',{style:group},button('生成绑定码',()=>run('issue',{...selected,dispatch}),!data.pending.length,busy||!selected),h('span',{style:muted},'同一机器人的旧码将失效。'))):h('p',{style:muted},'暂无可绑定的机器人。')))
+			}
 			function DispatchRecords({open,refresh}) {
 				const [state,setState]=useState(), [error,setError]=useState('')
 				useEffect(()=>{
@@ -349,10 +411,12 @@ if (typeof window !== 'undefined') {
 				return h('div',null,
 					error && h('div',{role:'status',className:'failure'},error),
 					!state&&!error&&h('div',{role:'status'},'正在读取…'),
+					state?.steward&&h(StewardBindings,{refresh}),
 					state&&h('div',{style:muted},`派出 ${state.totalTasks} · 接收 ${state.totalReceived}`),
 					state&&rows.length===0&&h('p',{style:muted},'暂无派发记录'),
 					rows.map(row=>h('article',{key:(row.received?'in:':'out:')+row.id},
 						h('header',null,h('div',{style:{...group,justifyContent:'space-between'}},h('span',{style:muted},`${row.received?'来自':'派往'} ${row.received?row.peer:row.device} · ${row.worker}`),h('span',{className:['failed','rejected','input_required'].includes(row.state)?'failure':undefined},dispatchLabels[row.state]||row.state)),h('strong',null,row.title||row.id)),
+						row.noticeWarning&&h('div',{className:'failure'},row.noticeWarning,` 回到发起任务的私聊，发送「查询 #${row.id.slice(0,8)}」查看进度。`),
 						row.observationError&&h('span',{className:'failure'},'状态待确认 · ',row.observationError),
 						row.callback&&h('div',{style:row.callback==='deferred'?undefined:muted,className:row.callback==='deferred'?'failure':undefined},({pending:'回报待送达',delivered:'原会话已接收',deferred:'回报待恢复'})[row.callback]),
 						h('details',null,h('summary',null,'查看执行记录'),h('p',null,row.id),h('p',{style:muted},row.cwd),row.summary&&h('p',null,row.summary),row.reason&&h('p',null,row.reason),row.callbackError&&h('p',null,row.callbackError),row.artifacts?.map((artifact,index)=>h('p',{key:index},artifact.path,' · ',({'sha256-verified':'摘要已复验','remote-digest-only':'设备摘要','digest-mismatch':'摘要不一致'})[artifact.result]||artifact.result)),row.received&&row.sessionId&&button('查看执行会话',()=>open(row.sessionId)),h('p',{style:muted},new Date(row.updatedAt).toLocaleString())))))

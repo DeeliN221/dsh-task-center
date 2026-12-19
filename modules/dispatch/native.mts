@@ -1,4 +1,5 @@
-import { receiptOf, stableId, type NativeEvent, type NativeExecutor, type NativeObservation } from './execution.mjs';
+import { NativeInputError, receiptOf, stableId, type NativeEvent, type NativeExecutor, type NativeObservation } from './execution.mjs';
+import { hasNewUserInput, hasQueuedWebInput, inboxSize, inspectTurn, latestTurnRequestId, requestContent, sessionWaiting } from './continuation.mjs';
 import type { DispatchRecord, ExecutionRecord } from './types.mjs';
 
 interface NativeSession {
@@ -56,6 +57,7 @@ export function createNativeExecutor(ctx: NativeHost, invoke: InvokeSession): Na
     // inbox receipt has only just been published in memory.
     const current = ctx.sessions.get(id);
     if (current && !await ctx.sessions.flush(current)) throw new Error('Session persistence did not confirm durability');
+    if (result.header.id !== id) throw new Error('Worker session identity does not match');
     return { cwd: result.header.cwd ?? '', events: result.events, running };
   };
   async function resolveAgent(id: string): Promise<NativeAgent> {
@@ -113,7 +115,7 @@ export function createNativeExecutor(ctx: NativeHost, invoke: InvokeSession): Na
       if (!target || target.cwd !== row.work.cwd || target.running) throw new Error('Selected worker session is unavailable');
       return id;
     },
-    async prompt(row: ExecutionRecord) {
+    async prompt(row: ExecutionRecord, isAuthorized?: () => boolean) {
       const id = row.executionSessionId;
       if (!id) throw new Error('Execution session is not bound');
       await assertUnarchived(id);
@@ -122,8 +124,65 @@ export function createNativeExecutor(ctx: NativeHost, invoke: InvokeSession): Na
       const prior = receiptOf(snapshot.events, row.requestId);
       if (prior.accepted) return;
       if (snapshot.running || prior.otherInput) throw new Error('An unrelated turn owns the execution session');
+      let allowed = true;
+      if (isAuthorized) {
+        try {
+          allowed = isAuthorized() === true;
+        } catch (error) {
+          void error;
+          allowed = false;
+        }
+      }
+      if (!allowed) throw new Error('Admission is no longer authorized');
       const result = await invoke('prompt', { sessionId: id, requestId: row.requestId, mode: 'queue', asyncDispatch: false,
         content: [{ type: 'text', text: `执行以下已派发任务。直接完成目标并回报可核验产物、测试结果及未完成事项。任务 ID ${row.id}。\n${row.work.prompt}${row.work.artifacts.length ? `\n要求交付文件：${JSON.stringify(row.work.artifacts)}` : ''}` }] }) as { accepted?: boolean; sessionId?: string };
+      if (result.accepted !== true || result.sessionId && result.sessionId !== id) throw new Error('Native prompt identity or admission is unconfirmed');
+    },
+    /** Append one authorized follow-up, idempotently by request identity and authorized synchronously before writing. */
+    async append(row, input) {
+      const id = row.executionSessionId;
+      if (!id) throw new Error('Execution session is not bound');
+      await assertUnarchived(id);
+      const snapshot = await observe(id);
+      if (!snapshot) throw new Error('Execution session is unavailable');
+      if (snapshot.cwd !== row.work.cwd) throw new Error('Execution session directory changed');
+      const stored = await read(id);
+      if (!stored) throw new Error('Execution session is unavailable');
+      if (stored.header.id !== id) throw new Error('Worker session identity does not match');
+      if (stored.header.origin === 'subagent') throw new Error('Worker session origin is not supported');
+      const existing = requestContent(stored.events, input.requestId, input.content);
+      if (existing === 'conflict') throw new NativeInputError('content', 'Request id already belongs to another message');
+      if (existing === 'same') return;
+      if (hasQueuedWebInput(stored.events, row.id)) throw new Error('An unrelated input owns the execution session');
+      if (hasNewUserInput(snapshot.events, stored.events, input.requestId)) throw new Error('An unrelated input owns the execution session');
+      if (input.observedThrough !== undefined && stored.events.some(event => event.seq > input.observedThrough! && event.type === 'user/message' && event.data.source?.kind === 'user' && event.data.source.rpcId !== input.requestId)) {
+        throw new NativeInputError('question', 'An unrelated input owns the execution session');
+      }
+      const storedObservation: NativeObservation = { cwd: snapshot.cwd, events: stored.events, running: snapshot.running };
+      if (input.previousRequestId !== undefined) {
+        const prior = inspectTurn(storedObservation, input.previousRequestId);
+        if (prior.canceled || prior.state === 'canceled' || !prior.accepted || !prior.consumed) throw new NativeInputError('previous', 'Previous turn is no longer available');
+      }
+      const waiting = sessionWaiting(storedObservation);
+      if (input.questionId !== undefined) {
+        const latest = latestTurnRequestId(stored.events);
+        if (latest !== input.previousRequestId) throw new NativeInputError('question', 'An unrelated input owns the execution session');
+        if (!waiting) throw new NativeInputError('previous', 'Previous turn is no longer available');
+      } else if (waiting) {
+        throw new NativeInputError('question', 'Execution session is waiting for a question input');
+      }
+      if (snapshot.running || inboxSize(stored.events) > 0) throw new Error('Execution session is busy');
+      let allowed = true;
+      if (input.isAuthorized) {
+        try {
+          allowed = input.isAuthorized() === true;
+        } catch (error) {
+          void error; // A throwing authorization callback denies the write.
+          allowed = false;
+        }
+      }
+      if (!allowed) throw new Error('Task input is no longer authorized');
+      const result = await invoke('prompt', { sessionId: id, requestId: input.requestId, mode: 'queue', asyncDispatch: false, content: [{ type: 'text', text: input.content }] }) as { accepted?: boolean; sessionId?: string };
       if (result.accepted !== true || result.sessionId && result.sessionId !== id) throw new Error('Native prompt identity or admission is unconfirmed');
     },
     async cancel(id) {

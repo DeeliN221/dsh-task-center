@@ -3,9 +3,17 @@ import { realpath, stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { artifactEvidence, MAX_ARTIFACTS, within } from './artifacts.mjs';
-import { isFinished, type ExecutionRecord, type ExecutionService, type WorkLedger, type WorkerRoute, type WorkRequest } from './types.mjs';
+import { encodeTaskInput, hasQueuedWebInput, inboxSize, inputRequestId, inspectTurn, isAuthorizedTaskInput, knownTaskInputs, latestTurnRequestId, requestContent, sessionWaiting } from './continuation.mjs';
+import { isFinished, type ExecutionRecord, type ExecutionService, type TaskInput, type TaskInputOutcome, type WorkLedger, type WorkerRoute, type WorkRequest } from './types.mjs';
 
 export class WorkInputError extends Error {}
+
+/** Structured native admission failure used across the executor boundary. */
+export class NativeInputError extends Error {
+  constructor(readonly code: 'previous' | 'question' | 'content', message: string) {
+    super(message);
+  }
+}
 
 export interface NativeMessage {
   id?: string;
@@ -35,9 +43,10 @@ export interface NativeObservation {
 export interface NativeExecutor {
   observe(sessionId: string): Promise<NativeObservation | null>;
   prepare(row: ExecutionRecord): Promise<string>;
-  prompt(row: ExecutionRecord): Promise<void>;
+  prompt(row: ExecutionRecord, isAuthorized?: () => boolean): Promise<void>;
   cancel(sessionId: string): Promise<void>;
   resumePending(sessionId: string): Promise<void>;
+  append?(row: ExecutionRecord, input: { requestId: string; content: string; isAuthorized?: () => boolean; previousRequestId?: string; questionId?: string; observedThrough?: number }): Promise<void>;
 }
 
 /** The staging Session identity is deterministic; no new execution is created by retrying an ambiguous response. */
@@ -58,7 +67,7 @@ interface Receipt {
 }
 
 /** Identify the actual claimed request and its turn, including durable queued acceptance. */
-export function receiptOf(events: readonly NativeEvent[], requestId: string): Receipt {
+export function receiptOf(events: readonly NativeEvent[], requestId: string, taskId?: string): Receipt {
   const queues = new Map<string, NativeMessage[]>();
   const result: Receipt = { accepted: false, queued: false, consumed: false, otherInput: false };
   const matches = (message: NativeMessage) => message.source?.rpcId === requestId;
@@ -75,7 +84,7 @@ export function receiptOf(events: readonly NativeEvent[], requestId: string): Re
       if (data.outcome === 'canceled' && removed.some(matches)) result.canceled = true;
       queues.set(target, queue);
       if (inserted.some(matches)) result.accepted = true;
-      if (inserted.some(message => message.source?.kind === 'user' && !matches(message))) result.otherInput = true;
+      if (inserted.some(message => message.source?.kind === 'user' && !matches(message) && !(taskId && isAuthorizedTaskInput(message, taskId)))) result.otherInput = true;
     }
     if (event.type === 'turn/start') turn = data.turn;
     if (event.type === 'user/message') {
@@ -84,7 +93,7 @@ export function receiptOf(events: readonly NativeEvent[], requestId: string): Re
         ownedTurn = turn;
         humanSeq = event.seq;
         result.ending = undefined;
-      } else if (data.source?.kind === 'user') {
+      } else if (data.source?.kind === 'user' && !(taskId && isAuthorizedTaskInput(data, taskId))) {
         result.otherInput = true;
       } else if (result.consumed && ((result.goalPhase === 'active' && data.source?.kind === 'goal') || (data.source?.kind === 'boot-recovery' && data.source.humanSeq === humanSeq) || (data.source?.kind === 'retry' && !result.otherInput))) {
         ownedTurn = turn;
@@ -115,6 +124,7 @@ export interface ExecutorOptions {
   signal: AbortSignal;
   log: (message: string) => void;
   retryMs?: number;
+  canAdmit?: (row: ExecutionRecord) => boolean;
 }
 
 /** The execution controller owns admission and settlement independent of any board. */
@@ -124,7 +134,9 @@ export class ExecutionController implements ExecutionService {
   private readonly dirty = new Set<string>();
   private readonly workers: Map<string, WorkerRoute>;
   private readonly sessions = new Map<string, string>();
+  private readonly inputChains = new Map<string, Promise<void>>();
   private readonly unsubscribe: () => void;
+  private closed = false;
 
   constructor(private readonly options: ExecutorOptions) {
     this.workers = new Map(options.workers.map(route => [route.id, route]));
@@ -235,17 +247,19 @@ export class ExecutionController implements ExecutionService {
   }
 
   recover(): void {
-    for (const row of this.options.ledger.list()) if (row.kind === 'execution' && !isFinished(row.state)) this.kick(row.id);
+    for (const row of this.options.ledger.list()) if (row.kind === 'execution' && !isFinished(row.state)) {
+      this.kick(row.id);
+    }
   }
 
   private kick(id: string): void {
-    if (this.options.signal.aborted) return;
+    if (this.options.signal.aborted || this.closed) return;
     const timer = this.retries.get(id);
     if (timer) clearTimeout(timer);
     this.retries.delete(id);
     if (this.flights.has(id)) { this.dirty.add(id); return; }
     const flight = Promise.resolve().then(() => this.reconcile(id)).catch(error => {
-      if (this.options.signal.aborted) return;
+      if (this.options.signal.aborted || this.closed) return;
       // Transport, persistence and admission faults leave the actual outcome unknown.
       try { this.options.ledger.update<ExecutionRecord>(id, row => ({ ...row, observationError: nativeError(error) })); }
       catch (storageError) { this.options.log(`dispatch store unavailable for ${id}: ${nativeError(storageError)}`); }
@@ -258,7 +272,7 @@ export class ExecutionController implements ExecutionService {
   }
 
   private retry(id: string, delay = this.options.retryMs ?? 30000): void {
-    if (this.options.signal.aborted || this.retries.has(id)) return;
+    if (this.options.signal.aborted || this.closed || this.retries.has(id)) return;
     const timer = setTimeout(() => { this.retries.delete(id); this.kick(id); }, delay);
     timer.unref();
     this.retries.set(id, timer);
@@ -267,13 +281,15 @@ export class ExecutionController implements ExecutionService {
   private async reconcile(id: string): Promise<void> {
     const { ledger, native, signal } = this.options;
     signal.throwIfAborted();
+    if (this.closed) return;
     let row = ledger.get(id);
     if (row?.kind !== 'execution' || isFinished(row.state)) return;
     let sessionId = row.executionSessionId ?? row.sessionId;
     let snapshot = await native.observe(sessionId);
     signal.throwIfAborted();
+    if (this.closed) return;
     row = ledger.get(id) as ExecutionRecord;
-    let receipt = receiptOf(snapshot?.events ?? [], row.requestId);
+    let receipt = receiptOf(snapshot?.events ?? [], row.requestId, row.id);
     if (snapshot && snapshot.cwd !== row.work.cwd) throw new Error('Worker session belongs to another directory');
     if (receipt.otherInput && !receipt.accepted) throw new Error('Worker session contains unrelated input');
     if (receipt.accepted) {
@@ -292,7 +308,7 @@ export class ExecutionController implements ExecutionService {
         ledger.update<ExecutionRecord>(id, current => ({ ...current, state, summary: receipt.summary, artifacts, observationError: undefined }));
         return;
       }
-      if (receipt.ending === 'aborted' || receipt.canceled && !receipt.consumed) {
+      if (receipt.ending === 'aborted' || receipt.ending === 'canceled' || receipt.canceled && !receipt.consumed) {
         ledger.update<ExecutionRecord>(id, current => ({ ...current, state: 'canceled', summary: receipt.summary, reason: receipt.ending ?? 'Cancelled before claim' }));
         return;
       }
@@ -307,7 +323,7 @@ export class ExecutionController implements ExecutionService {
       if (row.cancelRequested && !receipt.otherInput && receipt.ending === 'interrupted') {
         await native.cancel(sessionId);
         const after = await native.observe(sessionId);
-        if (after && !after.running && !receiptOf(after.events, row.requestId).queued) {
+        if (after && !after.running && !receiptOf(after.events, row.requestId, row.id).queued) {
           ledger.update<ExecutionRecord>(id, current => ({ ...current, state: 'canceled', reason: 'Native continuation cancelled', summary: receipt.summary }));
         } else this.retry(id);
         return;
@@ -344,25 +360,239 @@ export class ExecutionController implements ExecutionService {
       return;
     }
     signal.throwIfAborted();
+    if (this.closed) return;
     row = ledger.get(id) as ExecutionRecord;
     if (row.cancelRequested) { this.kick(id); return; }
+    if (!row.admitted) {
+      const allowed = this.options.canAdmit ? this.options.canAdmit(row) : !row.principal.startsWith('steward:');
+      if (!allowed) {
+        ledger.update<ExecutionRecord>(id, current => ({ ...current, state: 'rejected', reason: 'Admission is no longer authorized' }));
+        return;
+      }
+    }
     // Prepare never sends input. For an ACP engine a fresh Session may replace the staging Session.
     if (!row.executionSessionId) {
       sessionId = await native.prepare(row);
       signal.throwIfAborted();
+      if (this.closed) return;
       row = ledger.update<ExecutionRecord>(id, current => ({ ...current, executionSessionId: sessionId }));
     }
     if (row.cancelRequested) { this.kick(id); return; }
-    await native.prompt(row);
+    if (!row.admitted) {
+      const allowed = this.options.canAdmit ? this.options.canAdmit(row) : !row.principal.startsWith('steward:');
+      if (!allowed) {
+        ledger.update<ExecutionRecord>(id, current => ({ ...current, state: 'rejected', reason: 'Admission is no longer authorized' }));
+        return;
+      }
+    }
+    if (this.closed) return;
+    const isAuthorized = (): boolean => {
+      try {
+        const latest = ledger.get(id);
+        if (latest?.kind !== 'execution') return false;
+        if (latest.cancelRequested || latest.state === 'canceled' || latest.state === 'rejected') return false;
+        if (latest.executionSessionId !== row.executionSessionId) return false;
+        if (!latest.admitted) {
+          const allowed = this.options.canAdmit ? this.options.canAdmit(latest) : !latest.principal.startsWith('steward:');
+          if (!allowed) return false;
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    await native.prompt(row, isAuthorized);
     // The receipt (including a prompt that completed before the call returned) is read on the same identity.
     this.kick(id);
   }
 
+  /** Append one follow-up input as a single write; callers retry by calling again after observing progress. */
+  async append(principal: string, taskId: string, input: TaskInput): Promise<TaskInputOutcome> {
+    const normalized = this.normalizeInput(input);
+    return this.serial(taskId, () => this.appendInput(principal, taskId, normalized));
+  }
+
+  private normalizeInput(input: TaskInput): TaskInput {
+    const validId = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 256 && !/[\u0000-\u001f\u007f]/u.test(value);
+    if (!validId(input.inputId)) throw new WorkInputError('Input identity is invalid');
+    if (input.questionId !== undefined && !validId(input.questionId)) throw new WorkInputError('Question identity is invalid');
+    if (typeof input.prompt !== 'string' || !input.prompt.trim() || input.prompt.length > 100000) throw new WorkInputError('Input prompt is invalid');
+    if (!Number.isInteger(input.expectedRevision) || input.expectedRevision < 0) throw new WorkInputError('Expected revision is invalid');
+    if (input.artifacts !== undefined) {
+      if (!Array.isArray(input.artifacts) || input.artifacts.length > 16) throw new WorkInputError('Input artifacts are invalid');
+      for (const artifact of input.artifacts) {
+        if (typeof artifact !== 'string' || !artifact || artifact.length > 4096 || artifact.includes('\0')) throw new WorkInputError('Input artifacts are invalid');
+      }
+    }
+    if (input.previousRequestId !== undefined && !validId(input.previousRequestId)) throw new WorkInputError('Previous request identity is invalid');
+    if (input.retry !== undefined && typeof input.retry !== 'boolean') throw new WorkInputError('Retry option is invalid');
+    if (input.isAuthorized !== undefined && typeof input.isAuthorized !== 'function') throw new WorkInputError('Authorization option is invalid');
+    return {
+      inputId: input.inputId,
+      prompt: input.prompt.trim(),
+      expectedRevision: input.expectedRevision,
+      ...(input.questionId === undefined ? {} : { questionId: input.questionId }),
+      ...(input.artifacts === undefined ? {} : { artifacts: [...new Set(input.artifacts)] }),
+      ...(input.previousRequestId === undefined ? {} : { previousRequestId: input.previousRequestId }),
+      ...(input.retry === undefined ? {} : { retry: input.retry }),
+      ...(input.isAuthorized === undefined ? {} : { isAuthorized: input.isAuthorized }),
+    };
+  }
+
+  private serial<T>(taskId: string, run: () => Promise<T>): Promise<T> {
+    const previous = this.inputChains.get(taskId) ?? Promise.resolve();
+    const result = previous.then(run, run);
+    const tail = result.then(() => {}, () => {});
+    this.inputChains.set(taskId, tail);
+    return result.finally(() => {
+      if (this.inputChains.get(taskId) === tail) this.inputChains.delete(taskId);
+    });
+  }
+
+  private async appendInput(principal: string, taskId: string, input: TaskInput): Promise<TaskInputOutcome> {
+    const { ledger, native } = this.options;
+    let row = ledger.get(taskId);
+    if (row?.kind !== 'execution' || row.principal !== principal) throw new Error('Task not found');
+    const requestId = inputRequestId(taskId, input.inputId);
+    const currentRow = (): ExecutionRecord => {
+      const current = ledger.get(taskId);
+      return current?.kind === 'execution' ? current : row as ExecutionRecord;
+    };
+    const outcome = (status: TaskInputOutcome['status'], reason?: TaskInputOutcome['reason'], extra: Partial<TaskInputOutcome> = {}): TaskInputOutcome => {
+      const current = currentRow();
+      return {
+        status,
+        inputId: input.inputId,
+        requestId,
+        taskRevision: current.revision,
+        resultRevision: current.revision,
+        ...(reason === undefined ? {} : { reason }),
+        ...extra,
+      };
+    };
+    if (input.expectedRevision !== row.revision) return outcome('conflict', 'revision');
+    if (row.cancelRequested || row.state === 'canceled') return outcome('conflict', 'finished');
+    const boundSession = row.executionSessionId;
+    if (!boundSession) {
+      if (isFinished(row.state)) return outcome('conflict', 'session');
+      return outcome('queued', 'session');
+    }
+
+    let snapshot: NativeObservation | null;
+    try {
+      snapshot = await native.observe(boundSession);
+    } catch {
+      return outcome('unknown', 'observation');
+    }
+    if (!snapshot || snapshot.cwd !== row.work.cwd) return outcome('conflict', 'session');
+
+    const content = encodeTaskInput(input);
+    const existing = requestContent(snapshot.events, requestId, content);
+    if (existing === 'conflict') return outcome('conflict', 'content');
+    const latest = latestTurnRequestId(snapshot.events);
+    const known = knownTaskInputs(snapshot.events, {taskId, requestId, questionId: input.questionId});
+    const own = known.find(entry => entry.rpcId === requestId);
+    if (own) {
+      this.kick(taskId);
+      return outcome('admitted', undefined, {
+        stale: own.stale,
+        ...(own.turn === undefined ? {} : { turn: own.turn }),
+        ...(own.ending === undefined ? {} : { ending: own.ending }),
+        ...(own.summary === undefined ? {} : { summary: own.summary }),
+      });
+    }
+    if (existing === 'same') return outcome('conflict', 'content');
+    if (hasQueuedWebInput(snapshot.events, taskId)) return outcome('conflict', 'question');
+    const previous = input.previousRequestId ?? row.requestId;
+    const latestIsTaskInput = latest !== undefined && snapshot.events.some(e => e.type === 'user/message' &&
+      e.data.source?.rpcId === latest && isAuthorizedTaskInput(e.data, taskId));
+    const latestIsWeb = latest !== undefined && latest !== row.requestId && !latestIsTaskInput;
+    const waiting = sessionWaiting(snapshot);
+    if (input.questionId !== undefined) {
+      const answered = known.find(entry => entry.rpcId !== requestId && entry.questionId === input.questionId && (entry.accepted || entry.consumed || entry.queued));
+      if (answered) return outcome('conflict', 'question');
+      if (waiting && latestIsWeb) return outcome('conflict', 'question');
+      if (!waiting || latest !== previous) {
+        if (previous === row.requestId && !row.admitted) return outcome('queued', 'previous');
+        return outcome('conflict', 'previous');
+      }
+    } else if (waiting) {
+      return outcome('conflict', 'question');
+    }
+    if (previous === row.requestId) {
+      if (!row.admitted) return outcome('queued', 'previous');
+    } else {
+      const prior = inspectTurn(snapshot, previous);
+      if (prior.canceled || prior.state === 'canceled') return outcome('conflict', 'previous');
+      if (!prior.accepted || !prior.consumed) return outcome('queued', 'previous');
+    }
+    if (snapshot.running || inboxSize(snapshot.events) > 0) return outcome('queued', 'busy');
+
+    const current = currentRow();
+    row = current;
+    if (input.expectedRevision !== row.revision) return outcome('conflict', 'revision');
+    if (row.cancelRequested || row.state === 'canceled') return outcome('conflict', 'finished');
+    if (row.executionSessionId !== boundSession) return outcome('conflict', 'session');
+
+    const isAuthorized = (): boolean => {
+      try {
+        const latest = ledger.get(taskId);
+        if (latest?.kind !== 'execution' || latest.principal !== principal) return false;
+        if (latest.cancelRequested || latest.state === 'canceled') return false;
+        if (input.expectedRevision !== latest.revision) return false;
+        if (latest.executionSessionId !== boundSession) return false;
+        return input.isAuthorized ? input.isAuthorized() === true : true;
+      } catch {
+        return false;
+      }
+    };
+    if (!isAuthorized()) return outcome('conflict', 'unauthorized');
+    if (!native.append) return outcome('unknown', 'delivery');
+
+    const observedThrough = snapshot.events.reduce((latestSeq, event) => Math.max(latestSeq, event.seq), -1);
+    try {
+      await native.append(row, {
+        requestId,
+        content,
+        isAuthorized,
+        previousRequestId: previous,
+        observedThrough,
+        ...(input.questionId === undefined ? {} : { questionId: input.questionId }),
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message.toLowerCase() : '';
+      if (error instanceof NativeInputError) return outcome('conflict', error.code);
+      if (message.includes('unrelated input') || message.includes('owns the execution session')) return outcome('conflict', 'question');
+      if (message.includes('busy')) return outcome('queued', 'busy');
+      if (message.includes('unauthorized') || message.includes('no longer authorized')) return outcome('conflict', 'unauthorized');
+      return outcome('unknown', 'delivery');
+    }
+
+    this.kick(taskId);
+    let after: NativeObservation | null;
+    try {
+      after = await native.observe(boundSession);
+    } catch {
+      return outcome('unknown', 'observation');
+    }
+    if (!after || after.cwd !== row.work.cwd) return outcome('unknown', 'observation');
+    if (requestContent(after.events, requestId, content) === 'conflict') return outcome('conflict', 'content');
+    const [receipt] = knownTaskInputs(after.events, {taskId, requestId});
+    if (!receipt || !receipt.accepted) return outcome('unknown', 'observation');
+    return outcome('admitted', undefined, {
+      stale: receipt.stale,
+      ...(receipt.turn === undefined ? {} : { turn: receipt.turn }),
+      ...(receipt.ending === undefined ? {} : { ending: receipt.ending }),
+      ...(receipt.summary === undefined ? {} : { summary: receipt.summary }),
+    });
+  }
+
   async close(): Promise<void> {
+    this.closed = true;
     this.unsubscribe();
     for (const timer of this.retries.values()) clearTimeout(timer);
     this.retries.clear();
-    await Promise.allSettled([...this.flights.values()]);
+    await Promise.allSettled([...this.flights.values(), ...this.inputChains.values()]);
   }
 }
 

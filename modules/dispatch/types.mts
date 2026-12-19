@@ -108,4 +108,34 @@ export interface ExecutionService {
   list(principal: string): ExecutionRecord[];
   cancel(principal: string, id: string): Promise<ExecutionRecord>;
   subscribe(principal: string, id: string, signal: AbortSignal): AsyncIterable<ExecutionRecord>;
+  /** Append one authorized follow-up with one native attempt; unknown outcomes and authorization failures are never replayed automatically. */
+  append(principal: string, taskId: string, input: TaskInput): Promise<TaskInputOutcome>;
+}
+
+/** An authorized follow-up to an existing execution session. */
+export interface TaskInput {
+  inputId: string;
+  prompt: string;
+  expectedRevision: number;
+  questionId?: string;
+  artifacts?: string[];
+  previousRequestId?: string;
+  /** Compatibility field; background retries are not performed even when this is true. External durable queues decide when to call append again. */
+  retry?: boolean;
+  /** Final authorization check, called synchronously immediately before the native write. */
+  isAuthorized?: () => boolean;
+}
+
+/** Structured follow-up outcome; callers map these fields to their own task state. */
+export interface TaskInputOutcome {
+  status: 'queued' | 'admitted' | 'conflict' | 'unknown';
+  inputId: string;
+  requestId: string;
+  taskRevision: number;
+  resultRevision?: number;
+  turn?: number;
+  ending?: string;
+  summary?: string;
+  stale?: boolean;
+  reason?: 'revision' | 'content' | 'question' | 'session' | 'unauthorized' | 'finished' | 'previous' | 'busy' | 'delivery' | 'observation';
 }
