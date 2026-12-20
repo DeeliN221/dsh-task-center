@@ -193,5 +193,5 @@ Keep the previous `0.2.3` or `0.1.2` archive and `@linxin666/dsh-client-ui-task-
 
 ## License & Notices
 
-- `dsh-task-center` packaging, supervisor, cron, notifications, and unified UI: [MIT](LICENSE) © zzl.
+- `dsh-task-center` packaging, supervisor, cron, notifications, and unified UI: [MITNC-1.0](LICENSE) © zzl.
 - Absorbed Task Board (`vendor/task-board/`, from `@linxin666/dsh-client-ui-task-board@0.4.15`): Apache-2.0. See [NOTICE.md](NOTICE.md) and [`vendor/task-board/LICENSE`](vendor/task-board/LICENSE).

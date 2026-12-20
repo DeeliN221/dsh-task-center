@@ -2,7 +2,7 @@
   "name": "dsh-task-center",
   "version": "0.4.1",
   "private": false,
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "author": "zzl",
   "type": "module",
   "description": "Unified task center for DSH: task board, cross-device execution, script scheduler, supervisor follow-ups and managed notifications in one bundle",

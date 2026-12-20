@@ -188,5 +188,5 @@ dsh plugin add git+ssh://git@gitea/zzl/dsh-task-center.git
 
 ## 许可与致谢
 
-- `dsh-task-center` 打包、主管、脚本定时、托管通知与统一面板代码：[MIT](LICENSE) © zzl。
+- `dsh-task-center` 打包、主管、脚本定时、托管通知与统一面板代码：[MITNC-1.0](LICENSE) © zzl。
 - 吸收的任务看板代码（`vendor/task-board/`，源自 `@linxin666/dsh-client-ui-task-board@0.4.15`）：Apache-2.0 许可，详见 [NOTICE.md](NOTICE.md) 与 [`vendor/task-board/LICENSE`](vendor/task-board/LICENSE)。
