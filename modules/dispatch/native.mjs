@@ -71,7 +71,12 @@ export function createNativeExecutor(ctx, invoke) {
         async prepare(row) {
             let snapshot = await observe(row.sessionId);
             if (!snapshot) {
-                const created = await invoke('create', { sessionId: row.sessionId, cwd: row.work.cwd, ...(row.route.agentPreset ? { agentPreset: row.route.agentPreset } : {}) });
+                const cwd = row.work.cwd;
+                const workspace = await ctx.workspaceRegistry.resolveByPath(cwd);
+                if (workspace && workspace.path !== cwd)
+                    throw new Error('Dispatch directory changed before session creation');
+                const target = workspace ? { workspaceId: workspace.id } : { cwd };
+                const created = await invoke('create', { sessionId: row.sessionId, ...target, ...(row.route.agentPreset ? { agentPreset: row.route.agentPreset } : {}) });
                 if (created.sessionId !== row.sessionId)
                     throw new Error('Native create did not preserve the requested session identity');
                 snapshot = await observe(row.sessionId);

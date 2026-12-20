@@ -23,7 +23,10 @@ export interface NativeHost {
   sessions: { get(id: string): NativeSession | undefined; flush(session: NativeSession): Promise<boolean> };
   agents: { get(id: string): NativeAgent | undefined };
   sessionQuery: { readSession(id: string): Promise<{ session: NativeSession['header']; events: NativeEvent[]; inheritedEventCount?: number }> };
-  workspaceRegistry: { archivedSessionIds: readonly string[] };
+  workspaceRegistry: {
+    archivedSessionIds: readonly string[];
+    resolveByPath(path: string): Promise<{ id: string; path: string } | undefined>;
+  };
   llm: { resolveCallConfig(selection: { provider: string; model: string; reasoningEffort?: string }): Promise<unknown> };
   get(name: string): unknown;
 }
@@ -88,7 +91,11 @@ export function createNativeExecutor(ctx: NativeHost, invoke: InvokeSession): Na
     async prepare(row) {
       let snapshot = await observe(row.sessionId);
       if (!snapshot) {
-        const created = await invoke('create', { sessionId: row.sessionId, cwd: row.work.cwd, ...(row.route.agentPreset ? { agentPreset: row.route.agentPreset } : {}) }) as { sessionId?: string };
+        const cwd = row.work.cwd;
+        const workspace = await ctx.workspaceRegistry.resolveByPath(cwd);
+        if (workspace && workspace.path !== cwd) throw new Error('Dispatch directory changed before session creation');
+        const target = workspace ? { workspaceId: workspace.id } : { cwd };
+        const created = await invoke('create', { sessionId: row.sessionId, ...target, ...(row.route.agentPreset ? { agentPreset: row.route.agentPreset } : {}) }) as { sessionId?: string };
         if (created.sessionId !== row.sessionId) throw new Error('Native create did not preserve the requested session identity');
         snapshot = await observe(row.sessionId);
       }

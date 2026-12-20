@@ -62,7 +62,10 @@ function fixture(options: {
       if (!entry) { const error = new Error('not found') as Error & {code?: string}; error.code = 'SESSION_QUERY_SESSION_NOT_FOUND'; throw error; }
       return {session: entry.session, events: entry.events, ...(options.storedInherited === undefined ? {} : {inheritedEventCount: options.storedInherited})};
     }},
-    workspaceRegistry: {archivedSessionIds: [] as string[]},
+    workspaceRegistry: {
+      archivedSessionIds: [] as string[],
+      resolveByPath: async (_path: string): Promise<{id: string; path: string} | undefined> => undefined,
+    },
     llm: {resolveCallConfig: async () => ({})},
     get: () => undefined,
   };
@@ -76,6 +79,41 @@ function fixture(options: {
 }
 
 const rowFor = (requestId = 'req', sid = 'sid') => ({id: 'task', executionSessionId: sid, work: {prompt: 'run', cwd: '/work', worker: 'local', artifacts: []}, requestId} as any);
+
+test('new dispatch sessions use the exact registered workspace and keep unregistered directories ungrouped', async () => {
+  for (const registered of [true, false]) {
+    let created = false;
+    const f = fixture({stored: new Map(), invoke: async (method, request) => {
+      assert.equal(method, 'create');
+      assert.deepEqual(request, {sessionId: 'sid', agentPreset: 'review', ...(registered ? {workspaceId: 'repo'} : {cwd: '/work'})});
+      created = true;
+      return {sessionId: 'sid'};
+    }});
+    const getSession = f.ctx.sessions.get;
+    f.ctx.sessions.get = id => created ? getSession(id) : undefined;
+    let lookups = 0;
+    f.ctx.workspaceRegistry.resolveByPath = async path => {
+      assert.equal(path, '/work');
+      lookups++;
+      return registered ? {id: 'repo', path} : undefined;
+    };
+    const row = {...rowFor(), sessionId: 'sid', route: {...worker, agentPreset: 'review'}};
+    assert.equal(await f.native.prepare(row), 'sid');
+    assert.equal(await f.native.prepare(row), 'sid');
+    assert.equal(lookups, 1);
+    assert.equal(f.calls.length, 1);
+  }
+});
+
+test('a changed directory or failed lookup cannot create an ungrouped replacement', async () => {
+  const f = fixture({active: false, stored: new Map()});
+  const row = {...rowFor(), sessionId: 'sid', route: worker};
+  f.ctx.workspaceRegistry.resolveByPath = async () => ({id: 'other', path: '/elsewhere'});
+  await assert.rejects(() => f.native.prepare(row), /directory changed/);
+  f.ctx.workspaceRegistry.resolveByPath = async () => { throw new Error('lookup failed'); };
+  await assert.rejects(() => f.native.prepare(row), /lookup failed/);
+  assert.equal(f.calls.length, 0);
+});
 
 test('native observe validates identity, slices inherited events and enforces durability', async () => {
   const ok = fixture({events: [{type: 'x', data: {}, seq: 1}, {type: 'y', data: {}, seq: 2}], inherited: 1, header: {id: 'sid', cwd: '/work', origin: 'subagent'}});
