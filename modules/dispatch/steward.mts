@@ -4,7 +4,7 @@ import { artifactEvidence } from './artifacts.mjs';
 import { inspectTurn, inputRequestId } from './continuation.mjs';
 import { stableId, type ExecutionController, type NativeExecutor, type NativeObservation } from './execution.mjs';
 import type { ExecutionRecord, WorkRequest } from './types.mjs';
-import { consult, type AdviceModel } from './steward-advice.mjs';
+import { consult, type AdviceModel, type AdvisorDefaults } from './steward-advice.mjs';
 import { plan, segments, type Choice, type Candidate, type Plan } from './steward-plan.mjs';
 import { digest, isRoute, routeId, StewardStore, type Binding, type Destination, type Endpoint, type PrivateRoute, type Project } from './steward-store.mjs';
 
@@ -19,7 +19,8 @@ export interface PrivateIm {
 }
 interface Options {
   db: StewardStore; service: ExecutionController; native: NativeExecutor; im(): PrivateIm | undefined;
-  publish?(): void; visible(id: string): boolean; model(): AdviceModel; signal: AbortSignal; log(message: string): void;
+  publish?(): void; visible(id: string): boolean; model(): AdviceModel; defaults?(): AdvisorDefaults | undefined;
+  signal: AbortSignal; log(message: string): void;
 }
 interface Reply {handled: boolean; reply?: string; isAuthorized?(): boolean; onSent?(ids: string[]): void}
 interface Intake extends Reply {consult?: Extract<Plan, {kind: 'consult'}>; download?: string}
@@ -193,7 +194,7 @@ export class ImSteward {
       this.active.set(abort, binding.id);
       try {
         const signal = AbortSignal.any([abort.signal, this.opts.signal, AbortSignal.timeout(this.settings.ttlMs)]);
-        const reply = await consult(this.opts.model(), this.settings, result.consult.projects, result.consult.prompt, signal);
+        const reply = await consult(this.opts.model(), this.settings, result.consult.projects, result.consult.prompt, signal, this.opts.defaults?.());
         return isAuthorized() ? {handled: true, reply, isAuthorized} : {handled: true};
       } catch (error) { return isAuthorized() ? {handled: true, reply: '顾问意见暂时无法核实。', isAuthorized} : {handled: true}; }
       finally { this.active.delete(abort); }

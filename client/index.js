@@ -424,6 +424,8 @@ if (typeof window !== 'undefined') {
 			function Reviews({open}) {
 				const [page,show]=useState('inbox'), [filter,select]=useState('all'), [data,update]=useState(), [message,notice]=useState(''), [busy,wait]=useState(false)
 				const [dispatchAvailable,setDispatchAvailable]=useState(false), [dispatchRefresh,setDispatchRefresh]=useState(0)
+				const [reviewMissing,setReviewMissing]=useState(false)
+				const dispatchOnly=reviewMissing && dispatchAvailable
 				const current=useRef()
 				async function run(args) {
 					if (current.current) return
@@ -432,31 +434,38 @@ if (typeof window !== 'undefined') {
 					wait(true); notice('')
 					try {
 						const response=await window.fetch('/plugins/dsh-task-center/action',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'review',args}),signal:ctl.signal})
+						if (current.current!==ctl) return
+						if (args.op==='list' && [404,405].includes(response.status)) {
+							setReviewMissing(true)
+							notice('无法访问任务审阅')
+							return
+						}
 						const result=await response.json()
 						if (!response.ok||!result.ok) throw new Error(result.error||'无法访问任务审阅')
-						if (current.current===ctl) {update(result);notice(({answer:'答复已入队',create:'已创建待办，尚未运行',ignoreError:'已忽略当前版本和目标版本下的此错误',ignore:'已忽略此版本'})[args.op]||'')}
+						if (current.current===ctl) {setReviewMissing(false);update(result);notice(({answer:'答复已入队',create:'已创建待办，尚未运行',ignoreError:'已忽略当前版本和目标版本下的此错误',ignore:'已忽略此版本'})[args.op]||'')}
 					} catch (error) {if (!ctl.signal.aborted) notice(`${error.message}，请刷新核对。`)}
 					finally {if (current.current===ctl) {wait(false);current.current=null}}
 				}
 				useEffect(()=>{void run({op:'list'});return ()=>{current.current?.abort();current.current=null}},[])
 				useEffect(()=>{const ctl=new AbortController();void window.fetch('/plugins/dsh-agent-dispatch/state',{signal:ctl.signal,cache:'no-store'}).then(response=>{if(!ctl.signal.aborted)setDispatchAvailable(response.ok)}).catch(()=>{});return ()=>ctl.abort()},[])
+				const selectedPage=dispatchOnly?'dispatch':page
 				const items=data?.items.filter(i=>filter==='all'||i.kind===filter)||[]
 				const {Tooltip,IconRefreshOutlineRegular}=require('@deepseek-ai/dsh-client-ui-primitives')
 				return h('div',{className:'dsh-reviews'},h('style',null,reviewStyles),
-					h('nav',{'aria-label':'任务审阅'},(dispatchAvailable?['inbox','delivery','watch','dispatch']:['inbox','delivery','watch']).map(k=>h('button',{key:k,type:'button',onClick:()=>show(k),'aria-current':page===k?'page':undefined},labels[k])),
-						h(Tooltip,{label:'刷新',side:'bottom',align:'end',portal:true},h('button',{type:'button',className:'refresh','aria-label':'刷新',disabled:busy&&page!=='dispatch',onClick:()=>page==='dispatch'?setDispatchRefresh(value=>value+1):run({op:'list'})},h(IconRefreshOutlineRegular,{size:16})))),
-					page!=='dispatch'&&h('div',{role:'status'},busy?'正在读取…':message),
-					page==='dispatch'&&h(DispatchRecords,{open,refresh:dispatchRefresh}),
-					data && page==='inbox' && h('div',null,h('div',{className:'filters',role:'group','aria-label':'筛选事项'},['decide','waiting','review','all'].map(k=>
+					h('nav',{'aria-label':'任务审阅'},(dispatchOnly?['dispatch']:dispatchAvailable?['inbox','delivery','watch','dispatch']:['inbox','delivery','watch']).map(k=>h('button',{key:k,type:'button',onClick:()=>show(k),'aria-current':selectedPage===k?'page':undefined},labels[k])),
+						h(Tooltip,{label:'刷新',side:'bottom',align:'end',portal:true},h('button',{type:'button',className:'refresh','aria-label':'刷新',disabled:busy&&selectedPage!=='dispatch',onClick:()=>selectedPage==='dispatch'?setDispatchRefresh(value=>value+1):run({op:'list'})},h(IconRefreshOutlineRegular,{size:16})))),
+					selectedPage!=='dispatch'&&h('div',{role:'status'},busy?'正在读取…':message),
+					selectedPage==='dispatch'&&h(DispatchRecords,{open,refresh:dispatchRefresh}),
+					data && selectedPage==='inbox' && h('div',null,h('div',{className:'filters',role:'group','aria-label':'筛选事项'},['decide','waiting','review','all'].map(k=>
 						h('button',{key:k,type:'button','aria-pressed':filter===k,onClick:()=>select(k)},`${labels[k]} ${data.items.filter(i=>k==='all'||i.kind===k).length}`))),
 						items.length?items.map(item=>h(Question,{key:item.id,item,run,open,showKind:filter==='all'})):'暂无待处理事项'),
-					data && page==='delivery' && (data.deliveries.length?data.deliveries.map(d=>h(Delivery,{key:d.taskId,data:d,run,open})):'暂无交付记录'),
-					data && page==='watch' && h(Inspection,{key:data.watch?.scope,data,run}))
+					data && selectedPage==='delivery' && (data.deliveries.length?data.deliveries.map(d=>h(Delivery,{key:d.taskId,data:d,run,open})):'暂无交付记录'),
+					data && selectedPage==='watch' && h(Inspection,{key:data.watch?.scope,data,run}))
 			}
 			function apply(ctx) {
 				ctx.inject?.(['slots','sidebarRightTabs'], scope=>{
 					const id='dsh-task-center.review', name='sidebar.right.pane.tab', title=()=>'任务审阅'
-					scope.effect(()=>scope.sidebarRightTabs.register({id,kind:'task-review',title,guide:[{id:'review',order:75,title,description:()=>'收件箱、交付清单和巡检建议'}]}),'task-review.type')
+					scope.effect(()=>scope.sidebarRightTabs.register({id,kind:'task-review',title,guide:[{id:'review',order:75,title,description:()=>'查看派发进度、私聊管家和待审阅事项'}]}),'task-review.type')
 					scope.effect(()=>scope.slots.inject(name,()=>scope.slots.register({name,key:id,inject:()=>({open:session=>scope.get('uiWorkspace').openSession(session)})},Reviews)),'task-review.body')
 				})
 				const browser = window

@@ -28,9 +28,12 @@ function briefs(value) {
     if (!Array.isArray(value) || value.length > 8)
         throw new Error('Invalid advisor list');
     return value.map(item => {
-        if (!object(item) || !text(item.name) || !text(item.brief) || !isAbsolute(item.brief) || resolve(item.brief) !== item.brief)
-            throw new Error('Configure each advisor with one absolute brief file');
-        return { name: item.name, brief: item.brief };
+        if (!object(item) || !text(item.name) || ('folder' in item) === ('brief' in item))
+            throw new Error('Choose one advisor folder or brief');
+        const source = 'folder' in item ? item.folder : item.brief;
+        if (!text(source) || !isAbsolute(source) || resolve(source) !== source)
+            throw new Error('Use an absolute advisor path');
+        return 'folder' in item ? { name: item.name, folder: source } : { name: item.name, brief: source };
     });
 }
 /** Only configured local projects and a single worker are selectable from IM. */
@@ -63,6 +66,13 @@ export function stewardSettings(value, roots, workers, defaultWorker) {
             throw new Error('Expected project-relative artifacts');
         return { name: p.name, cwd, artifacts, keywords: strings(p.keywords ?? []), advisors: briefs(p.advisors) };
     });
+    const sources = new Map();
+    for (const advisor of projects.flatMap(p => p.advisors)) {
+        const source = 'folder' in advisor ? `folder:${advisor.folder}` : `brief:${advisor.brief}`;
+        if (sources.has(advisor.name) && sources.get(advisor.name) !== source)
+            throw new Error('Conflicting sources for one advisor');
+        sources.set(advisor.name, source);
+    }
     function flag(v) {
         if (v !== undefined && typeof v !== 'boolean')
             throw new Error('Expected a boolean steward switch');

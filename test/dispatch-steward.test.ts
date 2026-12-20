@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync, readFileSync, existsSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, readFileSync, existsSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -98,7 +98,7 @@ function setup(t, overrides = {}) {
     const db = new StewardStore(state, settings);
     const ledger = openWorkLedger(state);
     const service = new ExecutionController({ledger, native, roots: [dir], workers: [worker], signal, log, canAdmit: row => steward.canAdmit(row)});
-    const steward = new ImSteward({db, native, service, im: () => im, visible: () => env.visible, model: () => model, signal, log});
+    const steward = new ImSteward({db, native, service, im: () => im, visible: () => env.visible, model: () => model, defaults: () => env.defaults, signal, log});
     const stop = ledger.subscribe(row => steward.changed(row.id));
     Object.assign(env, {db, service, native, model, im, steward, close: async () => {
       stop(); lifetime.abort(); await Promise.all([service.close(), steward.close()]);
@@ -461,6 +461,39 @@ test('load media only once, in the right private chat and revoke retained files'
   assert.equal(file.path.includes('..'), false);
   await s.steward.manage({action: 'revoke', id});
   assert.equal(existsSync(file.path), false);
+});
+
+test('one current model selection serves each relevant folder and the summary', async t => {
+  const s = setup(t);
+  await s.bind(wx);
+  const projects = ['三维地形', '一起选地点', '费用'].map((name, i) => {
+    const folder = join(s.dir, String(i));
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'AGENTS.md'), name);
+    writeFileSync(join(folder, '资料.md'), `产品材料${i}`);
+    return {name, cwd: s.dir, advisors: [{name, folder}]};
+  });
+  const options = {enabled: true, site: 'https://example.invalid', projects};
+  const parse = () => stewardSettings(options, [s.dir], [worker], worker.id);
+  projects[1].advisors.push(projects[0].advisors[0]);
+  s.settings.projects = parse().projects;
+  let selections = 0;
+  s.defaults = {currentSelection: () => ({provider: 'fixture', model: `test-${++selections}`, reasoningEffort: 'medium'})};
+  const result = await s.receive(wx, '哪个产品能看三维地形，两个人一起选地点方便吗，费用如何？');
+  assert.match(result.reply, /产品材料0[^]*产品材料1[^]*产品材料2/);
+  assert.equal(s.models.length, 4);
+  assert.ok(s.models.every(r => r.model === 'test-1' && r.reasoningEffort === 'medium' && !r.tools));
+  for (const [i, req] of s.models.slice(0, 3).entries()) assert.equal(req.data.material, `${projects[i].name}\n\n--- 资料.md ---\n产品材料${i}`);
+  await s.receive(wx, '哪些产品能看三维地形？');
+  assert.equal(s.models.length, 6);
+  assert.equal(s.models.at(-1).model, 'test-2');
+  assert.equal(s.tasks().length, 0);
+  projects[1].advisors[1] = {name: projects[0].name, folder: s.dir};
+  assert.throws(parse, /Conflicting sources/);
+  projects[1].advisors[1] = {name: '甲', folder: s.dir, brief: s.dir};
+  assert.throws(parse, /folder or brief/);
+  projects[1].advisors[1] = {name: '甲', folder: '../甲'};
+  assert.throws(parse, /absolute advisor path/);
 });
 
 test('isolated advisors see one brief each, and the final answer retains the trade-off and absence', async t => {

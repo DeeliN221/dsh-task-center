@@ -13,7 +13,8 @@ export interface PrivateRoute extends Endpoint {senderId: string; chatId: string
 export interface Destination extends PrivateRoute {digest: string; chatType: 'direct'; conversationKey: string}
 export interface Binding extends PrivateRoute {id: string; dispatch: boolean; created: number; target: Destination}
 interface Challenge extends Endpoint {id: string; expires: number; dispatch: boolean; digest?: string; claimed?: PrivateRoute; target?: Destination; match?: string}
-export interface Project {name: string; keywords: string[]; cwd: string; artifacts: string[]; advisors: Array<{name: string; brief: string}>}
+type Advisor = {name: string; brief: string} | {name: string; folder: string};
+export interface Project {name: string; keywords: string[]; cwd: string; artifacts: string[]; advisors: Advisor[]}
 export interface StewardSettings {
   site: string; worker: WorkerRoute; projects: Project[]; endpoints: Endpoint[];
   dispatch: boolean; crossRead: boolean; crossWrite: boolean; notify: boolean;
@@ -42,8 +43,10 @@ function briefs(value: unknown): Project['advisors'] {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > 8) throw new Error('Invalid advisor list');
   return value.map(item => {
-    if (!object(item) || !text(item.name) || !text(item.brief) || !isAbsolute(item.brief) || resolve(item.brief) !== item.brief) throw new Error('Configure each advisor with one absolute brief file');
-    return {name: item.name, brief: item.brief};
+    if (!object(item) || !text(item.name) || ('folder' in item) === ('brief' in item)) throw new Error('Choose one advisor folder or brief');
+    const source = 'folder' in item ? item.folder : item.brief;
+    if (!text(source) || !isAbsolute(source) || resolve(source) !== source) throw new Error('Use an absolute advisor path');
+    return 'folder' in item ? {name: item.name, folder: source} : {name: item.name, brief: source};
   });
 }
 
@@ -68,6 +71,12 @@ export function stewardSettings(value: unknown, roots: string[], workers: Worker
     if (artifacts.length > MAX_ARTIFACTS || artifacts.some(path => isAbsolute(path) || !within(cwd, resolve(cwd, path)))) throw new Error('Expected project-relative artifacts');
     return {name: p.name, cwd, artifacts, keywords: strings(p.keywords ?? []), advisors: briefs(p.advisors)};
   });
+  const sources = new Map<string, string>();
+  for (const advisor of projects.flatMap(p => p.advisors)) {
+    const source = 'folder' in advisor ? `folder:${advisor.folder}` : `brief:${advisor.brief}`;
+    if (sources.has(advisor.name) && sources.get(advisor.name) !== source) throw new Error('Conflicting sources for one advisor');
+    sources.set(advisor.name, source);
+  }
   function flag(v: unknown): boolean {
     if (v !== undefined && typeof v !== 'boolean') throw new Error('Expected a boolean steward switch');
     return v === true;

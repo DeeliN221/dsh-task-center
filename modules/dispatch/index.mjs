@@ -119,6 +119,7 @@ export function apply(ctx, config) {
         const config = settings.steward;
         const instance = steward = new ImSteward({ db: new StewardStore(settings.stateDir, config), service, native, signal, log,
             im: () => ctx.get('dshIm'), model: () => ctx.get('llm'),
+            defaults: () => ctx.get('agentDefaultModel'),
             visible: id => Array.isArray(ctx.workspaceRegistry.archivedSessionIds) && !ctx.workspaceRegistry.archivedSessionIds.includes(id),
             publish: () => { for (const listener of updates)
                 listener(); } });

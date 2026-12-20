@@ -215,7 +215,7 @@ export class ImSteward {
             this.active.set(abort, binding.id);
             try {
                 const signal = AbortSignal.any([abort.signal, this.opts.signal, AbortSignal.timeout(this.settings.ttlMs)]);
-                const reply = await consult(this.opts.model(), this.settings, result.consult.projects, result.consult.prompt, signal);
+                const reply = await consult(this.opts.model(), this.settings, result.consult.projects, result.consult.prompt, signal, this.opts.defaults?.());
                 return isAuthorized() ? { handled: true, reply, isAuthorized } : { handled: true };
             }
             catch (error) {
