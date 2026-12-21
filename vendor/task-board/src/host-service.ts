@@ -914,6 +914,9 @@ export class TaskBoardHostService {
         ...(reuseSessionId === undefined ? {} : { reuseSessionId }),
         ...(forcedPreset === undefined ? {} : { agentPreset: forcedPreset }),
         ...(promptContext === undefined ? {} : { promptContext }),
+        // A scheduled occurrence restores its reused Session from an accidental
+        // archive before prompting; a manual run keeps the archive respected.
+        ...(schedule === undefined ? {} : { scheduled: true }),
         // The frozen global switch travels with the launch, so the runner's
         // arming decision is exactly the one made above.
         goalEnabled,

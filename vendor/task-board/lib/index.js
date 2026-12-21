@@ -6407,7 +6407,7 @@ var HostExecutionRunner = class HostExecutionRunner {
 		let reused = options.reuseSessionId;
 		if (reused !== void 0) {
 			try {
-				options.onSession?.(reused), await this.assertReusedPreset(reused, mode), await this.pinAndPrompt(reused, task, permission, options.promptContext, options.onGoalArmed, options.goalEnabled === !0, options.catalog);
+				options.onSession?.(reused), options.scheduled === !0 && await this.unarchiveReusedSession(reused), await this.assertReusedPreset(reused, mode), await this.pinAndPrompt(reused, task, permission, options.promptContext, options.onGoalArmed, options.goalEnabled === !0, options.catalog);
 			} catch (error) {
 				throw new SessionLaunchError(reused, error);
 			}
@@ -6432,6 +6432,19 @@ var HostExecutionRunner = class HostExecutionRunner {
 			throw new SessionLaunchError(sessionId, error);
 		}
 		return sessionId;
+	}
+	/**
+	* Lift the archive on a Session a scheduled occurrence continues.
+	*
+	* A user may archive the card's latest conversation by accident; the archive
+	* gate then rejects every model step, so a reused scheduled run would end
+	* `blocked`. The scheduled occurrence owns this continuity, so it unarchives
+	* the Session first. Unarchiving one that is not archived is a no-op on the
+	* Host and costs one request per scheduled reuse.
+	* @param sessionId - the reused Session about to be prompted.
+	*/
+	async unarchiveReusedSession(sessionId) {
+		await this.invoke("workspace", "unarchiveSession", { sessionId });
 	}
 	/**
 	* Queue one follow-up user message into an existing execution session.
@@ -7987,6 +8000,7 @@ var TaskBoardHostService = class {
 				...reuseSessionId === void 0 ? {} : { reuseSessionId },
 				...forcedPreset === void 0 ? {} : { agentPreset: forcedPreset },
 				...promptContext === void 0 ? {} : { promptContext },
+				...schedule === void 0 ? {} : { scheduled: !0 },
 				goalEnabled,
 				catalog,
 				onSession: (id) => {
