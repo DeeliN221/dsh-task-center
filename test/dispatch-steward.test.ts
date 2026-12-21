@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, readFileSync, existsSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,7 +8,7 @@ import { ExecutionController } from '../modules/dispatch/execution.mjs';
 import { openWorkLedger } from '../modules/dispatch/ledger.mjs';
 import { plan, segments } from '../modules/dispatch/steward-plan.mjs';
 import { ImSteward } from '../modules/dispatch/steward.mjs';
-import { StewardStore, stewardSettings, digest } from '../modules/dispatch/steward-store.mjs';
+import { StewardStore, stewardSettings, digest, routeId } from '../modules/dispatch/steward-store.mjs';
 
 const worker = {id: 'local', description: 'Test worker', provider: 'fixture', model: 'test', reasoningEffort: 'high'};
 const endpoints = ['weixin', 'feishu', 'wecom', 'wecomApp'].map((channel, i) => ({channel, botId: 'bot', account: digest(String(i))}));
@@ -29,8 +29,8 @@ function setup(t, overrides = {}) {
   const options = {enabled: true, site: 'https://example.invalid', dispatch: true, notify: true, crossRead: true, crossWrite: true,
     projects: [{name: '报价', cwd: dir}, {name: '网站', cwd: dir, keywords: ['登录']}], retryMs: 50, ...overrides};
   const settings = stewardSettings(options, [dir], [worker], worker.id);
-  const sessions = new Map(), sent = [], prompts = [], appends = [], logs = [], models = [];
-  const env = {dir, settings, sessions, sent, prompts, appends, logs, models, visible: true, permitted: true, online: true,
+  const sessions = new Map(), sent = [], prompts = [], appends = [], logs = [];
+  const env = {dir, settings, sessions, sent, prompts, appends, logs, visible: true, permitted: true, online: true,
     auto: '', failures: [], unknownAppend: false};
   const im = {
     async stewardEndpoints() { return endpoints; },
@@ -49,12 +49,6 @@ function setup(t, overrides = {}) {
       return {status: 'sent', messageIds: [`out-${sent.length}`]};
     },
   };
-  const model = {async *stream(req) {
-    const data = JSON.parse(req.messages[0].content[0].text);
-    models.push({...req, data});
-    yield {type: 'text-delta', text: data.opinions ? data.opinions.map(o => o.opinion).join('，') : data.material};
-    yield {type: 'finish', reason: {kind: 'stop'}};
-  }};
   const event = (s, type, data) => s.events.push({type, data, seq: s.events.length + 1});
   function begin(sid, rpcId, text) {
     const s = sessions.get(sid);
@@ -98,9 +92,9 @@ function setup(t, overrides = {}) {
     const db = new StewardStore(state, settings);
     const ledger = openWorkLedger(state);
     const service = new ExecutionController({ledger, native, roots: [dir], workers: [worker], signal, log, canAdmit: row => steward.canAdmit(row)});
-    const steward = new ImSteward({db, native, service, im: () => im, visible: () => env.visible, model: () => model, defaults: () => env.defaults, signal, log});
+    const steward = new ImSteward({db, native, service, im: () => im, visible: () => env.visible, signal, log});
     const stop = ledger.subscribe(row => steward.changed(row.id));
-    Object.assign(env, {db, service, native, model, im, steward, close: async () => {
+    Object.assign(env, {db, ledger, service, native, im, steward, close: async () => {
       stop(); lifetime.abort(); await Promise.all([service.close(), steward.close()]);
     }});
     service.recover(); steward.recover();
@@ -463,59 +457,8 @@ test('load media only once, in the right private chat and revoke retained files'
   assert.equal(existsSync(file.path), false);
 });
 
-test('one current model selection serves each relevant folder and the summary', async t => {
-  const s = setup(t);
-  await s.bind(wx);
-  const projects = ['三维地形', '一起选地点', '费用'].map((name, i) => {
-    const folder = join(s.dir, String(i));
-    mkdirSync(folder);
-    writeFileSync(join(folder, 'AGENTS.md'), name);
-    writeFileSync(join(folder, '资料.md'), `产品材料${i}`);
-    return {name, cwd: s.dir, advisors: [{name, folder}]};
-  });
-  const options = {enabled: true, site: 'https://example.invalid', projects};
-  const parse = () => stewardSettings(options, [s.dir], [worker], worker.id);
-  projects[1].advisors.push(projects[0].advisors[0]);
-  s.settings.projects = parse().projects;
-  let selections = 0;
-  s.defaults = {currentSelection: () => ({provider: 'fixture', model: `test-${++selections}`, reasoningEffort: 'medium'})};
-  const result = await s.receive(wx, '哪个产品能看三维地形，两个人一起选地点方便吗，费用如何？');
-  assert.match(result.reply, /产品材料0[^]*产品材料1[^]*产品材料2/);
-  assert.equal(s.models.length, 4);
-  assert.ok(s.models.every(r => r.model === 'test-1' && r.reasoningEffort === 'medium' && !r.tools));
-  for (const [i, req] of s.models.slice(0, 3).entries()) assert.equal(req.data.material, `${projects[i].name}\n\n--- 资料.md ---\n产品材料${i}`);
-  await s.receive(wx, '哪些产品能看三维地形？');
-  assert.equal(s.models.length, 6);
-  assert.equal(s.models.at(-1).model, 'test-2');
-  assert.equal(s.tasks().length, 0);
-  projects[1].advisors[1] = {name: projects[0].name, folder: s.dir};
-  assert.throws(parse, /Conflicting sources/);
-  projects[1].advisors[1] = {name: '甲', folder: s.dir, brief: s.dir};
-  assert.throws(parse, /folder or brief/);
-  projects[1].advisors[1] = {name: '甲', folder: '../甲'};
-  assert.throws(parse, /absolute advisor path/);
-});
-
-test('isolated advisors see one brief each, and the final answer retains the trade-off and absence', async t => {
-  const s = setup(t);
-  await s.bind(wx);
-  const advisors = ['甲', '乙', '丙'].map(name => ({name, brief: join(s.dir, name)}));
-  s.settings.projects[0].advisors = advisors;
-  writeFileSync(advisors[0].brief, '价格低900元');
-  writeFileSync(advisors[1].brief, '可提供周末服务');
-  symlinkSync(advisors[0].brief, advisors[2].brief);
-  const result = await s.receive(wx, '两份报价怎么选？');
-  assert.match(result.reply, /900.*周末[^]*丙.*不可用/);
-  assert.equal(s.models.length, 3);
-  assert.ok(s.models.every(r => r.reasoningEffort === 'high' && r.model === worker.model && !r.tools));
-  assert.equal(s.models[0].data.material, '价格低900元');
-  assert.equal(s.models[1].data.material, '可提供周末服务');
-  assert.equal(s.tasks().length, 0);
-});
-
-
 test('distinguish a new quote from a change even with existing tasks or long whitespace', () => {
-  const projects = [{name: '报价', keywords: [], advisors: []}];
+  const projects = [{name: '报价', keywords: []}];
   const tasks = [{id: 'abcd1234', title: '对比甲乙报价', project: '报价'}];
   for (const text of ['对比这份报价', '请对比报价，包括安装费', '做一份报价']) assert.equal(plan(text, projects, tasks).kind, 'start');
   assert.equal(plan('这个怎么样', projects, tasks), undefined);
@@ -677,25 +620,6 @@ test('quoted photos select only the intended message across restarts and counts 
   assert.equal(s.tasks().length, 2);
 });
 
-test('an advisor ignoring cancellation cannot keep a revoked consultation alive', async t => {
-  const s = setup(t);
-  const id = await s.bind(wx);
-  const brief = join(s.dir, 'terms');
-  writeFileSync(brief, '差价900元');
-  s.settings.projects[0].advisors = [{name: '甲', brief}];
-  let started = false, returned = false;
-  s.model.stream = () => ({[Symbol.asyncIterator]() {return this;},
-    next() { started = true; return new Promise(() => {}); },
-    async return() {returned = true; return {done: true};},
-  });
-  const response = s.receive(wx, '两份报价怎么选？');
-  await eventually(() => started);
-  await s.steward.manage({action: 'revoke', id});
-  await eventually(() => returned);
-  assert.deepEqual(await response, {handled: true});
-  assert.equal(s.tasks().length, 0);
-});
-
 test('a newer web message invalidates a pending query and a simultaneous acceptance', async t => {
   const s = setup(t);
   await s.bind(wx);
@@ -721,4 +645,60 @@ test('a newer web message invalidates a pending query and a simultaneous accepta
   await s.settled();
   assert.equal(s.tasks()[0].phase, 'web');
   assert.equal(s.sent.length, 1);
+});
+
+test('advice and ordinary chat fall back to the normal private chat session', async t => {
+  const s = setup(t);
+  await s.bind(wx);
+  for (const text of ['两份报价怎么选？', '这个方案应该怎么改', '早上好']) {
+    assert.equal((await s.receive(wx, text)).handled, false);
+  }
+  assert.equal(s.tasks().length, 0);
+  assert.equal(s.prompts.length, 0);
+  assert.equal(s.sent.length, 0);
+});
+
+test('tasks from separate private entries share one ledger and keep a source identifier', async t => {
+  const s = setup(t);
+  await s.bind(wx); await s.bind(fs); await s.bind(wc);
+  assert.match((await s.receive(wx, '对比甲乙报价')).reply, /已登记/);
+  assert.match((await s.receive(fs, '排查网站登录慢')).reply, /已登记/);
+  assert.match((await s.receive(wc, '对比丙丁报价')).reply, /已登记/);
+  await eventually(() => s.prompts.length === 3);
+  const tasks = s.tasks();
+  const routes = {weixin: wx, feishu: fs, wecom: wc};
+  assert.equal(tasks.length, 3);
+  assert.equal(new Set(tasks.map(t => t.id)).size, 3);
+  assert.deepEqual(new Set(tasks.map(t => t.channel)), new Set(['weixin', 'feishu', 'wecom']));
+  for (const task of tasks) assert.equal(task.source, routeId(routes[task.channel]));
+  const records = s.steward.records();
+  assert.equal(records.length, 3);
+  for (const task of tasks) {
+    const row = records.find(item => item.id === task.id);
+    assert.equal(row.channel, task.channel);
+    assert.equal(row.source, task.source);
+  }
+  const executions = s.ledger.list().filter(row => row.kind === 'execution');
+  assert.equal(executions.length, 3);
+  assert.ok(executions.every(row => row.principal === s.db.principal && row.principal.startsWith('steward:')));
+  for (const row of executions) assert.equal(row.contextId, tasks.find(task => task.id === row.id).source);
+  const [first] = tasks;
+  assert.match((await s.receive(fs, `查询 #${first.id.slice(0, 8)}`)).reply, /进行中|已登记/);
+});
+
+test('a /new command only resets the current chat and leaves shared tasks alone', async t => {
+  const s = setup(t);
+  const wxBinding = await s.bind(wx);
+  const fsBinding = await s.bind(fs);
+  await s.receive(wx, '对比甲乙报价');
+  await eventually(() => s.prompts.length === 1);
+  const [task] = s.tasks();
+  assert.match((await s.receive(fs, '报价进度')).reply, /进行中|已登记/);
+  for (const text of ['/new', '/new 新会话']) assert.equal((await s.receive(wx, text)).handled, false);
+  assert.equal(s.tasks().length, 1);
+  assert.equal(s.db.active(wxBinding)?.id, wxBinding);
+  assert.equal(s.db.active(fsBinding)?.id, fsBinding);
+  assert.match((await s.receive(fs, `查询 #${task.id.slice(0, 8)}`)).reply, new RegExp(task.id.slice(0, 8)));
+  assert.equal(s.prompts.length, 1);
+  assert.equal(s.tasks()[0].id, task.id);
 });

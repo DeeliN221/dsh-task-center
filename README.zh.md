@@ -166,9 +166,13 @@ dsh plugin add git+ssh://git@gitea/zzl/dsh-task-center.git
 1. `supervisor_status` — 查询本机任务、已配置远端设备会话状态、本机会话观测、协调摘要与自动通知送达状态。
 2. `supervisor_follow_up` — 向看板任务的原执行会话追加要求（运行中排队等待当前轮结束，已结束则原地续跑）。
 3. `supervisor_notification_retry` — 对明确失败的 `chat` 或 `push` 投递发起重试。
-4. `supervisor_coordination` — 登记任务、依赖、优先级与写范围占用，查询 ready 与设备建议，绑定执行、记录检查点、只读对账并验收产物文件。
+4. `supervisor_coordination` — 登记任务、依赖、优先级与写范围占用，查询 ready 与设备建议，绑定执行、记录检查点、只读对账并验收产物文件；`supervise` 按冲突、停滞或方向偏离暂停任务并把需改正项交回原主管会话，`resume` 由原主管恢复。
 5. `supervisor_remote` — 操作已配置远端设备上的 DSH 会话（`list`、`create`、`history`、`prompt`、`cancel`；配置了 `settings.remoteMachines` 时注册）。
 6. `supervisor_review` 仅允许当前看板执行会话为本任务登记事项或现场检查结果。
+
+### 协调监管
+
+主管在 `supervisor_coordination` 中登记任务的写范围、依赖与检查点后，可用 `supervise` 检查运行中的任务。写范围冲突（活动任务的写入范围重叠，或检查点产物落入其他活动任务范围）、停滞（运行中任务超过 `stallMs` 没有新检查点，默认 30 分钟）和方向偏离（检查点产物超出自身写入范围与验收产物，或主管显式报告偏离）会暂停相关任务，记录冻结时的检查点、回滚到的上一检查点和需改正项；暂停后的任务拒绝继续写检查点、验收或释放写占用。结论交给登记任务的原主管会话：调用方不是原主管时投递到原会话并返回送达状态，否则在调用结果中返回（`caller_handles`）。原主管用 `resume` 恢复后继续。监管只按任务状态判断，不做逐进程归因。
 
 ### 任务审阅
 

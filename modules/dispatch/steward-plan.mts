@@ -4,7 +4,6 @@ export interface Candidate { id: string; title: string; project: string; questio
 export interface Choice { ids: string[]; prompt: string; expires: number; questions?: Record<string, string | undefined> }
 export type Plan =
   | {kind: 'answer'; text: string}
-  | {kind: 'consult'; projects: Project[]; prompt: string}
   | {kind: 'start'; project: Project; title: string; prompt: string}
   | {kind: 'query'; ids: string[]}
   | {kind: 'choose'; ids: string[]; prompt: string}
@@ -14,7 +13,7 @@ export type Plan =
 const start = /^(?:请|麻烦|帮我|给我|再|另外|另|顺便|也|还要|同时|一下|继续帮我)*(?:新建|交办|派发|比价|对比|比较|排查|检查|修复|制作|做|写|整理|调查|生成|开发|修改|实现|设计|测试|评估|调研|分析|输出|更新|优化|准备|核对|查一下|查查|处理|导出|审查|起草|改一下|审阅|翻译|部署|看看|查明|创建|梳理|汇总|统计|跟踪|跟进|完成)/;
 const query = /进度|怎么样了|比到哪|到哪(?:里)?了|状态|做完(?:了)?吗|查(?:一下|看)?任务|任务列表|我的任务|有结果|任务链接|哪里看|^查询|^查 |^列表|还有什么任务/;
 const update = /追加|补充|加上|加入|算上|包括|加个|再算|还要算|改成|换成|别忘|别漏|也要|再加|一并|计入|算进去|也考虑|加进去|再考虑|^继续|^答复|^回复|^回答|^补(?:算|上|三年| )|^把.+也/;
-const advice = /建议|怎么选|怎么看|哪个好|哪个更|哪[个些款]产品|听听.{0,12}意见|请.{0,8}顾问|你觉得|请教|咨询|值不值得|值吗|划算吗|有必要吗|应该|如何|怎么办|怎么做/;
+const advice = /建议|怎么选|怎么看|哪个好|哪个更|哪[个些款]产品|听听.{0,12}意见|你觉得|请教|咨询|值不值得|值吗|划算吗|有必要吗|应该|如何|怎么办|怎么做/;
 const ref = /#([0-9a-f]{8}(?:-[0-9a-f-]{28})?)(?![0-9a-f-])/i;
 const normalize = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
 
@@ -112,10 +111,8 @@ export function plan(text: string, projects: Project[], tasks: Candidate[], choi
     if (decision && !target.question) return {kind: 'answer', text: '当前没有待答问题，请查看原会话。'};
     return {kind: 'add', id: target.id, prompt: content, question: target.question};
   }
-  if (advice.test(content) && !/^(?:交办|新建|派发)/.test(content)) {
-    if (matches.some(p => p.advisors.length)) return {kind: 'consult', projects: matches, prompt: content};
-    return;
-  }
+  // Advice or consultation questions stay with the normal private chat session.
+  if (advice.test(content) && !/^(?:交办|新建|派发)/.test(content)) return;
   if (!create && !/^(?:在|到).+项目(?:中|里)?/.test(text) && !/(?:这[二两三四五六七八九2-9]?张(?:图|照片|截图)|图片里|附件中|根据附件|根据截图).*(?:对比|排查|整理|制作|检查|分析)/.test(text)) return;
   const candidates = ranked(matches, p => matchProject(text, p));
   if (candidates.length !== 1) return {kind: 'answer', text: '尚未派发。请注明一个已授权的项目名称。'};

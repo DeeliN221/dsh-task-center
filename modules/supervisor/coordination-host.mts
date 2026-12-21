@@ -35,6 +35,14 @@ export interface SummaryWriteClaim {
   claim: 'execution' | 'reservation';
   scopes: {resource: string | undefined; path: string | undefined}[];
 }
+/** One paused task as the summary publishes it: bounded identity and correction. */
+export interface SummarySupervisionHold {
+  taskId: string | undefined;
+  reason: string | undefined;
+  at: number | undefined;
+  to: string | null;
+  correction: string | undefined;
+}
 /** The bounded panel projection of the coordination ledger. */
 export interface CoordinationSummary {
   enabled: boolean;
@@ -44,6 +52,7 @@ export interface CoordinationSummary {
   counts: Record<string, number>;
   ready: SummaryReadyRow[];
   writeClaims: SummaryWriteClaim[];
+  supervision: {paused: number; holds: SummarySupervisionHold[]};
   autoExecution: false;
   dispatchesExecution: false;
   observationFreshness: string;
@@ -66,8 +75,13 @@ export function summarizeCoordination(snapshot: CoordinationSnapshot | null,
       scopes: task.writeScopes.slice(0, MAX_SUMMARY_SCOPES).map(scope => ({resource: shortText(scope?.resource, 120), path: shortText(scope?.path, 300)}))}));
   const ready = (snapshot && Array.isArray(snapshot.ready) ? snapshot.ready : []).slice(0, MAX_READY)
     .map((row): SummaryReadyRow => ({id: shortText(row?.id), priority: row?.priority, downstream: row?.downstream}));
+  const held = tasks.filter(task => task?.supervision?.hold);
+  const supervision = {paused: held.length, holds: held.slice(0, MAX_READY).map((task): SummarySupervisionHold => {
+    const hold = task.supervision!.hold!;
+    return {taskId: shortText(task.id), reason: shortText(hold.reason, 40), at: hold.handoff?.at, to: hold.handoff?.to ?? null, correction: shortText(hold.correction, 300)};
+  })};
   return {enabled, status: enabled === false ? 'disabled' : error ? 'unknown' : 'ready',
-    statePath: shortText(statePath, 300), error: shortText(error, 500), counts, ready, writeClaims,
+    statePath: shortText(statePath, 300), error: shortText(error, 500), counts, ready, writeClaims, supervision,
     autoExecution: false, dispatchesExecution: false, observationFreshness: 'historical; reconcile for a fresh sample'};
 }
 

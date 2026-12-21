@@ -162,6 +162,65 @@ interface AcceptanceRecord {
   checks?: ArtifactCheck[];
 }
 
+/** Why the supervisor paused a task. */
+const supervisionReasons = ['scope-conflict', 'stalled', 'direction-drift'] as const;
+export type SupervisionReason = typeof supervisionReasons[number];
+
+/** The position a paused task reports, captured from its last worker checkpoint. */
+export interface SupervisionCheckpoint {cursor: number; summary: string; artifacts: string[]; recordedAt: number}
+
+/** The position the digital supervisor can roll the task back to. */
+export interface SupervisionRollback {cursor: number; summary: string | null; artifacts: string[]; recordedAt: number | null; execution: ExecutionIdentity | null}
+
+/** A durable pause placed on one task by supervision. */
+export interface SupervisionHold {
+  state: 'paused';
+  reason: SupervisionReason;
+  detail: string;
+  relatedTaskIds: string[];
+  checkpoint: SupervisionCheckpoint;
+  rollback: SupervisionRollback;
+  correction: string;
+  handoff: {to: string | null; at: number};
+}
+
+/** Supervision history kept beside the active hold. */
+export interface SupervisionRecord {hold?: SupervisionHold; resumedAt?: number; history?: SupervisionHold[]}
+
+/** One detected problem, before or after the task is paused. */
+export interface SupervisionFinding {
+  taskId: string;
+  reason: SupervisionReason;
+  detail: string;
+  relatedTaskIds: string[];
+}
+
+/** The conclusion and required correction handed to the digital supervisor. */
+export interface SupervisionConclusion {
+  taskId: string;
+  to: string | null;
+  reason: SupervisionReason;
+  correction: string;
+  at: number;
+  checkpoint: SupervisionCheckpoint;
+  rollback: SupervisionRollback;
+}
+
+/** A supervision round's complete outcome. */
+export interface SupervisionReport {
+  at: number;
+  findings: SupervisionFinding[];
+  paused: string[];
+  alreadyPaused: string[];
+  conclusions: SupervisionConclusion[];
+}
+
+/** Caller-supplied supervision hints; only explicit drift reports are caller supplied. */
+export interface SupervisionInput {
+  stallMs?: number;
+  drift?: Array<{taskId?: string; detail?: string}>;
+}
+
 /** The bounded public projection of one observation round. */
 interface ObservationRecord {
   state: CoordinationState;
@@ -189,6 +248,7 @@ export interface CoordinationTask extends TaskSpec {
   observationError?: string;
   observedAt?: number;
   lastChangedAt?: number;
+  supervision?: SupervisionRecord;
 }
 
 /** A ready task carries the number of downstream tasks its acceptance would unblock. */
@@ -343,6 +403,8 @@ export interface CoordinationApi {
   reviewArtifacts(id: string, review: ArtifactReviewInput): Promise<CoordinationTask>;
   accept(id: string): Promise<CoordinationTask>;
   releaseWrites(id: string): Promise<CoordinationTask>;
+  supervise(input?: SupervisionInput): Promise<SupervisionReport>;
+  resume(id: string): Promise<CoordinationTask>;
   close(): Promise<void>;
 }
 
@@ -353,6 +415,14 @@ interface LedgerView {tasks: CoordinationTask[]}
 
 // Resource labels are descriptive, never a caller-controlled way to bypass a path conflict.
 const overlap = (a: WriteScope, b: WriteScope): boolean => a.path === b.path || a.path.startsWith(b.path + '/') || b.path.startsWith(a.path + '/');
+const insidePath = (path: string, parent: string): boolean => path === parent || path.startsWith(parent + '/');
+const DEFAULT_STALL_MS = 30 * 60 * 1000;
+const MAX_SUPERVISION_HOLDS = 50;
+const MAX_DRIFT_REPORTS = 64;
+function artifactPath(value: string): string | undefined {
+  if (!isAbsolute(value) || value.includes('\0') || resolve(value) === '/') return undefined;
+  return resolve(value);
+}
 const digest = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 const executionKey = (execution: ExecutionIdentity): string => JSON.stringify([execution.device, execution.sessionId, execution.requestId, execution.executionId]);
 function boundedPath(path: unknown): string {
@@ -534,7 +604,7 @@ export async function createCoordination({statePath, artifactRoots = [], deviceP
     return state.tasks.filter(task => task.state === 'pending' && task.dependencies.every(id => get(state, id).state === 'accepted'))
       .map(task => ({...task, downstream: downstream(task.id)})).sort((a, b) => b.priority - a.priority || b.downstream - a.downstream || a.createdAt - b.createdAt || a.id.localeCompare(b.id));
   };
-  const mutable = (task: CoordinationTask): void => { if (task.writeRelease) throw new Error('Released execution is permanently retired'); };
+  const mutable = (task: CoordinationTask): void => { if (task.writeRelease) throw new Error('Released execution is permanently retired'); if (task.supervision?.hold) throw new Error('Task is paused for supervision; resume after the digital supervisor corrects it'); };
   async function authorizationFor(execution: ExecutionInput | undefined): Promise<ExecutionAuthorization> {
     let authorization: ExecutionAuthorization = {status: 'unknown', reason: 'Original session model and fallback not verified'};
     if (remote?.status && execution?.device && execution?.sessionId) {
@@ -550,6 +620,21 @@ export async function createCoordination({statePath, artifactRoots = [], deviceP
       } catch { /* Missing evidence stays unknown. */ }
     }
     return authorization;
+  }
+  function supervisionHold(task: CoordinationTask, findings: SupervisionFinding[], at: number): SupervisionHold {
+    const last = task.checkpoints.at(-1);
+    const prior = task.checkpoints.at(-2);
+    const reason = findings.some(row => row.reason === 'scope-conflict') ? 'scope-conflict'
+      : findings.some(row => row.reason === 'direction-drift') ? 'direction-drift' : 'stalled';
+    const detail = [...new Set(findings.map(row => row.detail))].join('；').slice(0, 1000);
+    const relatedTaskIds = [...new Set(findings.flatMap(row => row.relatedTaskIds))].filter(id => id !== task.id);
+    const checkpoint: SupervisionCheckpoint = {cursor: task.cursor ?? last?.cursor ?? 0, summary: last?.summary ?? `绑定基线：${task.title}`, artifacts: last ? [...last.artifacts] : [], recordedAt: at};
+    // Roll back to the previous recorded position; before the first checkpoint the bound execution baseline is the only known-good point.
+    const rollback: SupervisionRollback = prior
+      ? {cursor: prior.cursor, summary: prior.summary, artifacts: [...prior.artifacts], recordedAt: prior.recordedAt, execution: task.execution ? clone(task.execution) : null}
+      : {cursor: 0, summary: null, artifacts: [], recordedAt: task.boundAt ?? null, execution: task.execution ? clone(task.execution) : null};
+    const correction = `[任务主管] 任务「${task.title}」已暂停：${detail}。请核对目标、写入范围与分工，给出改正项后再恢复（resume）。`;
+    return {state: 'paused', reason, detail, relatedTaskIds, checkpoint, rollback, correction, handoff: {to: task.ownerSessionId ?? null, at}};
   }
   async function applyOperation(state: PersistedState, operation: BatchOperation): Promise<CoordinationTask> {
     if (operation.action === 'register') {
@@ -720,6 +805,7 @@ export async function createCoordination({statePath, artifactRoots = [], deviceP
       const receipt = artifactVerifier ? await artifactVerifier(clone({taskId: id, execution: baseline.execution, artifacts: expected})) : null;
       return run(async state => {
       const task = get(state, id);
+      if (task.supervision?.hold) throw new Error('Task is paused for supervision; resume after the digital supervisor corrects it');
       if (JSON.stringify(task) !== JSON.stringify(original)) throw new Error('Coordination changed before acceptance; review the original execution again');
       Object.assign(task, baseline);
       delete task.observationError;
@@ -753,6 +839,7 @@ export async function createCoordination({statePath, artifactRoots = [], deviceP
     },
     releaseWrites: async id => {
       const baseline = get(await api.snapshot(), id);
+      if (baseline.supervision?.hold) throw new Error('Task is paused for supervision; resume after the digital supervisor corrects it');
       if (baseline.writeRelease) return baseline;
       const execution = baseline.execution;
       if (!execution || !['accepted', 'failed'].includes(baseline.state)) throw new Error('Write release requires a terminal accepted or failed execution; unknown retains claims');
@@ -768,6 +855,79 @@ export async function createCoordination({statePath, artifactRoots = [], deviceP
         task.writeRelease = {...clone(receipt), executionKey: executionKey(execution), releasedAt: now()}; return task;
       });
     },
+    supervise: async input => {
+      const stallMs = input?.stallMs ?? DEFAULT_STALL_MS;
+      if (!Number.isSafeInteger(stallMs) || stallMs <= 0) throw new Error('stallMs must be a positive integer');
+      if (input?.drift !== undefined && (!Array.isArray(input.drift) || input.drift.length > MAX_DRIFT_REPORTS)) throw new Error('drift must be a bounded list of task reports');
+      const driftReports = (input?.drift ?? []).map(row => {
+        if (!text(row?.taskId) || !text(row?.detail)) throw new Error('Each drift report requires taskId and detail');
+        return {taskId: row.taskId as string, detail: row.detail as string};
+      });
+      return run(state => {
+        const at = now();
+        const active = state.tasks.filter(task => (task.execution || task.writeReservation) && !task.writeRelease);
+        const findings: SupervisionFinding[] = [];
+        const add = (taskId: string, reason: SupervisionReason, detail: string, relatedTaskIds: string[] = []): void => {
+          if (!findings.some(row => row.taskId === taskId && row.reason === reason && row.detail === detail)) {
+            findings.push({taskId, reason, detail, relatedTaskIds});
+          }
+        };
+        for (let i = 0; i < active.length; i++) for (let j = i + 1; j < active.length; j++) {
+          const first = active[i], second = active[j];
+          if (!first?.writeScopes.length || !second?.writeScopes.length) continue;
+          const conflicts = first.writeScopes.filter(scope => second.writeScopes.some(other => overlap(scope, other)));
+          if (!conflicts.length) continue;
+          const paths = [...new Set(conflicts.map(scope => scope.path))].join('、');
+          add(first.id, 'scope-conflict', `写入范围 ${paths} 同时被 ${first.id} 与 ${second.id} 占用`, [second.id]);
+          add(second.id, 'scope-conflict', `写入范围 ${paths} 同时被 ${second.id} 与 ${first.id} 占用`, [first.id]);
+        }
+        for (const task of active) {
+          const last = task.checkpoints.at(-1);
+          if (!last) continue;
+          for (const artifact of last.artifacts) {
+            const path = artifactPath(artifact);
+            if (!path) continue;
+            if (task.writeScopes.some(scope => insidePath(path, scope.path)) || task.artifacts.some(artifactRow => artifactRow.path === path)) continue;
+            const other = active.find(row => row.id !== task.id && row.writeScopes.some(scope => insidePath(path, scope.path)));
+            if (other) add(task.id, 'scope-conflict', `检查点产物 ${path} 落入 ${other.id} 的写入范围`, [other.id]);
+            else add(task.id, 'direction-drift', `检查点产物 ${path} 超出 ${task.id} 的写入范围与验收产物`, []);
+          }
+        }
+        for (const report of driftReports) {
+          const task = state.tasks.find(row => row.id === report.taskId);
+          if (!task) throw new Error('Unknown coordination task');
+          if (!active.some(row => row.id === report.taskId)) throw new Error('Drift report requires an active task');
+          add(task.id, 'direction-drift', `主管报告方向偏离：${report.detail}`, []);
+        }
+        for (const task of active) {
+          if (task.state !== 'running' || !task.execution) continue;
+          const progressAt = task.checkpoints.at(-1)?.recordedAt ?? task.boundAt ?? task.createdAt;
+          if (at - progressAt >= stallMs) add(task.id, 'stalled', `自绑定或上次检查点（${new Date(progressAt).toISOString()}）起超过 ${stallMs}ms 没有新的检查点`, []);
+        }
+        const paused: string[] = [], alreadyPaused: string[] = [], conclusions: SupervisionConclusion[] = [];
+        const byTask = new Map<string, SupervisionFinding[]>();
+        for (const finding of findings) byTask.set(finding.taskId, [...(byTask.get(finding.taskId) ?? []), finding]);
+        for (const [taskId, rows] of byTask) {
+          const task = get(state, taskId);
+          if (task.supervision?.hold) { if (!alreadyPaused.includes(taskId)) alreadyPaused.push(taskId); continue; }
+          if (task.writeRelease || task.state === 'accepted' || task.state === 'failed') continue;
+          const hold = supervisionHold(task, rows, at);
+          task.supervision = {history: task.supervision?.history ?? [], hold};
+          task.lastChangedAt = at;
+          paused.push(taskId);
+          conclusions.push({taskId, to: hold.handoff.to, reason: hold.reason, correction: hold.correction, at: hold.handoff.at, checkpoint: clone(hold.checkpoint), rollback: clone(hold.rollback)});
+        }
+        return clone({at, findings, paused, alreadyPaused, conclusions});
+      });
+    },
+    resume: async id => run(state => {
+      const task = get(state, id);
+      if (!task.supervision?.hold) return task;
+      const history = [...(task.supervision.history ?? []), task.supervision.hold].slice(-10);
+      task.supervision = {history, resumedAt: now()};
+      task.lastChangedAt = now();
+      return task;
+    }),
     async close() { await queue; closed = true; },
   };
   await run(state => { for (const task of state.tasks) if (task.state === 'running') { task.state = 'unknown'; task.observationError = 'Coordinator restarted; reconcile original execution before trusting liveness'; } return null; });

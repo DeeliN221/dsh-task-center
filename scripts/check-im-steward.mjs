@@ -65,7 +65,7 @@ const deps = {
       credentials: {},
       sessionController: {},
       workspaceController: {},
-      workspaceRegistry: { archivedSessionIds: [] },
+      workspaceRegistry: { archivedSessionIds: [], resolveByPath: async () => undefined },
       tools: { register: () => () => {} },
       agents,
       sessions: { get: (id) => sessions.get(id), flush: async () => true },
@@ -261,6 +261,7 @@ async function run(mode) {
     assert.match(sent[0].text, /核实报价1/);
     assert.match(sent[0].text, /https:\/\/example.invalid\/\?session=session-/);
     assert.match((await receive('月费800元全年多少？')).reply, /9,600/);
+    assert.equal((await receive('两份报价怎么选？')).handled, false);
     assert.match((await receive('报价比到哪了', 'once', 'feishu')).reply, /核实报价1/);
     const follow = await receive('报价再算三年总价', 'once', 'wecom');
     assert(follow.handled);

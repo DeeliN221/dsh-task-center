@@ -24,6 +24,9 @@ async function fixture(t, coordination) {
     inject(names, callback) {assert.deepEqual(names, ['taskBoard']); this.ready = callback(this); return () => {};},
     effect(factory) {cleanups.push(factory());},
     get: () => ({requestRejection: () => undefined}),
+    workspaceRegistry: {archivedSessionIds: []},
+    agents: new Map(),
+    sessions: new Map(),
     taskBoard: {snapshot: () => ({tasks: [task]}), subscribe: () => () => {}, registerExtension(extension) {
       extension.start({tasks: {get: id => (id === task.id ? task : undefined)}, publish() {},
         registerTool(tool) {tools.set(tool.name, tool); return () => {};}});
@@ -56,7 +59,7 @@ async function fixture(t, coordination) {
   };
   const tool = name => tools.get(name);
   const run = async (args, sessionId = OWNER) => tool('supervisor_coordination').execute(args, {agent: {session: {id: sessionId}}, callId: 'call-1'});
-  return {root, service, routes, tools, tool, run, stateRoute, post, task, settingsFile};
+  return {root, service, routes, tools, tool, run, stateRoute, post, task, settingsFile, ctx};
 }
 
 const spec = (root, id, extra = {}) => ({id, title: id, dependencies: [], priority: 1, capabilities: [], allowedDevices: ['nas'],
@@ -133,4 +136,46 @@ test('coordination can be disabled without touching the existing state contract'
   const refused = await f.run({action: 'snapshot'});
   assert.equal(refused.ok, false);
   assert.match(refused.error, /协调未启用/);
+});
+
+test('the digital supervisor receives paused corrections and only the task owner can resume', async t => {
+  const f = await fixture(t);
+  await f.run({action: 'register', input: JSON.stringify(spec(f.root, 'a'))});
+  const bound = await f.run({action: 'bind', taskId: 'a', input: JSON.stringify({device: 'nas', sessionId: 'session-a', requestId: 'exec-1', executionId: 'exec-1'})});
+  assert.equal(bound.id, 'a');
+  const report = await f.run({action: 'supervise', input: JSON.stringify({drift: [{taskId: 'a', detail: '开始改成与目标无关的页面'}]})});
+  assert.deepEqual(report.paused, ['a']);
+  assert.equal(report.conclusions[0].to, OWNER);
+  assert.equal(report.deliveries[0].status, 'caller_handles');
+  assert.match(report.conclusions[0].correction, /开始改成与目标无关的页面/);
+  const frozen = await f.run({action: 'checkpoint', taskId: 'a', input: JSON.stringify({cursor: 1, summary: '继续', artifacts: []})});
+  assert.equal(frozen.ok, false);
+  assert.match(frozen.error, /paused for supervision/);
+  const stolen = await f.run({action: 'resume', taskId: 'a'}, OTHER);
+  assert.equal(stolen.ok, false);
+  assert.match(stolen.error, /只有登记该任务的主管会话/);
+  const resumed = await f.run({action: 'resume', taskId: 'a'});
+  assert.equal(resumed.supervision.hold, undefined);
+  const next = await f.run({action: 'checkpoint', taskId: 'a', input: JSON.stringify({cursor: 1, summary: '改正后继续', artifacts: []})});
+  assert.equal(next.id, 'a');
+  const state = JSON.parse((await f.stateRoute()).body);
+  assert.equal(state.coordination.supervision.paused, 0);
+  assert.deepEqual(state.coordination.supervision.holds, []);
+});
+
+test('a supervisor session hands its conclusion to the owning digital supervisor session', async t => {
+  const f = await fixture(t);
+  f.ctx.agents.set(OWNER, {id: OWNER, status: 'idle', inbox: {nextTurn: [], nextStep: []},
+    session: {id: OWNER, header: {id: OWNER, origin: 'user'}, snapshotEvents: () => [], events: []}});
+  await f.run({action: 'register', input: JSON.stringify(spec(f.root, 'a'))});
+  await f.run({action: 'bind', taskId: 'a', input: JSON.stringify({device: 'nas', sessionId: 'session-a', requestId: 'exec-1', executionId: 'exec-1'})});
+  const report = await f.run({action: 'supervise', input: JSON.stringify({drift: [{taskId: 'a', detail: '方向偏离'}]})}, OTHER);
+  assert.deepEqual(report.paused, ['a']);
+  assert.equal(report.conclusions[0].to, OWNER);
+  assert.equal(report.deliveries[0].status, 'queued');
+  assert.equal(report.deliveries[0].receipt, `supervision-a-${report.conclusions[0].at}`);
+  const stolen = await f.run({action: 'resume', taskId: 'a'}, OTHER);
+  assert.equal(stolen.ok, false);
+  const resumed = await f.run({action: 'resume', taskId: 'a'}, OWNER);
+  assert.equal(resumed.supervision.hold, undefined);
 });

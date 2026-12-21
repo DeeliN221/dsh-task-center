@@ -8,7 +8,6 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readJsonBody, writeJson } from '../cron/routes.mjs';
 import { ImSteward, type InboxMessage, type PrivateIm } from './steward.mjs';
 import { StewardStore, stewardSettings, type StewardSettings } from './steward-store.mjs';
-import type { AdviceModel, AdvisorDefaults } from './steward-advice.mjs';
 import { openWorkLedger } from './ledger.mjs';
 import { ExecutionController, stableId, type NativeEvent } from './execution.mjs';
 import { createNativeExecutor, type NativeHost } from './native.mjs';
@@ -142,8 +141,7 @@ export function apply(ctx: DispatchContext, config: { settingsFile: string }): v
   if (settings.steward) {
     const config = settings.steward;
     const instance = steward = new ImSteward({ db: new StewardStore(settings.stateDir, config), service, native, signal, log,
-      im: () => ctx.get('dshIm') as PrivateIm | undefined, model: () => ctx.get('llm') as AdviceModel,
-      defaults: () => ctx.get('agentDefaultModel') as AdvisorDefaults | undefined,
+      im: () => ctx.get('dshIm') as PrivateIm | undefined,
       visible: id => Array.isArray(ctx.workspaceRegistry.archivedSessionIds) && !ctx.workspaceRegistry.archivedSessionIds.includes(id),
       publish: () => { for (const listener of updates) listener(); } });
     ctx.provide('dshImSteward', { receive: (message: InboxMessage) => instance.receive(message) });

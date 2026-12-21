@@ -56,7 +56,7 @@ export const Config = Schema.object({
 });
 
 const ROOT = '/plugins/dsh-supervisor';
-const COORDINATION_ACTIONS = ['register', 'snapshot', 'recommend', 'bind', 'checkpoint', 'reconcile', 'reviewArtifacts', 'accept', 'batch', 'reserveWrites', 'releaseWrites'];
+const COORDINATION_ACTIONS = ['register', 'snapshot', 'recommend', 'bind', 'checkpoint', 'reconcile', 'reviewArtifacts', 'accept', 'batch', 'reserveWrites', 'releaseWrites', 'supervise', 'resume'];
 const ID = 'dsh-supervisor';
 
 /** One card execution as the board exposes it to the supervisor. */
@@ -453,9 +453,9 @@ export async function apply(ctx: SupervisorHostContext, config: SupervisorConfig
           await outbox.retry(id as string, channel);
           await refresh(); return {ok: true};
         }));
-      disposers.push(registerTool('supervisor_coordination', '持久协调登记任务、依赖、优先级与写范围，查询ready与设备建议，关联已有执行、记录检查点、只读对账并验收实际文件。不派发、取消或重试执行，也不自动释放写占用；执行结束只到待验收。变更仅限登记任务的原主管会话。',
+      disposers.push(registerTool('supervisor_coordination', '持久协调登记任务、依赖、优先级与写范围，查询ready与设备建议，关联已有执行、记录检查点、只读对账并验收实际文件；supervise 按写范围冲突、停滞或方向偏离暂停任务并记录检查点、回滚位置与需改正项，交回原主管会话；resume 由原主管恢复被暂停任务。不派发、取消或重试执行，也不自动释放写占用；执行结束只到待验收。变更仅限登记任务的原主管会话。',
         {action: {type: 'string', enum: COORDINATION_ACTIONS, required: true}, taskId: {type: 'string'},
-          input: {type: 'string', description: 'JSON：register={id,title,dependencies,priority,capabilities,allowedDevices,authorizedModels,writeScopes:[{resource,path}],artifacts:[{path,sha256或criterion}]}；bind={device,sessionId,requestId,executionId}，本机看板执行要求requestId与executionId同为该执行ID；checkpoint={cursor,summary,artifacts}；reviewArtifacts={artifacts:[{path,sha256}],evidence}；batch=[操作]。'}},
+          input: {type: 'string', description: 'JSON：register={id,title,dependencies,priority,capabilities,allowedDevices,authorizedModels,writeScopes:[{resource,path}],artifacts:[{path,sha256或criterion}]}；bind={device,sessionId,requestId,executionId}，本机看板执行要求requestId与executionId同为该执行ID；checkpoint={cursor,summary,artifacts}；reviewArtifacts={artifacts:[{path,sha256}],evidence}；supervise={stallMs?,drift?:[{taskId,detail}]}；batch=[操作]。'}},
         async ({action, taskId, input}: CoordinationArgs, exec) => {
           if (!coordination) throw new Error(`协调不可用：${coordinationState?.error || 'unknown'}`);
           const owner = sessionIdOf(exec);
@@ -471,6 +471,8 @@ export async function apply(ctx: SupervisorHostContext, config: SupervisorConfig
             const spec = parse();
             if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw new Error('register需要JSON对象');
             result = await coordination.register({...spec, ownerSessionId: owner} as Parameters<CoordinationApi['register']>[0]);
+          } else if (action === 'supervise') {
+            result = await coordination.supervise(parse() as Parameters<CoordinationApi['supervise']>[0]);
           } else if (action === 'batch') {
             const operations = parse();
             if (!Array.isArray(operations) || !operations.length || operations.length > 64) throw new Error('批量需要1至64个显式操作');
@@ -500,6 +502,21 @@ export async function apply(ctx: SupervisorHostContext, config: SupervisorConfig
               const dispatch = coordination as unknown as Record<string, (id: string, argument?: unknown) => Promise<unknown>>;
               result = payload === undefined ? await dispatch[action as string](taskId as string) : await dispatch[action as string](taskId as string, payload);
             }
+          }
+          if (action === 'supervise' && result && Array.isArray((result as {conclusions?: unknown[]}).conclusions)) {
+            const conclusions = (result as {conclusions: Array<{taskId: string; to: string | null; correction: string; at: number}>}).conclusions;
+            const deliveries: Array<{taskId: string; to: string | null; status: string; receipt?: string; reason?: string}> = [];
+            for (const row of conclusions) {
+              if (!row.to) { deliveries.push({taskId: row.taskId, to: null, status: 'unassigned'}); continue; }
+              if (row.to === owner) { deliveries.push({taskId: row.taskId, to: row.to, status: 'caller_handles'}); continue; }
+              try {
+                const receipt = await deliverChat({id: `supervision-${row.taskId}-${row.at}`, supervisorSessionId: row.to, message: row.correction});
+                deliveries.push({taskId: row.taskId, to: row.to, status: 'queued', receipt: receipt.receipt});
+              } catch (error) {
+                deliveries.push({taskId: row.taskId, to: row.to, status: 'not_delivered', reason: safeError(error)});
+              }
+            }
+            result = {...(result as Record<string, unknown>), deliveries};
           }
           coordinationState = summarizeCoordination(await coordination.snapshot(), coordinationMeta);
           return result;
@@ -543,7 +560,7 @@ export async function apply(ctx: SupervisorHostContext, config: SupervisorConfig
   disposers.push(() => clearInterval(timer), () => clearInterval(localTimer));
   disposers.push(ctx.taskBoard.subscribe(() => {void refresh();}));
   disposers.push(ctx.systemPrompt.section({name: 'plugin:supervisor', order: 98, text:
-    '已安装任务主管扩展。任务看板派发的执行默认自动跟踪，完成、失败、取消后会自动向发起会话排队回报，并按配置推送用户，无需用户注册Sentinel。用户要求派发任务且 dispatch_agent 可用时，优先使用独立派发服务，执行结果自动送达原会话。看板工具用于任务展示、已有卡片与计划调度；派发后不得轮询等待或声称必须追问。用supervisor_follow_up对任务原会话追加要求；用supervisor_status看跨设备状态，用supervisor_remote操作已配置设备；跨任务依赖、写范围与产物验收用supervisor_coordination登记，它不派发执行。收到[任务自动回报]时只核对并报告结果，不要因此自动重派任务。看板执行可用 supervisor_review 登记待决定、外部等待、待复查或逐项交付检查，用户从右栏任务审阅处理。'}));
+    '已安装任务主管扩展。数字主管只承接需求、建档、分配与开会话，不判断任务内部细节。任务看板派发的执行默认自动跟踪，完成、失败、取消后会自动向发起会话排队回报，并按配置推送用户，无需用户注册Sentinel。用户要求派发任务且 dispatch_agent 可用时，优先使用独立派发服务，执行结果自动送达原会话。看板工具用于任务展示、已有卡片与计划调度；派发后不得轮询等待或声称必须追问。用supervisor_follow_up对任务原会话追加要求；用supervisor_status看跨设备状态，用supervisor_remote操作已配置设备；跨任务依赖、写范围与产物验收用supervisor_coordination登记，它不派发执行。监管用supervisor_coordination查看任务状态、写范围、依赖与检查点，用supervise暂停写范围冲突、停滞或方向偏离的任务并把需改正项交回主管会话；不做逐进程归因。收到[任务自动回报]时只核对并报告结果，不要因此自动重派任务。看板执行可用 supervisor_review 登记待决定、外部等待、待复查或逐项交付检查，用户从右栏任务审阅处理。'}));
   disposers.push(ctx.webServer.register({kind: 'exact', path: `${ROOT}/state`, handler: (req, res, admittedPeer) => {
     if (req.method !== 'GET') {res.writeHead(405); res.end(); return;}
     const verdict = authorizeRequest(req, () => ctx.get('connection'), admittedPeer);

@@ -39,8 +39,13 @@ export function summarizeCoordination(snapshot, { statePath, error, enabled = tr
         scopes: task.writeScopes.slice(0, MAX_SUMMARY_SCOPES).map(scope => ({ resource: shortText(scope?.resource, 120), path: shortText(scope?.path, 300) })) }));
     const ready = (snapshot && Array.isArray(snapshot.ready) ? snapshot.ready : []).slice(0, MAX_READY)
         .map((row) => ({ id: shortText(row?.id), priority: row?.priority, downstream: row?.downstream }));
+    const held = tasks.filter(task => task?.supervision?.hold);
+    const supervision = { paused: held.length, holds: held.slice(0, MAX_READY).map((task) => {
+            const hold = task.supervision.hold;
+            return { taskId: shortText(task.id), reason: shortText(hold.reason, 40), at: hold.handoff?.at, to: hold.handoff?.to ?? null, correction: shortText(hold.correction, 300) };
+        }) };
     return { enabled, status: enabled === false ? 'disabled' : error ? 'unknown' : 'ready',
-        statePath: shortText(statePath, 300), error: shortText(error, 500), counts, ready, writeClaims,
+        statePath: shortText(statePath, 300), error: shortText(error, 500), counts, ready, writeClaims, supervision,
         autoExecution: false, dispatchesExecution: false, observationFreshness: 'historical; reconcile for a fresh sample' };
 }
 /**

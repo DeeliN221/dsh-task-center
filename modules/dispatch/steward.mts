@@ -4,7 +4,6 @@ import { artifactEvidence } from './artifacts.mjs';
 import { inspectTurn, inputRequestId } from './continuation.mjs';
 import { stableId, type ExecutionController, type NativeExecutor, type NativeObservation } from './execution.mjs';
 import type { ExecutionRecord, WorkRequest } from './types.mjs';
-import { consult, type AdviceModel, type AdvisorDefaults } from './steward-advice.mjs';
 import { plan, segments, type Choice, type Candidate, type Plan } from './steward-plan.mjs';
 import { digest, isRoute, routeId, StewardStore, type Binding, type Destination, type Endpoint, type PrivateRoute, type Project } from './steward-store.mjs';
 
@@ -19,17 +18,17 @@ export interface PrivateIm {
 }
 interface Options {
   db: StewardStore; service: ExecutionController; native: NativeExecutor; im(): PrivateIm | undefined;
-  publish?(): void; visible(id: string): boolean; model(): AdviceModel; defaults?(): AdvisorDefaults | undefined;
+  publish?(): void; visible(id: string): boolean;
   signal: AbortSignal; log(message: string): void;
 }
 interface Reply {handled: boolean; reply?: string; isAuthorized?(): boolean; onSent?(ids: string[]): void}
-interface Intake extends Reply {consult?: Extract<Plan, {kind: 'consult'}>; download?: string}
+interface Intake extends Reply {download?: string}
 interface Reference {from: string; ids: string[]; questions?: Record<string, string | undefined>}
 interface Pending {id: string; from: string; prompt: string; question?: string; version: number; unknown?: boolean}
 interface Message {signature: string; ids: string[]; from: string; session: string; parts: number}
 type Phase = 'registered' | 'working' | 'question' | 'ready' | 'accepted' | 'incomplete' | 'failed' | 'web' | 'unavailable';
 interface Task extends Candidate {
-  from: string; source: string; key: string; cwd: string; worker: string; artifacts: string[]; phase: Phase; version: number;
+  from: string; source: string; channel?: string; key: string; cwd: string; worker: string; artifacts: string[]; phase: Phase; version: number;
   first?: WorkRequest; sid?: string; request?: string; url?: string; inputs: Pending[]; conflict?: boolean;
   summary?: string; updated: number; linked?: boolean; evidence?: string; failure?: string; files?: string[]; webInput?: boolean;
 }
@@ -121,7 +120,7 @@ export class ImSteward {
     if (this.stopped) return [];
     return this.db.list<Task>('task').filter(t => this.project(t)).map(t => {
       const visible = t.sid && t.url && !t.failure && this.opts.visible(t.sid);
-      return {id: t.id, title: t.title, peer: '私聊管家', worker: t.worker, cwd: t.cwd, state: status(t), updatedAt: t.updated,
+      return {id: t.id, title: t.title, peer: '私聊管家', source: t.source, channel: t.channel, worker: t.worker, cwd: t.cwd, state: status(t), updatedAt: t.updated,
         noticeWarning: this.noticeWarning(t),
         ...(visible && {sessionId: t.sid, summary: t.inputs.length ? undefined : t.summary})};
     });
@@ -189,16 +188,6 @@ export class ImSteward {
     finally { if (this.incoming.get(binding.id) === intake) this.incoming.delete(binding.id); }
     const isAuthorized = () => !!this.valid(binding.id) && (!result.isAuthorized || result.isAuthorized());
     if (!isAuthorized()) return {handled: true};
-    if (result.consult) {
-      const abort = new AbortController();
-      this.active.set(abort, binding.id);
-      try {
-        const signal = AbortSignal.any([abort.signal, this.opts.signal, AbortSignal.timeout(this.settings.ttlMs)]);
-        const reply = await consult(this.opts.model(), this.settings, result.consult.projects, result.consult.prompt, signal, this.opts.defaults?.());
-        return isAuthorized() ? {handled: true, reply, isAuthorized} : {handled: true};
-      } catch (error) { return isAuthorized() ? {handled: true, reply: '顾问意见暂时无法核实。', isAuthorized} : {handled: true}; }
-      finally { this.active.delete(abort); }
-    }
     return {...result, isAuthorized};
   }
   private remember(b: Binding, ids: string[], ref: Reference) {
@@ -252,7 +241,7 @@ export class ImSteward {
     const writable = b.dispatch && this.settings.dispatch && message.asyncDispatch !== false;
     if (!actions.some(Boolean) && !files.length && !pairing) return {handled: false};
     if ((files.length || pairing) && !writable) return {handled: true, reply: disabled};
-    if (actions.some(a => !a) || actions.length > 1 && actions.some(a => a?.kind === 'consult' || a?.kind === 'choose' || a?.kind === 'add' && a.choice)) return {handled: true, reply: '请分开发送需要确认的要求，本次尚未派发。'};
+    if (actions.some(a => !a) || actions.length > 1 && actions.some(a => a?.kind === 'choose' || a?.kind === 'add' && a.choice)) return {handled: true, reply: '请分开发送需要确认的要求，本次尚未派发。'};
     if (files.length || pairing) {
       const item = actions[0];
       if (texts.length && (actions.length !== 1 || !item || item.kind !== 'start' && item.kind !== 'add' ||
@@ -276,7 +265,6 @@ export class ImSteward {
     try { if (media.length) suffix = this.media.describe(b.id, media); }
     catch (error) { return {handled: true, reply: '附件已失效或超出限制，请和要求一起重发。'}; }
     const ids: string[] = [], repliesFor: string[] = [], answers: string[] = [];
-    let advice: Extract<Plan, {kind: 'consult'}> | undefined;
     const changes = new Map<string, Task>();
     // A web edit can arrive while this serial operation is reading a session or hashing files.
     const epochs = new Map<string, number>();
@@ -287,7 +275,6 @@ export class ImSteward {
       if (!item) continue;
       const input = digest(key, String(index));
       if (item.kind === 'answer') { answers.push(item.text); continue; }
-      if (item.kind === 'consult') { advice = item; continue; }
       if (item.kind === 'query') {
         for (const id of item.ids.slice(0, 8)) {
           track(id);
@@ -315,7 +302,7 @@ export class ImSteward {
         try { await this.opts.service.validate(first); }
         catch (error) { answers.push('项目或模型不可用，本次未派发。'); continue; }
         const id = stableId('execution', this.db.principal, input);
-        const task: Task = {id, title: item.title, key: input, from: b.id, source, project: item.project.name, phase: 'registered',
+        const task: Task = {id, title: item.title, key: input, from: b.id, source, channel: b.channel, project: item.project.name, phase: 'registered',
           first, files: media, cwd: first.cwd, worker: first.worker, artifacts: first.artifacts, inputs: [], updated: Date.now(), version: 1};
         ids.push(id);
         changes.set(id, task);
@@ -371,7 +358,6 @@ export class ImSteward {
     });
     if (changes.size) this.opts.publish?.();
     for (const id of ids) { this.sending.get(id)?.abort.abort(); this.changed(id); }
-    if (advice) return {handled: true, consult: advice};
     const isAuthorized = () => fresh() && ref.ids.every(id => {
       const task = this.db.get<Task>('task', id);
       return !!task && this.access(task, b.id) && (!repliesFor.includes(id) || !task.sid || this.opts.visible(task.sid));
@@ -424,7 +410,7 @@ export class ImSteward {
     if (!row && task.first) {
       if (!advance) return;
       if (!this.access(task, task.from, true, true)) { task.failure = 'TASK_ACCESS_DENIED'; return; }
-      try { row = await service.submit(this.db.principal, task.key, '', task.first); }
+      try { row = await service.submit(this.db.principal, task.key, task.source, task.first); }
       catch (error) {
         this.opts.log(`Private task receipt unavailable (${codeOf(error)})`);
         task.failure = 'DISPATCH_RECEIPT_UNKNOWN'; return;

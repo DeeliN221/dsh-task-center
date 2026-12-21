@@ -3,7 +3,6 @@ import { StewardMedia, selectMedia } from './steward-media.mjs';
 import { artifactEvidence } from './artifacts.mjs';
 import { inspectTurn, inputRequestId } from './continuation.mjs';
 import { stableId } from './execution.mjs';
-import { consult } from './steward-advice.mjs';
 import { plan, segments } from './steward-plan.mjs';
 import { digest, isRoute, routeId, StewardStore } from './steward-store.mjs';
 const labels = { registered: '已登记', working: '进行中', question: '等你决定', ready: '待你验收', accepted: '已验收', incomplete: '交付尚未核实', failed: '执行中止', web: '网页有新输入', unavailable: '暂时无法核实' };
@@ -117,7 +116,7 @@ export class ImSteward {
             return [];
         return this.db.list('task').filter(t => this.project(t)).map(t => {
             const visible = t.sid && t.url && !t.failure && this.opts.visible(t.sid);
-            return { id: t.id, title: t.title, peer: '私聊管家', worker: t.worker, cwd: t.cwd, state: status(t), updatedAt: t.updated,
+            return { id: t.id, title: t.title, peer: '私聊管家', source: t.source, channel: t.channel, worker: t.worker, cwd: t.cwd, state: status(t), updatedAt: t.updated,
                 noticeWarning: this.noticeWarning(t),
                 ...(visible && { sessionId: t.sid, summary: t.inputs.length ? undefined : t.summary }) };
         });
@@ -210,21 +209,6 @@ export class ImSteward {
         const isAuthorized = () => !!this.valid(binding.id) && (!result.isAuthorized || result.isAuthorized());
         if (!isAuthorized())
             return { handled: true };
-        if (result.consult) {
-            const abort = new AbortController();
-            this.active.set(abort, binding.id);
-            try {
-                const signal = AbortSignal.any([abort.signal, this.opts.signal, AbortSignal.timeout(this.settings.ttlMs)]);
-                const reply = await consult(this.opts.model(), this.settings, result.consult.projects, result.consult.prompt, signal, this.opts.defaults?.());
-                return isAuthorized() ? { handled: true, reply, isAuthorized } : { handled: true };
-            }
-            catch (error) {
-                return isAuthorized() ? { handled: true, reply: '顾问意见暂时无法核实。', isAuthorized } : { handled: true };
-            }
-            finally {
-                this.active.delete(abort);
-            }
-        }
         return { ...result, isAuthorized };
     }
     remember(b, ids, ref) {
@@ -298,7 +282,7 @@ export class ImSteward {
             return { handled: false };
         if ((files.length || pairing) && !writable)
             return { handled: true, reply: disabled };
-        if (actions.some(a => !a) || actions.length > 1 && actions.some(a => a?.kind === 'consult' || a?.kind === 'choose' || a?.kind === 'add' && a.choice))
+        if (actions.some(a => !a) || actions.length > 1 && actions.some(a => a?.kind === 'choose' || a?.kind === 'add' && a.choice))
             return { handled: true, reply: '请分开发送需要确认的要求，本次尚未派发。' };
         if (files.length || pairing) {
             const item = actions[0];
@@ -331,7 +315,6 @@ export class ImSteward {
             return { handled: true, reply: '附件已失效或超出限制，请和要求一起重发。' };
         }
         const ids = [], repliesFor = [], answers = [];
-        let advice;
         const changes = new Map();
         // A web edit can arrive while this serial operation is reading a session or hashing files.
         const epochs = new Map();
@@ -345,10 +328,6 @@ export class ImSteward {
             const input = digest(key, String(index));
             if (item.kind === 'answer') {
                 answers.push(item.text);
-                continue;
-            }
-            if (item.kind === 'consult') {
-                advice = item;
                 continue;
             }
             if (item.kind === 'query') {
@@ -389,7 +368,7 @@ export class ImSteward {
                     continue;
                 }
                 const id = stableId('execution', this.db.principal, input);
-                const task = { id, title: item.title, key: input, from: b.id, source, project: item.project.name, phase: 'registered',
+                const task = { id, title: item.title, key: input, from: b.id, source, channel: b.channel, project: item.project.name, phase: 'registered',
                     first, files: media, cwd: first.cwd, worker: first.worker, artifacts: first.artifacts, inputs: [], updated: Date.now(), version: 1 };
                 ids.push(id);
                 changes.set(id, task);
@@ -476,8 +455,6 @@ export class ImSteward {
             this.sending.get(id)?.abort.abort();
             this.changed(id);
         }
-        if (advice)
-            return { handled: true, consult: advice };
         const isAuthorized = () => fresh() && ref.ids.every(id => {
             const task = this.db.get('task', id);
             return !!task && this.access(task, b.id) && (!repliesFor.includes(id) || !task.sid || this.opts.visible(task.sid));
@@ -550,7 +527,7 @@ export class ImSteward {
                 return;
             }
             try {
-                row = await service.submit(this.db.principal, task.key, '', task.first);
+                row = await service.submit(this.db.principal, task.key, task.source, task.first);
             }
             catch (error) {
                 this.opts.log(`Private task receipt unavailable (${codeOf(error)})`);
