@@ -14,6 +14,7 @@ import {setRemoteRunner} from './remote-runs.mjs';
 import {applyTaskNotes, resolveTaskNotesConfig, type ResolvedTaskNotesConfig, type TaskNotesConfigInput} from '../modules/tasknotes/index.mjs';
 import {readScheduledNotePrompt} from '../modules/tasknotes/scheduled-prompt.mjs';
 import type {RouteHandler} from './board-routes.mjs';
+import {SESSION_ID_PATTERN, SESSION_TASKS_PATH, buildSessionTasks} from './session-tasks.mjs';
 
 export const name = 'dsh-task-center';
 
@@ -282,6 +283,14 @@ async function startConsumers(ctx: HostContext, config: ReturnType<typeof resolv
   register('/plugins/dsh-task-center/state', ['GET'], async (_body, req) => {
     const records = new URL(req?.url ?? '/', 'http://localhost').searchParams.get('records') === '1' ? 'full' : 'summary';
     return state({records});
+  });
+  // Read-only task list for one Conversation's Session panel section: the
+  // snapshot is filtered by source Session and projected to bounded summaries
+  // here, behind the same access guard as every route.
+  register(SESSION_TASKS_PATH, ['GET'], async (_body, req) => {
+    const sessionId = new URL(req?.url ?? '/', 'http://localhost').searchParams.get('sessionId') ?? '';
+    if (!SESSION_ID_PATTERN.test(sessionId)) throw new Error('sessionId-invalid');
+    return buildSessionTasks(ctx.taskBoard.snapshot(), sessionId);
   });
   register('/plugins/dsh-task-center/action', ['POST'], async body => {
     // The method fence above admits only POST, which always carries a parsed body.

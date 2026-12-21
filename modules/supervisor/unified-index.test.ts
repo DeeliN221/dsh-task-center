@@ -31,7 +31,7 @@ test('index keeps the panel private and supervisor bounds and authenticates cach
         title: 'Full title', summary: 'full summary '.repeat(500), result: 'succeeded', chat: {status: 'sent', headers: {private: 'never-return'}}, push: {status: 'skipped'}}]))}));
     const routes = new Map(), tools = new Map();
     let denied = 0, listCalls = 0;
-    const tasks = Array.from({length: 120}, (_, i) => ({id: `task-${i}`, title: 'Task', status: 'todo', executions: []}));
+    const tasks = Array.from({length: 120}, (_, i) => ({id: `task-${i}`, title: 'Task', description: 'private description '.repeat(20), prompt: 'private prompt '.repeat(20), status: 'todo', sourceSessionId: i % 2 === 0 ? 'session-owner' : 'session-other', executions: []}));
     const sessions = Array.from({length: 120}, (_, i) => ({sessionId: `local-${i}`, title: 'Local', running: false, cwd: '/private/cwd', projections: {secret: 'local-secret'}}));
     const ctx = {
       inject(names, callback) {assert.deepEqual(names, ['taskBoard']); this.ready = callback(this); return () => {};},
@@ -125,6 +125,32 @@ test('index keeps the panel private and supervisor bounds and authenticates cach
     assert.deepEqual(Object.keys(unified), ['supervisor', 'cron', 'notifications']);
     assert.equal(unified.supervisor.sessions.length, 120);
     assert.equal(unified.notifications.enabled, false);
+    // The read-only Conversation task list sits behind the same guard, filters by
+    // source Session and returns bounded summaries only.
+    const tasksPath = '/plugins/dsh-task-center/session-tasks';
+    assert.ok(routes.has(tasksPath));
+    const listResponse = await call(routes.get(tasksPath), `${tasksPath}?sessionId=session-owner`);
+    assert.equal(listResponse.status, 200);
+    const taskList = JSON.parse(listResponse.body);
+    assert.deepEqual(Object.keys(taskList), ['ok', 'sessionId', 'tasks']);
+    assert.equal(taskList.ok, true);
+    assert.equal(taskList.sessionId, 'session-owner');
+    assert.equal(taskList.tasks.length, 60);
+    assert.equal(taskList.tasks.every(row => row.title === 'Task' && row.status === 'todo'), true);
+    for (const row of taskList.tasks) {
+      assert.deepEqual(Object.keys(row).sort(), ['depth', 'id', 'status', 'title']);
+    }
+    assert.equal(listResponse.body.includes('private prompt'), false, 'card prompts never reach the task list');
+    assert.equal(listResponse.body.includes('private description'), false, 'card descriptions never reach the task list');
+    assert.equal(listResponse.body.includes('updatedAt'), false, 'timestamps are not part of the task list');
+    assert.equal((await call(routes.get(tasksPath), `${tasksPath}?sessionId=bad`)).status, 400);
+    assert.equal((await call(routes.get(tasksPath), tasksPath)).status, 400);
+    assert.equal((await call(routes.get(tasksPath), `${tasksPath}?sessionId=session-owner`, {method: 'POST'})).status, 405);
+    denied = 401;
+    ctx.get = () => ({requestRejection: () => denied || undefined});
+    assert.equal((await call(routes.get(tasksPath), `${tasksPath}?sessionId=session-owner`)).status, 401);
+    denied = 0;
+    ctx.get = () => ({requestRejection: () => denied || undefined});
     assert.deepEqual(Object.keys(JSON.parse((await call(routes.get('/plugins/dsh-cron/state'), '/cron')).body)), Object.keys(unified.cron));
     assert.ok(routes.has('/plugins/dsh-cron/action'));
     assert.equal(resolveConfig().supervisor.localListMs, 15000);

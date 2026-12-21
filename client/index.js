@@ -221,6 +221,7 @@ if (typeof window !== 'undefined') {
 			/** Browser-half entry: read the one-shot target, open it, clear the URL, get out of the way. */
 			const {createElement:h, useState, useRef, useEffect} = require('react')
 			const labels = {inbox:'收件箱', delivery:'交付清单', watch:'巡检建议', dispatch:'派发', decide:'待我决定', waiting:'等外部结果', review:'待复查', all:'全部'}
+			const taskStatusLabels = {running:'进行中', failed:'失败', todo:'待办', backlog:'待规划', done:'已完成', cancelled:'已取消'}
 			const group = {display:'flex', gap:8, alignItems:'center', flexWrap:'wrap'}
 			const muted = {color:'var(--dsw-alias-label-secondary, GrayText)'}
 			const reviewStyles = `
@@ -421,6 +422,77 @@ if (typeof window !== 'undefined') {
 						row.callback&&h('div',{style:row.callback==='deferred'?undefined:muted,className:row.callback==='deferred'?'failure':undefined},({pending:'回报待送达',delivered:'原会话已接收',deferred:'回报待恢复'})[row.callback]),
 						h('details',null,h('summary',null,'查看执行记录'),h('p',null,row.id),h('p',{style:muted},row.cwd),row.summary&&h('p',null,row.summary),row.reason&&h('p',null,row.reason),row.callbackError&&h('p',null,row.callbackError),row.artifacts?.map((artifact,index)=>h('p',{key:index},artifact.path,' · ',({'sha256-verified':'摘要已复验','remote-digest-only':'设备摘要','digest-mismatch':'摘要不一致'})[artifact.result]||artifact.result)),row.received&&row.sessionId&&button('查看执行会话',()=>open(row.sessionId)),h('p',{style:muted},new Date(row.updatedAt).toLocaleString())))))
 			}
+			function TaskListSection({sessionId,open,dismissOverlay}) {
+				const [data,setData]=useState()
+				const io=useRef({aborted:false,running:false,queued:false,controller:null,sessionId:''})
+				const run=useRef(async()=>{})
+				run.current=async()=>{
+					const state=io.current
+					if(state.aborted||!state.sessionId) return
+					if(state.running){state.queued=true;return}
+					state.running=true
+					const controller=new AbortController()
+					state.controller=controller
+					const target=state.sessionId
+					try {
+						const response=await window.fetch(`/plugins/dsh-task-center/session-tasks?sessionId=${encodeURIComponent(target)}`,{signal:controller.signal,cache:'no-store'})
+						const result=await response.json().catch(()=>({}))
+						if(!response.ok||result?.ok!==true) throw new Error('session-tasks unavailable')
+						if(state.aborted||state.sessionId!==target) return
+						setData(result)
+					} catch(cause) {
+						// Keep the last rendered list on a failed refresh; an initial
+						// failure leaves the section hidden instead of inert.
+					} finally {
+						state.running=false
+						if(state.controller===controller) state.controller=null
+						if(!state.aborted&&state.queued){state.queued=false;void run.current()}
+					}
+				}
+				useEffect(()=>{
+					const state=io.current
+					state.aborted=false
+					state.sessionId=sessionId||''
+					state.queued=false
+					state.controller?.abort()
+					setData(undefined)
+					if(!sessionId) return ()=>{state.aborted=true;state.controller?.abort();state.controller=null}
+					let timer, events
+					const schedule=delay=>{
+						clearTimeout(timer)
+						timer=setTimeout(()=>{timer=undefined;if(typeof document!=='undefined'&&document.visibilityState==='hidden')return;void run.current()},delay)
+					}
+					if(typeof EventSource==='function'){
+						events=new EventSource('/plugins/dsh-task-center/board-events')
+						events.onmessage=()=>schedule(800)
+						events.onerror=()=>{}
+					}
+					const interval=setInterval(()=>{if(typeof document!=='undefined'&&document.visibilityState==='hidden')return;void run.current()},20000)
+					const onVisible=()=>{if(typeof document!=='undefined'&&document.visibilityState==='visible')void run.current()}
+					if(typeof document!=='undefined'&&document.addEventListener) document.addEventListener('visibilitychange',onVisible)
+					void run.current()
+					return ()=>{
+						state.aborted=true
+						clearTimeout(timer);clearInterval(interval)
+						state.controller?.abort();state.controller=null
+						events?.close()
+						if(typeof document!=='undefined'&&document.removeEventListener) document.removeEventListener('visibilitychange',onVisible)
+					}
+				},[sessionId])
+				const tasks=data?.tasks
+				if(!sessionId||!tasks||tasks.length===0) return null
+				return h('div',{className:'dsh-session-tasks'},tasks.map(task=>{
+					const label=taskStatusLabels[task.status]||task.status
+					const canOpen=typeof task.sessionId==='string'&&task.sessionId!==''
+					const indent=6+Math.max(0,Math.min(task.depth||0,4))*14
+					const body=canOpen
+						? h('button',{type:'button','data-row-part':'body','aria-label':`打开执行会话：${task.title}（${label}）`,onClick:()=>{open(task.sessionId);dismissOverlay?.()}},h('span',{'data-row-part':'content'},task.title))
+						: h('span',{'data-row-part':'body'},h('span',{'data-row-part':'content'},task.title))
+					return h('div',{key:task.id,'data-session-panel-row':'','data-task-status':task.status,style:{paddingInlineStart:`${indent}px`}},
+						body,
+						h('span',{'data-row-part':'trailing',style:{pointerEvents:'none'}},label))
+				}))
+			}
 			function Reviews({open}) {
 				const [page,show]=useState('inbox'), [filter,select]=useState('all'), [data,update]=useState(), [message,notice]=useState(''), [busy,wait]=useState(false)
 				const [dispatchAvailable,setDispatchAvailable]=useState(false), [dispatchRefresh,setDispatchRefresh]=useState(0)
@@ -467,6 +539,14 @@ if (typeof window !== 'undefined') {
 					const id='dsh-task-center.review', name='sidebar.right.pane.tab', title=()=>'任务审阅'
 					scope.effect(()=>scope.sidebarRightTabs.register({id,kind:'task-review',title,guide:[{id:'review',order:75,title,description:()=>'查看派发进度、私聊管家和待审阅事项'}]}),'task-review.type')
 					scope.effect(()=>scope.slots.inject(name,()=>scope.slots.register({name,key:id,inject:()=>({open:session=>scope.get('uiWorkspace').openSession(session)})},Reviews)),'task-review.body')
+				})
+				// Static section of the Session panel (the header toggle's panel):
+				// the tasks this Conversation dispatched, hidden while it has none.
+				ctx.inject?.(['slots'], scope=>{
+					scope.effect(()=>scope.slots.inject('conversation.session.panel.section',()=>scope.slots.register({
+						name:'conversation.session.panel.section', id:'dsh-task-center.tasks', order:20,
+						label:()=>'任务清单', inject:()=>({open:session=>scope.get('uiWorkspace').openSession(session)}),
+					},TaskListSection)),'task-list.section')
 				})
 				const browser = window
 				const documented = readRoute(browser.location.href)

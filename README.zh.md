@@ -6,7 +6,7 @@ Core 0.2.3 兼容：cron 与任务中心 HTTP 防护复用 Connection 的来源�
 
 <img src="icon.svg" width="56" height="56" alt="任务中心图标" align="right" />
 
-**`0.3.1` 当前版** DeepSeek Harness (DSH) 标准插件包：**任务看板宿主半**（吸收自 `@linxin666/dsh-client-ui-task-board` `0.4.15`）、**任务主管（Supervisor）**、**脚本定时调度（Cron）**、**托管通知（Managed Notifications）** 与 **TaskNotes 桥**合并为一个仓库、一行 bundle 声明。右栏「任务审阅」集中展示待处理事项、交付清单和巡检建议。Obsidian 中的 `?session=<id>` 链接仍可打开原会话。
+**`0.3.1` 当前版** DeepSeek Harness (DSH) 标准插件包：**任务看板宿主半**（吸收自 `@linxin666/dsh-client-ui-task-board` `0.4.15`）、**任务主管（Supervisor）**、**脚本定时调度（Cron）**、**托管通知（Managed Notifications）** 与 **TaskNotes 桥**合并为一个仓库、一行 bundle 声明。右栏「任务审阅」集中展示待处理事项、交付清单和巡检建议；右上「会话面板」的「任务清单」分栏只列出当前对话派发到工作区的任务名称与状态。Obsidian 中的 `?session=<id>` 链接仍可打开原会话。
 
 [English](README.md)
 
@@ -35,7 +35,7 @@ Core 0.2.3 兼容：cron 与任务中心 HTTP 防护复用 Connection 的来源�
 
 - **唯一插件包**：`dsh-task-center`
 - **统一宿主入口**：`lib/index.mts` 在同一次 `apply` 中挂载任务看板宿主（提供 `taskBoard` 服务）、任务主管、脚本定时调度与托管通知 worker。
-- 右栏「任务审阅」与会话深链共用 `client/index.js`。原看板仍可通过 TaskNotes 桥和任务工具操作。
+- 右栏「任务审阅」、会话面板「任务清单」与会话深链共用 `client/index.js`。原看板仍可通过 TaskNotes 桥和任务工具操作。
 - **可选 TaskNotes 桥**（`tasknotes`，默认关闭）：TaskNotes 的 Boolean 用户字段 `dsh` 即「交给 DSH」勾选；`tasknotes_scan`/`_import`/`_status` 把勾选变成看板卡片，并把执行态写回笔记的 `dshCard`/`dshState`/`dshSession`/`dshUpdated`。见设计稿。已关联的卡片由定时器启动时，使用最新笔记正文作为会话消息和 `/goal` 目标。正文为空或读取失败时，该次执行会记录失败原因。
 - **单行配置声明**：`cordis.patch.yml` 仅保留 `dsh-task-center` 一行，不再单独挂载 `ui-task-board`。
 
@@ -177,6 +177,8 @@ dsh plugin add git+ssh://git@gitea/zzl/dsh-task-center.git
 ### 任务审阅
 
 打开右栏「任务审阅」，点击「刷新」获取最新报告。收件箱按待我决定、等外部结果和待复查分类。已读的问题仍置顶。答复仅追加到原任务，两台设备同时提交时只入队一次。
+
+右上「会话面板」另有只读「任务清单」分栏：只列出当前对话派发到 Git 仓库工作区的任务卡，保持父子缩进，每行只显示任务名称和状态。点击有执行会话的行可打开对应会话；当前对话没有任务时分栏自动隐藏。调研、整理、咨询等不涉及 Git 编码的工作由当前对话直接派子智能体，显示在已有「子智能体」分栏，不在任务清单里。
 
 让执行会话按项目和设备分别用 `kind=check` 登记运行版本、目标版本、检查结果和带时间的证据。清单只汇总已登记项，现场数据由执行会话采集。检查失败、版本未知或不符都会阻止整体验收。单项复查保留其他行。验收仅记录清单状态，不改变看板执行结果。
 

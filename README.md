@@ -41,7 +41,7 @@ The current release removes the bottom “新建会话继续” continuation act
 
 - **One npm / DSH bundle**: `dsh-task-center`
 - **One host entry**: `lib/index.mts` mounts the absorbed Task Board host (`taskBoard` service), Supervisor, Cron scheduler, and Managed Notification worker in a single `apply`.
-- Task review and session links share `client/index.js`. TaskNotes and the task tools still operate the board.
+- Task review, the Session panel task list, and session links share `client/index.js`. TaskNotes and the task tools still operate the board.
 - **Optional TaskNotes bridge** (`tasknotes`, off by default): a Boolean `dsh` user field on a TaskNotes note acts as the hand-off checkbox; `tasknotes_scan`/`_import`/`_status` turn it into a board card and write execution state back to the note's `dshCard`/`dshState`/`dshSession`/`dshUpdated` keys. See the design. Timer-triggered linked cards load the current note body for the session message and `/goal` objective. An unreadable or empty note fails the execution.
 - **One patch row**: `cordis.patch.yml` declares only `dsh-task-center` (`ui-task-board` is no longer mounted separately).
 
@@ -178,6 +178,8 @@ The board and supervisor tools below include the existing 13 tools and `supervis
 ### Task review
 
 Open 任务审阅 in the right sidebar and select 刷新 to load new reports. The inbox groups decisions, external waits and reviews. Read decisions stay on top until answered. Simultaneous replies from two devices queue one follow-up for the original task.
+
+The Session panel (the header toggle in the top-right) also carries a read-only 任务清单 section: it lists only task cards this conversation dispatched to a repository workspace, keeps parent/child indentation, and shows just each task's name and status. Clicking a row with an execution session opens that session; the section hides while the conversation has no tasks. Research, organizing and consulting work runs as subagents in the conversation and appears in the existing subagents section instead.
 
 Ask the executing session to report `kind=check` per project and device, including the running version, target version, result and timestamped evidence. The checklist covers only reported entries and relies on observations collected by the executing session. Failed checks and unreadable or mismatched versions block acceptance. Rechecking one entry preserves the others. Acceptance records a checklist decision without changing the board execution result.
 
