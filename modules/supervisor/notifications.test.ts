@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createNotificationOutbox, notificationId } from './notifications.mjs';
+import { createNotificationOutbox, notificationId, notificationMessage } from './notifications.mjs';
 
 async function fixture(t, extra = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-notification-'));
@@ -33,6 +33,14 @@ const task = (id = 'task-1', execution = {}) => ({
   id, title: '实验任务', executions: [{ id: 'run-1', startedAt: 10_001, initiatedBy: 'supervisor', sessionId: 'worker', ...execution }],
 });
 const settled = (id, result = 'succeeded', extra = {}) => task(id, { endedAt: 10_100, result, summary: { text: '完成结果', seq: 10 }, ...extra });
+
+test('auto reports ask the supervisor to continue recoverable work instead of stopping', () => {
+  const message = notificationMessage({ id: 'notice-1', taskId: 'task-1', executionId: 'run-1', title: '实验任务', result: 'failed', error: 'aborted' });
+  assert.match(message, /能在原执行会话继续/);
+  assert.match(message, /不要停在半路等用户催/);
+  assert.match(message, /用户主动取消的任务不要自动恢复/);
+  assert.doesNotMatch(message, /请现在向用户主动报告任务结果和下一步/);
+});
 
 test('does not notify historical settled tasks; follows an execution already running at installation', async t => {
   const f = await fixture(t);
