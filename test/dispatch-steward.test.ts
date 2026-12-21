@@ -239,6 +239,8 @@ test('visibility and file verification gate promotion, notification and acceptan
   writeFileSync(join(s.dir, 'result.txt'), 'one');
   s.steward.changed(id);
   await eventually(() => s.tasks()[0].phase === 'ready');
+  // Let the queued progress refresh finish observing the first file before replacing it.
+  await s.settled();
   writeFileSync(join(s.dir, 'result.txt'), 'two');
   assert.match((await s.receive(wx, `验收通过 #${id.slice(0, 8)}`)).reply, /最新/);
 });

@@ -89,7 +89,8 @@ async function deployment() {
   const root = await mkdtemp(join(tmpdir(), 'task-center-composition-'));
   const home = join(root, 'home');
   const settings = join(root, 'supervisor-settings.json');
-  await writeFile(settings, JSON.stringify({remoteMachines: [{id: 'work', transport: 'ssh', sshHost: 'work',
+  // A real SSH config may resolve the fixture's 'work' alias during the first poll.
+  await writeFile(settings, JSON.stringify({sshBinary: '/bin/false', remoteMachines: [{id: 'work', transport: 'ssh', sshHost: 'work',
     port: 22, dshHome: '/data/dsh', workspaceRoots: ['/data/workspace']}]}));
   const config = {
     supervisor: {settingsFile: settings, statePath: join(root, 'notifications.json'), pollMs: 600000},
